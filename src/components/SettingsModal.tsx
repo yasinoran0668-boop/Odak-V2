@@ -1,14 +1,26 @@
-import React from 'react';
-import { X } from 'lucide-react';
-import { AppConfig, DigitStyle, LanguageSetting, MenuPosition, QuoteArchetype, ThemeMode, TodoRetention } from '../lib/types';
+import React, { useRef, useState } from 'react';
+import { Bell, Cloud, Download, RotateCcw, Upload, Volume2, X } from 'lucide-react';
+import { AppConfig, ChimeStyle, DigitStyle, LanguageSetting, MenuPosition, QuoteArchetype, ThemeMode } from '../lib/types';
 import { ACCENT_PRESETS, ThemePalette, rgbaFromHex } from '../lib/theme';
+import { isValidBookUrl } from '../lib/storage';
+import { downloadOdakBackup, importOdakBackup } from '../lib/backup';
+import { ambientAudio } from '../lib/ambientAudio';
+import {
+  NotificationPermissionState,
+  getNotificationPermission,
+  requestNotificationPermission,
+} from '../lib/notifications';
 
 interface SettingsModalProps {
   open: boolean;
   config: AppConfig;
   theme: ThemePalette;
   tr: (text: string, a?: string | number, b?: string | number) => string;
+  syncAccountLabel?: string | null;
+  onOpenAccount?: () => void;
   onChange: (patch: Partial<AppConfig>) => void;
+  onUploadBookHtml: (name: string, html: string) => void;
+  onResetBookHtml: () => void;
   onClose: () => void;
 }
 
@@ -17,7 +29,24 @@ function formatDateInput(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ open, config, theme, tr, onChange, onClose }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  open,
+  config,
+  theme,
+  tr,
+  syncAccountLabel,
+  onOpenAccount,
+  onChange,
+  onUploadBookHtml,
+  onResetBookHtml,
+  onClose,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const backupInputRef = useRef<HTMLInputElement>(null);
+  const [urlError, setUrlError] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermissionState>(() => getNotificationPermission());
+
   if (!open) return null;
 
   const sectionTitle: React.CSSProperties = {
@@ -45,7 +74,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, config, them
   const inputStyle: React.CSSProperties = {
     padding: '5px 9px',
     borderRadius: 6,
-    border: `1px solid ${theme.cardBorder}`,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: theme.cardBorder,
     background: theme.buttonBg,
     color: theme.textPrimary,
     fontSize: 12,
@@ -301,6 +332,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, config, them
             />
             <span>{tr('24-hour clock large, 12-hour small')}</span>
           </label>
+          <label style={{ ...rowStyle, justifyContent: 'flex-start', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.atmosphericTint !== false}
+              onChange={(e) => onChange({ atmosphericTint: e.target.checked })}
+            />
+            <span>{tr('Atmospheric lighting (time-of-day tint)')}</span>
+          </label>
 
           {/* Pomodoro */}
           <div style={sectionTitle}>{tr('Pomodoro')}</div>
@@ -348,6 +387,124 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, config, them
               style={{ ...inputStyle, width: 80 }}
             />
           </div>
+          <label style={{ ...rowStyle, justifyContent: 'flex-start', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.pomoChimeEnabled !== false}
+              onChange={(e) => onChange({ pomoChimeEnabled: e.target.checked })}
+            />
+            <span>{tr('Gentle chime when Pomodoro phase ends')}</span>
+          </label>
+          <div style={rowStyle}>
+            <span style={{ color: theme.textSecondary }}>{tr('Chime style:')}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <select
+                value={config.chimeStyle || 'gentle'}
+                onChange={(e) => onChange({ chimeStyle: e.target.value as ChimeStyle })}
+                style={inputStyle}
+              >
+                <option value="gentle">{tr('Soft gentle')}</option>
+                <option value="bell">{tr('Zen bell')}</option>
+                <option value="chime">{tr('Crystal chime')}</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => ambientAudio.playChime('work_done', config.chimeStyle || 'gentle')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '5px 9px',
+                  borderRadius: 6,
+                  border: `1px solid ${theme.cardBorder}`,
+                  background: theme.buttonBg,
+                  color: theme.textSecondary,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Volume2 size={12} />
+                <span>{tr('Preview')}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Notifications & Screen */}
+          <div style={sectionTitle}>{tr('Notifications & Screen')}</div>
+          <label style={{ ...rowStyle, justifyContent: 'flex-start', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.pomodoroNotify === true}
+              onChange={(e) => onChange({ pomodoroNotify: e.target.checked })}
+            />
+            <span>{tr('Notify me when a work or break phase ends')}</span>
+          </label>
+          <label style={{ ...rowStyle, justifyContent: 'flex-start', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.prayerNotifyEnabled === true}
+              onChange={(e) => onChange({ prayerNotifyEnabled: e.target.checked })}
+            />
+            <span>{tr('Notify 5 minutes before prayer times')}</span>
+          </label>
+          <div style={rowStyle}>
+            <span style={{ color: theme.textSecondary }}>{tr('Browser notifications:')}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color:
+                    notifPermission === 'granted'
+                      ? theme.accentColor
+                      : notifPermission === 'denied'
+                        ? '#f87171'
+                        : theme.textMuted,
+                }}
+              >
+                {notifPermission === 'granted'
+                  ? tr('Allowed')
+                  : notifPermission === 'denied'
+                    ? tr('Blocked in browser')
+                    : notifPermission === 'unsupported'
+                      ? tr('Not supported')
+                      : tr('Not requested')}
+              </span>
+              {notifPermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void requestNotificationPermission().then((res) => setNotifPermission(res));
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '4px 9px',
+                    borderRadius: 6,
+                    border: `1px solid ${rgbaFromHex(theme.accentColor, 0.4)}`,
+                    background: rgbaFromHex(theme.accentColor, 0.14),
+                    color: theme.accentColor,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Bell size={11} />
+                  <span>{tr('Enable notifications')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <label style={{ ...rowStyle, justifyContent: 'flex-start', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.wakeLockAutoFocus === true}
+              onChange={(e) => onChange({ wakeLockAutoFocus: e.target.checked })}
+            />
+            <span>{tr('Keep screen awake while Focus or Stopwatch is running')}</span>
+          </label>
 
           {/* Goals */}
           <div style={sectionTitle}>{tr('Dashboard Goals')}</div>
@@ -373,6 +530,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, config, them
               style={{ ...inputStyle, width: 80 }}
             />
           </div>
+          <div style={rowStyle}>
+            <span style={{ color: theme.textSecondary }}>{tr('Daily question goal:')}</span>
+            <input
+              type="number"
+              min={10}
+              max={2000}
+              value={config.dailyQuestionGoal ?? 120}
+              onChange={(e) => onChange({ dailyQuestionGoal: Math.max(10, Math.min(2000, Number(e.target.value) || 120)) })}
+              style={{ ...inputStyle, width: 80 }}
+            />
+          </div>
+          <div style={rowStyle}>
+            <span style={{ color: theme.textSecondary }}>{tr('Exam target net:')}</span>
+            <input
+              type="number"
+              min={0}
+              max={1000}
+              step={0.5}
+              value={config.examTargetNet ?? 80}
+              onChange={(e) => onChange({ examTargetNet: Math.max(0, Math.min(1000, Number(e.target.value) || 0)) })}
+              style={{ ...inputStyle, width: 80 }}
+            />
+          </div>
 
           {/* Calendar & Notes */}
           <div style={sectionTitle}>{tr('Calendar')} &amp; {tr('Notes')}</div>
@@ -392,18 +572,109 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, config, them
             />
             <span>{tr("Show special days (Mother's Day, Teachers' Day...)")}</span>
           </label>
+
+          {/* Book HTML Source */}
+          <div style={sectionTitle}>{tr('Book HTML Source')}</div>
           <div style={rowStyle}>
-            <span style={{ color: theme.textSecondary }}>{tr('Finished tasks:')}</span>
-            <select
-              value={config.todoRetention}
-              onChange={(e) => onChange({ todoRetention: e.target.value as TodoRetention })}
-              style={inputStyle}
-            >
-              <option value="never">{tr('Keep forever')}</option>
-              <option value="1d">{tr('Delete after 1 day')}</option>
-              <option value="7d">{tr('Delete after 7 days')}</option>
-              <option value="30d">{tr('Delete after 30 days')}</option>
-            </select>
+            <span style={{ color: theme.textSecondary }}>{tr('HTML link or path:')}</span>
+            <input
+              type="text"
+              value={config.bookUrl}
+              placeholder="/book/index.html"
+              onChange={(e) => {
+                const val = e.target.value;
+                onChange({ bookUrl: val, ...(config.bookHtmlName ? { bookHtmlName: '' } : {}) });
+                setUrlError(val.trim().length > 0 && !isValidBookUrl(val));
+              }}
+              style={{
+                ...inputStyle,
+                width: '100%',
+                maxWidth: 340,
+                borderColor: urlError ? theme.dangerBg : theme.cardBorder,
+              }}
+            />
+          </div>
+          {urlError && (
+            <div style={{ fontSize: 11, color: '#f87171', marginBottom: 4 }}>
+              {tr('Invalid link. Use http://, https://, or a relative / path.')}
+            </div>
+          )}
+          <div style={{ ...rowStyle, gap: 8 }}>
+            <span style={{ color: theme.textSecondary }}>{tr('Upload HTML file:')}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".html,.htm,text/html"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') {
+                      onUploadBookHtml(file.name, reader.result);
+                      setUrlError(false);
+                    }
+                  };
+                  reader.readAsText(file);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '5px 10px',
+                  borderRadius: 6,
+                  border: `1px solid ${theme.cardBorder}`,
+                  background: theme.buttonBg,
+                  color: theme.textPrimary,
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Upload size={12} />
+                {tr('Choose .html file')}
+              </button>
+              {(config.bookHtmlName || config.bookUrl !== '/book/index.html') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetBookHtml();
+                    setUrlError(false);
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    border: `1px solid ${theme.cardBorder}`,
+                    background: theme.buttonBg,
+                    color: theme.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <RotateCcw size={12} />
+                  {tr('Reset to default')}
+                </button>
+              )}
+            </div>
+          </div>
+          {config.bookHtmlName && (
+            <div style={{ fontSize: 11, color: theme.accentColor, marginTop: 2 }}>
+              {tr('Using uploaded file:')} <strong>{config.bookHtmlName}</strong>
+            </div>
+          )}
+          <div style={{ fontSize: 11, color: theme.textMuted, marginTop: 4 }}>
+            {tr('Enter an https:// link or relative path (e.g. /book/index.html), or upload a local .html file.')}
           </div>
 
           {/* Quotes */}
@@ -447,6 +718,135 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, config, them
               <option value={180}>{tr('Every 3 hours')}</option>
               <option value={360}>{tr('Every 6 hours')}</option>
             </select>
+          </div>
+
+          {/* Cloud Sync */}
+          {onOpenAccount && (
+            <>
+              <div style={sectionTitle}>{tr('Cloud Sync')}</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, color: theme.textSecondary }}>
+                  {syncAccountLabel ? `${tr('Signed in as')}: ${syncAccountLabel}` : tr('Offline mode — saved locally')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAccount();
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 12px',
+                    borderRadius: 7,
+                    borderWidth: 1,
+                    borderStyle: 'solid',
+                    borderColor: rgbaFromHex(theme.accentColor, 0.4),
+                    background: rgbaFromHex(theme.accentColor, 0.14),
+                    color: theme.accentColor,
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Cloud size={13} />
+                  {syncAccountLabel ? tr('Manage sync') : tr('Sign in with Google')}
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* Backup & Restore */}
+          <div style={sectionTitle}>{tr('Backup & Restore')}</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const count = downloadOdakBackup();
+                setBackupStatus({ ok: true, text: tr('Backup saved (%1 items)', count) });
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 12px',
+                borderRadius: 7,
+                borderWidth: 1,
+                borderStyle: 'solid',
+                borderColor: rgbaFromHex(theme.accentColor, 0.4),
+                background: rgbaFromHex(theme.accentColor, 0.14),
+                color: theme.accentColor,
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Download size={13} />
+              {tr('Export all data (.json)')}
+            </button>
+
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  if (typeof reader.result === 'string') {
+                    const res = importOdakBackup(reader.result);
+                    if (res.ok) {
+                      setBackupStatus({ ok: true, text: tr('Restored %1 items. Reloading...', res.count) });
+                      window.setTimeout(() => window.location.reload(), 900);
+                    } else {
+                      setBackupStatus({ ok: false, text: tr('Invalid backup file.') });
+                    }
+                  }
+                };
+                reader.readAsText(file);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => backupInputRef.current?.click()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 12px',
+                borderRadius: 7,
+                borderWidth: 1,
+                borderStyle: 'solid',
+                borderColor: theme.cardBorder,
+                background: theme.buttonBg,
+                color: theme.textPrimary,
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <Upload size={13} />
+              {tr('Import backup (.json)')}
+            </button>
+          </div>
+          {backupStatus && (
+            <div
+              style={{
+                fontSize: 11.5,
+                marginTop: 6,
+                color: backupStatus.ok ? theme.accentColor : '#f87171',
+                fontWeight: 600,
+              }}
+            >
+              {backupStatus.text}
+            </div>
+          )}
+          <div style={{ fontSize: 11, color: theme.textMuted, marginTop: 4 }}>
+            {tr('Transfer all notes, tasks, goals, exams, and settings between phone and computer.')}
           </div>
         </div>
       </div>

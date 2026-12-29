@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { BookMarked, Pause, Play, Plus, RotateCcw } from 'lucide-react';
 import { WorkBreakData } from '../lib/types';
 import { ThemePalette, rgbaFromHex } from '../lib/theme';
 import { FlipRow } from './FlipClock';
@@ -8,26 +8,36 @@ interface WorkBreakViewProps {
   wbData: WorkBreakData;
   flipDigits: boolean;
   compact?: boolean;
+  subjects?: string[];
+  activeSubject?: string;
   theme: ThemePalette;
   tr: (text: string, a?: string | number, b?: string | number) => string;
   onMode: (pomodoro: boolean) => void;
   onToggle: () => void;
   onPause: () => void;
   onReset: () => void;
+  onSelectSubject?: (subject: string) => void;
+  onAddSubject?: (subject: string) => void;
 }
 
 export const WorkBreakView: React.FC<WorkBreakViewProps> = ({
   wbData,
   flipDigits,
   compact = false,
+  subjects = [],
+  activeSubject = '',
   theme,
   tr,
   onMode,
   onToggle,
   onPause,
   onReset,
+  onSelectSubject,
+  onAddSubject,
 }) => {
   const [resetArmed, setResetArmed] = useState(false);
+  const [addingSubject, setAddingSubject] = useState(false);
+  const [subjectDraft, setSubjectDraft] = useState('');
   const armTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -86,7 +96,7 @@ export const WorkBreakView: React.FC<WorkBreakViewProps> = ({
         style={{
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
           fontWeight: 700,
-          fontSize: compact ? 22 : small ? 28 : 42,
+          fontSize: compact ? 'clamp(16px, 4.8vw, 22px)' : small ? 'clamp(18px, 5vw, 28px)' : 'clamp(26px, 8vw, 42px)',
           color: isActive ? theme.accentColor : theme.textPrimary,
           lineHeight: 1.1,
         }}
@@ -128,6 +138,119 @@ export const WorkBreakView: React.FC<WorkBreakViewProps> = ({
           );
         })}
       </div>
+
+      {/* Subject selector strip */}
+      {!compact && subjects.length > 0 && onSelectSubject && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+          <span
+            style={{
+              fontSize: 9.5,
+              fontWeight: 700,
+              letterSpacing: '0.12em',
+              color: theme.textMuted,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              marginRight: 2,
+            }}
+          >
+            <BookMarked size={11} />
+            {tr('SUBJECT')}
+          </span>
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+            {subjects.map((subj) => {
+              const active = subj === activeSubject;
+              return (
+                <button
+                  key={subj}
+                  type="button"
+                  onClick={() => onSelectSubject(subj)}
+                  style={{
+                    height: 22,
+                    padding: '0 8px',
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderStyle: 'solid',
+                    borderColor: active ? theme.accentColor : theme.cardBorder,
+                    background: active ? rgbaFromHex(theme.accentColor, 0.16) : theme.buttonBg,
+                    color: active ? theme.accentColor : theme.textSecondary,
+                    fontSize: 10.5,
+                    fontWeight: active ? 700 : 500,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {subj}
+                </button>
+              );
+            })}
+            {onAddSubject && !addingSubject && (
+              <button
+                type="button"
+                onClick={() => setAddingSubject(true)}
+                title={tr('Add subject')}
+                style={{
+                  height: 22,
+                  padding: '0 7px',
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderStyle: 'dashed',
+                  borderColor: theme.cardBorder,
+                  background: 'transparent',
+                  color: theme.textMuted,
+                  fontSize: 10.5,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 2,
+                  cursor: 'pointer',
+                }}
+              >
+                <Plus size={11} />
+              </button>
+            )}
+            {onAddSubject && addingSubject && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = subjectDraft.trim();
+                  if (clean) {
+                    onAddSubject(clean);
+                    onSelectSubject(clean);
+                  }
+                  setSubjectDraft('');
+                  setAddingSubject(false);
+                }}
+                style={{ display: 'inline-flex', gap: 4 }}
+              >
+                <input
+                  autoFocus
+                  type="text"
+                  maxLength={32}
+                  value={subjectDraft}
+                  onChange={(e) => setSubjectDraft(e.target.value)}
+                  onBlur={() => {
+                    if (!subjectDraft.trim()) setAddingSubject(false);
+                  }}
+                  placeholder={tr('Subject name')}
+                  style={{
+                    height: 22,
+                    width: 110,
+                    padding: '0 8px',
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderStyle: 'solid',
+                    borderColor: theme.accentColor,
+                    background: theme.buttonBg,
+                    color: theme.textPrimary,
+                    fontSize: 10.5,
+                    outline: 'none',
+                  }}
+                />
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Main card(s) */}
       {isPomodoro ? (

@@ -22,7 +22,8 @@ function normalize(task) {
         done: task.done === true,
         pin: task.pin === true,
         at: Number(task.at) || 0,
-        doneAt: task.done === true ? (Number(task.doneAt) || 0) : 0
+        doneAt: task.done === true ? (Number(task.doneAt) || 0) : 0,
+        color: typeof task.color === "string" ? task.color : ""
     };
 }
 
@@ -54,13 +55,80 @@ function mapTask(list, id, fn) {
 function toggle(list, id, now) {
     return mapTask(list, id, function (task) {
         var done = !task.done;
-        return { id: task.id, t: task.t, done: done, pin: task.pin, at: task.at, doneAt: done ? now : 0 };
+        return { id: task.id, t: task.t, done: done, pin: task.pin, at: task.at, doneAt: done ? now : 0, color: task.color || "" };
     });
 }
 
 function togglePin(list, id) {
     return mapTask(list, id, function (task) {
-        return { id: task.id, t: task.t, done: task.done, pin: !task.pin, at: task.at, doneAt: task.doneAt };
+        return { id: task.id, t: task.t, done: task.done, pin: !task.pin, at: task.at, doneAt: task.doneAt, color: task.color || "" };
+    });
+}
+
+function setColor(list, id, color) {
+    return mapTask(list, id, function (task) {
+        return { id: task.id, t: task.t, done: task.done, pin: task.pin, at: task.at, doneAt: task.doneAt, color: String(color || "") };
+    });
+}
+
+function duplicateTask(list, id, now) {
+    var idx = -1;
+    for (var i = 0; i < list.length; ++i) {
+        if (list[i].id === id) { idx = i; break; }
+    }
+    if (idx === -1) return list;
+    var src = list[idx];
+    var copy = { id: makeId(), t: src.t, done: false, pin: src.pin, at: now, doneAt: 0, color: src.color || "" };
+    var out = list.slice();
+    out.splice(idx + 1, 0, copy);
+    return out;
+}
+
+function moveTask(list, id, direction) {
+    var open = openTasks(list);
+    var idx = -1;
+    for (var i = 0; i < open.length; ++i) {
+        if (open[i].id === id) { idx = i; break; }
+    }
+    var targetIdx = idx + direction;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= open.length) return list;
+    var a = open[idx];
+    var b = open[targetIdx];
+    if (a.pin !== b.pin) return list;
+    var swapAt = a.at === b.at ? (direction < 0 ? b.at - 1 : b.at + 1) : b.at;
+    return list.map(function (task) {
+        if (task.id === a.id) return { id: task.id, t: task.t, done: task.done, pin: task.pin, at: swapAt, doneAt: task.doneAt, color: task.color || "" };
+        if (task.id === b.id) return { id: task.id, t: task.t, done: task.done, pin: task.pin, at: a.at, doneAt: task.doneAt, color: task.color || "" };
+        return task;
+    });
+}
+
+function reorderTask(list, fromId, toId) {
+    if (fromId === toId) return list;
+    var open = openTasks(list);
+    var fromIdx = -1;
+    var toIdx = -1;
+    for (var i = 0; i < open.length; ++i) {
+        if (open[i].id === fromId) fromIdx = i;
+        if (open[i].id === toId) toIdx = i;
+    }
+    if (fromIdx === -1 || toIdx === -1) return list;
+    var moving = open[fromIdx];
+    var target = open[toIdx];
+    if (moving.pin !== target.pin) return list;
+    var reordered = open.slice();
+    reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moving);
+    var base = Date.now();
+    var atById = {};
+    for (var j = 0; j < reordered.length; ++j) {
+        atById[reordered[j].id] = base + j;
+    }
+    return list.map(function (task) {
+        if (!task.done && Object.prototype.hasOwnProperty.call(atById, task.id)) {
+            return { id: task.id, t: task.t, done: task.done, pin: task.pin, at: atById[task.id], doneAt: task.doneAt, color: task.color || "" };
+        }
+        return task;
     });
 }
 
@@ -71,7 +139,7 @@ function edit(list, id, text) {
         return list;
     }
     return mapTask(list, id, function (task) {
-        return { id: task.id, t: t.substring(0, MAX_TEXT), done: task.done, pin: task.pin, at: task.at, doneAt: task.doneAt };
+        return { id: task.id, t: t.substring(0, MAX_TEXT), done: task.done, pin: task.pin, at: task.at, doneAt: task.doneAt, color: task.color || "" };
     });
 }
 
@@ -242,4 +310,31 @@ function addMany(tasks, texts, now) {
     return out;
 }
 
-export { parse, serialize, add, toggle, togglePin, edit, remove, clearDone, retentionMs, purge, openTasks, doneTasks, parseLists, serializeLists, listById, migrate, addList, renameList, removeList, setNotes, updateTasks, purgeAll, textToTasks, addMany };
+function listToMarkdown(list) {
+    if (!list) return "";
+    var lines = ["# " + list.name, ""];
+    var open = openTasks(list.tasks);
+    var done = doneTasks(list.tasks);
+    if (open.length > 0) {
+        lines.push("## Yapılacaklar");
+        open.forEach(function (t) {
+            lines.push("- [ ] " + (t.pin ? "★ " : "") + t.t);
+        });
+        lines.push("");
+    }
+    if (done.length > 0) {
+        lines.push("## Tamamlananlar");
+        done.forEach(function (t) {
+            lines.push("- [x] " + t.t);
+        });
+        lines.push("");
+    }
+    if (list.notes && list.notes.trim().length > 0) {
+        lines.push("## Notlar");
+        lines.push(list.notes.trim());
+        lines.push("");
+    }
+    return lines.join("\n");
+}
+
+export { parse, serialize, add, toggle, togglePin, setColor, duplicateTask, moveTask, reorderTask, edit, remove, clearDone, retentionMs, purge, openTasks, doneTasks, parseLists, serializeLists, listById, migrate, addList, renameList, removeList, setNotes, updateTasks, purgeAll, textToTasks, addMany, listToMarkdown };

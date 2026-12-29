@@ -66,6 +66,9 @@ declare module './Todos.js' {
   export function add(list: TodoTask[], text: string, pinned: boolean, now: number): TodoTask[];
   export function toggle(list: TodoTask[], id: string, now: number): TodoTask[];
   export function togglePin(list: TodoTask[], id: string): TodoTask[];
+  export function setColor(list: TodoTask[], id: string, color: string): TodoTask[];
+  export function duplicateTask(list: TodoTask[], id: string, now: number): TodoTask[];
+  export function moveTask(list: TodoTask[], id: string, direction: number): TodoTask[];
   export function edit(list: TodoTask[], id: string, text: string): TodoTask[];
   export function remove(list: TodoTask[], id: string): TodoTask[];
   export function clearDone(list: TodoTask[]): TodoTask[];
@@ -85,6 +88,7 @@ declare module './Todos.js' {
   export function purgeAll(lists: TodoList[], now: number, keepMs: number): TodoList[];
   export function textToTasks(text: string): string[];
   export function addMany(tasks: TodoTask[], texts: string[], now: number): TodoTask[];
+  export function listToMarkdown(list: TodoList | null): string;
 }
 
 declare module './QuoteLibrary.js' {

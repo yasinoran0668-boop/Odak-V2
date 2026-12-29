@@ -34,7 +34,9 @@ export const StopwatchView: React.FC<StopwatchViewProps> = ({
     fontWeight: 700,
     letterSpacing: '0.1em',
     cursor: 'pointer',
-    border: `1px solid ${theme.cardBorder}`,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: theme.cardBorder,
     transition: 'all 140ms ease',
   };
 
@@ -71,7 +73,7 @@ export const StopwatchView: React.FC<StopwatchViewProps> = ({
             color: theme.textPrimary,
             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
             fontWeight: 700,
-            fontSize: stopwatchData.hasHours ? 36 : 46,
+            fontSize: stopwatchData.hasHours ? 'clamp(26px, 8.5vw, 36px)' : 'clamp(30px, 10.5vw, 46px)',
             lineHeight: 1,
           }}
         >
@@ -84,7 +86,7 @@ export const StopwatchView: React.FC<StopwatchViewProps> = ({
             color: theme.accentColor,
             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
             fontWeight: 700,
-            fontSize: stopwatchData.hasHours ? 26 : 32,
+            fontSize: stopwatchData.hasHours ? 'clamp(18px, 5.5vw, 26px)' : 'clamp(20px, 6.5vw, 32px)',
             lineHeight: 1,
             marginLeft: 2,
           }}

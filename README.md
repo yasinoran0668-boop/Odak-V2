@@ -1,143 +1,79 @@
-# Ticking: horizon and time HUD for KDE Plasma 6
+# Odak V2 — Ticking Horizon & Focus HUD
 
-[![KDE Store](https://img.shields.io/badge/KDE%20Store-Download-0070F3?style=flat-square&logo=kde&logoColor=white)](https://store.kde.org/p/2370240/)
-[![GitHub Release](https://img.shields.io/github/v/release/adi-IL/ticking-plasmoid?style=flat-square&color=00E599)](https://github.com/adi-IL/ticking-plasmoid/releases/latest)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](LICENSE)
-[![Plasma: 6.0+](https://img.shields.io/badge/KDE%20Plasma-6.0+-blueviolet?style=flat-square)](https://kde.org/plasma-desktop/)
+Modern, odaklanma odaklı, modüler masaüstü ve web HUD (Heads-Up Display) platformu. Hedef geri sayımları, Pomodoro ve çalışma takibi, sistem telemetrisi, medya kontrolü, çalışma asistanı ve çevrimdışı PWA desteğini tek bir zarif arayüzde birleştirir.
 
-A desktop and panel HUD for KDE Plasma 6. Track a milestone countdown, read a world clock, run a split-lap stopwatch, and keep a quiet philosophy quote on the desktop.
-
-![Ticking Desktop HUD](assets/desktop-hero.png)
+![Odak V2 HUD](public/assets/desktop-hero.png)
 
 ---
 
-## Visual gallery
+## 🚀 Öne Çıkan Özellikler
 
-| Horizon Countdown | Live Clock | Precision Stopwatch |
-| :---: | :---: | :---: |
-| ![Countdown View](assets/countdown-view.png) | ![Clock View](assets/clock-view.png) | ![Stopwatch View](assets/stopwatch-view.png) |
-| Tabular cards, 10 FPS centisecond ticker, journey progress bar | 12h and 24h formats, UTC offset, day of year, ISO week number | Split lap recording, hours support, 25 FPS while running |
-
-### Intellect quote companion
-
-![Intellect Quote Companion](assets/intellect-quotes.png)
-
-A rounded glass capsule at the bottom of the HUD. Rotates short quotes on time, craft, and discipline. Includes an offline library of 40 lines with Seneca, Marcus Aurelius, Feynman, Da Vinci, and Sagan. An optional OpenCode Zen key uses Nemotron with local fallback. Copy takes one click.
-
-The Zen key is stored unencrypted in `~/.config/plasma-org.kde.plasma.desktop-appletsrc`. Leave it empty to stay offline.
-
-### Panel mode
-
-![Panel Mode](assets/panel-mode.png)
-
-Compact panel icon with an optional remaining-time badge. Expands to the full HUD on click. Supports horizontal and vertical panels.
+### 🖥️ Akıcı & Serbest Boyutlandırılabilir Pano (Dashboard)
+- **Sıfır Gecikmeli Boyutlandırma:** Sabit ölçek kısıtlaması olmaksızın, sağ kenar, alt kenar ve köşeden 120 FPS akıcı ve hassas piksel/yüzde boyutlandırması.
+- **1x1 Mini Kutucuktan Tam Ekrana:** Her widget'ı ister 1x1 mini HUD paneli, ister 1/4, 1/3, 1/2, 2/3 veya tam genişlikte yerleştirme.
+- **Yan Yana Kusursuz Yaslanma:** Yoğun ızgara akışı sayesinde widget'lar arasında boşluk kalmaz; arayüz kompakt ve düzenli kalır.
+- **Hazır Profiller:** Masaüstü Master HUD, Kütüphane Modu, Deneme Sınavı, Sabah Rutini ve sınırsız özel profil kaydetme.
 
 ---
 
-## Core features
-
-- Themes: Obsidian dark glass, or Plasma system colors.
-- Horizon dates: Calendar pickers for start and end, anchored to local midnight. Legacy ISO dates load as the civil date they encoded.
-- Presets: New Year 2027, End of 2026, 100-day goal, October 25 2026.
-- Countdown: Days, hours, minutes, seconds, centiseconds, and progress track.
-- Clock: Locale date, 12h or 24h format, UTC offset, day of year, and ISO week.
-- Stopwatch: Start, pause, lap, reset, and split history. State and laps persist across Plasma restarts.
-- Focus (work and break): Two linked timers. Stopping work starts the break timer and stopping the break resumes work. Both keep their totals for the day and persist across Plasma restarts.
-- Pomodoro: In the Focus tab, switch FREE to POMODORO. Work and break phases switch by themselves (default 25 / 5 minutes, long break of 15 minutes after 4 sessions) with an optional desktop notification. Lengths are set in the widget settings.
-- Clock tab: weekday name, big clock plus the same time in the other 12/24-hour format (no AM/PM label), and the date both as 21.11.2026 and 21 KAS 2026.
-- Calendar tab: month grid starting on Monday with today highlighted, previous/next month and a Today button.
-- Calendar notes and holidays: public holidays, religious festivals (2026 and 2027, from the Diyanet calendar) and special days are marked on the calendar. Click a day to read it and add personal notes, optionally repeating every year (birthdays). The next upcoming entry is shown below the grid.
-- Flip clock digits: the countdown, the clock and the Focus timers show their big digits as animated flip cards. Switch to plain digits in the settings under Digit style.
-- Notes tab lists: any number of named lists (lessons, sports, shopping...). Each list has Todo and Done views plus a Notes pad for long free text without tick boxes; select lines in the pad (or use all of it) and press Turn into tasks. Delete and convert can be undone.
-- Notes tab: a to-do list. Add tasks, tick them off, mark important ones with a star (they stay on top), click a task to edit it. Ticked tasks move to a Done list and are removed after the time set in the settings; deleting can be undone.
-- Ocean Glass theme: a blue glass look (navy background, soft glow, glassy panels, glassy flip cards). Choose it under Visual theme. The tab bar can also move to the left, right or top (Menu position).
-- Motivation archive: about 500 Turkish motivational quotes, selectable under Resonance style. The quote refresh rhythm goes from every minute to every 6 hours. The attributions come from the collection the user provided and were not independently checked.
-- Languages: Turkish and English interface and quotes. Choose in the widget settings under Language (Turkish is the default in this build, Automatic follows the system language).
-- Idle timers: Collapsed panels tick every 30s with the badge enabled, or 60s with the badge disabled. A visible countdown with milliseconds ticks at 10 FPS. A running stopwatch ticks at 25 FPS. Quote fetches run only while the HUD is visible.
-- Customization: Default tab, glass opacity, accent color, panel badge, sub-second ticker, and quote rhythm.
-- Localization: Gettext template at `po/plasma_applet_org.adi_il.ticking.pot`.
+### ⏱️ Zaman & Odaklanma Araçları
+- **Ufuk Geri Sayımı (Horizon Countdown):** D-DIN fontlu flip-card animasyonu veya kart tasarımıyla büyük hedeflere kalan gün, saat, dakika, saniye ve salise sayacı.
+- **Canlı Dijital & Flip Saat:** 12/24 saat formatı, gün/hafta numaraları, yılın günü ve miladi/hicri takvim bilgisi.
+- **Çalışma & Mola (Pomodoro / Serbest Mod):** Akıllı geçişli çalışma ve dinlenme süreleri, günlük toplam süre kaydı.
+- **Hassas Kronometre:** Tur (Lap) ve split kayıtları, milisaniye hassasiyetinde canlı zamanlayıcı.
+- **Hedefler (Milestones):** Sınav, tatil veya proje teslim tarihleri için çoklu renkli geri sayım paneli.
 
 ---
 
-## Requirements
-
-- KDE Plasma 6.0+ (tested on 6.7)
-- KF6: Kirigami, KCMUtils, KPackage
-- Qt 6.6+ (Quick, Layouts, Controls)
-- Linux: Fedora KDE, Arch, openSUSE, Debian, and Ubuntu
+### 🛠️ Masaüstü & Sistem Donanım Paneli
+- **Sistem Monitörü:** CPU ve RAM yük yüzdeleri, anlık indirme (Download) ve yükleme (Upload) hız grafiği.
+- **Çoklu Monitör Parlaklık Denetimi:** 3 ayrı monitörün parlaklık seviyesini tek kaydırıcıyla anında yönetme.
+- **Hızlı Hesap Makinesi:** Standart ve bilimsel mod (trigonometri, logaritma, üs, kök) ve hesaplama geçmişi kaydı.
+- **Canlı Hava Durumu:** Open-Meteo destekli GPS veya şehir arama, 7 günlük tahmin, saatlik sıcaklık, rüzgar ve yağış ihtimali.
+- **Diyanet Namaz Vakitleri:** İl/ilçe bazlı namaz vakitleri ve bir sonraki vakte canlı kalan süre sayacı.
 
 ---
 
-## Installation
+### 🎵 Medya & Odaklanma Sesleri
+- **Doğal Odak Sesleri (Mixer):** Yağmur, okyanus dalgası, şömine, beyaz ve kahverengi gürültü katmanlarını birbiriyle karıştırabilen çok kanallı ses mikseri.
+- **YouTube Oynatıcı:** Arka planda kesintisiz çalan YouTube video veya çalma listesi entegrasyonu.
+- **Spotify Premium Bağlantısı:** Kişisel çalma listelerini ve şarkıları arayüzden doğrudan seçip oynatma.
 
-Install the `.plasmoid` zip, not the git working tree. `kpackagetool6 --install .` from a git clone copies scripts, assets, and build artifacts into the applet directory.
+---
 
-### From a release
+### 📚 Çalışma & Ders Takip Araçları
+- **Soru Sayacı:** Günlük soru hedefi, branş bazlı doğru/yanlış kayıtları ve istatistik çubukları.
+- **Konu Takibi & Aralıklı Tekrar:** 1-3-7-14 gün bilimsel aralıklı tekrar (Spaced Repetition) algoritmasıyla konu tamamlama takibi.
+- **Akıllı Not Defteri (NotyDeck):** Renkli yapışkan notlar, yapılacaklar listesi ve görev yönetimi.
+- **Diyanet & Resmi Tatiller Takvimi:** Ay görünümü, resmi tatiller, dini bayramlar ve kişisel etkinlikler.
 
-Download `org.adi_il.ticking-1.5.1.plasmoid` from [GitHub Releases](https://github.com/adi-IL/ticking-plasmoid/releases/latest) or the [KDE Store](https://store.kde.org/p/2370240/).
+---
+
+### ☁️ Bulut Senkronizasyonu & PWA
+- **Firebase Firestore:** Oturum açıldığında tüm pano düzenleri, notlar, çözülen sorular ve çalışma süreleri cihazlar arasında anında eşitlenir.
+- **PWA (Progressive Web App):** Çevrimdışı çalışabilme desteği ve masaüstüne/telefona tek tıkla uygulama olarak yüklenebilme.
+
+---
+
+## 💻 Kurulum ve Geliştirme
+
+Projeyi yerel bilgisayarınızda çalıştırmak için:
 
 ```bash
-kpackagetool6 -t Plasma/Applet --install org.adi_il.ticking-1.5.1.plasmoid
-# or if upgrading an earlier build:
-kpackagetool6 -t Plasma/Applet --upgrade org.adi_il.ticking-1.5.1.plasmoid
-```
+# Bağımlılıkları yükleyin
+npm install
 
-### Build from source
+# Geliştirme sunucusunu başlatın (port 3000)
+npm run dev
 
-```bash
-git clone https://github.com/adi-IL/ticking-plasmoid.git
-cd ticking-plasmoid
-./scripts/package.sh
-kpackagetool6 -t Plasma/Applet --install org.adi_il.ticking-1.5.1.plasmoid
-```
-
-### Manual copy
-
-```bash
-mkdir -p ~/.local/share/plasma/plasmoids/org.adi_il.ticking
-cp metadata.json ~/.local/share/plasma/plasmoids/org.adi_il.ticking/
-cp -r contents ~/.local/share/plasma/plasmoids/org.adi_il.ticking/
-systemctl --user restart plasma-plasmashell.service
-```
-
-Copy only `metadata.json` and `contents/`. Do not copy `assets/`, `scripts/`, or `*.plasmoid` into that folder.
-
----
-
-## Development and contributing
-
-Read [DEV_NOTES.md](DEV_NOTES.md) for architecture details, state persistence rules, QML notes, and debugging steps.
-
-### Quick inner loop
-
-```bash
-# Sync local changes and clear QML cache:
-./scripts/install.sh
-
-# Sync local changes and restart plasmashell:
-./scripts/install.sh --restart
-
-# Run isolated in plasmoidviewer without touching your desktop:
-./scripts/install.sh --viewer
-
-# Run automated tests and static CI guards:
-node scripts/test-quotes.js
-python3 scripts/ci-check.py
-
-# Package production .plasmoid bundle:
-./scripts/package.sh
+# Üretim için derleyin
+npm run build
 ```
 
 ---
 
-## License
+## 📜 Lisans & Teşekkürler
 
-GNU General Public License v3.0 or later ([GPL-3.0-or-later](LICENSE)).
-
-Developed by Aditya Gaurav, [`adi-IL`](https://github.com/adi-IL).
-
-## Credits
-
-- The flip card animation (`FlipDigit.qml`, `FlipHalf.qml`) is taken from the Flip Clock Plasma wallpaper by luust (GPL-3.0-or-later).
-- The to-do list took ideas (keeping finished items for a set time, undo, pinning) from Noty Linux by Viktor Rodin (MIT). No code was copied.
-- The D-DIN Condensed font in `contents/fonts` is licensed under the SIL Open Font License 1.1, see `LICENSES/OFL-1.1.txt`.
+- GPL-3.0 Lisansı ile dağıtılmaktadır.
+- Flip clock animasyon mantığı Aditya Gaurav'ın *Ticking Plasmoid* projesinden esinlenmiştir.
+- D-DIN Condensed yazı tipi SIL Open Font License 1.1 kapsamındadır.

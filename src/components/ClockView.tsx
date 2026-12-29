@@ -21,13 +21,14 @@ export const ClockView: React.FC<ClockViewProps> = ({ clockData, flipDigits, com
           background: theme.subCardBg,
           border: `1px solid ${theme.cardBorder}`,
           position: 'relative',
-          padding: compact ? '14px 10px' : '22px 18px',
+          padding: compact ? '10px 8px' : '20px 14px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: compact ? 8 : 14,
+          gap: compact ? 6 : 12,
           overflow: 'hidden',
+          minWidth: 0,
         }}
       >
         <div
@@ -44,9 +45,9 @@ export const ClockView: React.FC<ClockViewProps> = ({ clockData, flipDigits, com
         <div
           style={{
             color: theme.accentColor,
-            fontSize: compact ? 13 : 20,
+            fontSize: compact ? 'clamp(10px, 2.8vw, 13px)' : 'clamp(13px, 3.8vw, 20px)',
             fontWeight: 700,
-            letterSpacing: '0.25em',
+            letterSpacing: compact ? '0.18em' : '0.22em',
             textTransform: 'uppercase',
             textAlign: 'center',
           }}
@@ -67,12 +68,12 @@ export const ClockView: React.FC<ClockViewProps> = ({ clockData, flipDigits, com
             className="tabular"
             style={{
               fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              fontSize: compact ? 34 : 64,
+              fontSize: compact ? 'clamp(22px, 6.5vw, 34px)' : 'clamp(30px, 9.5vw, 64px)',
               fontWeight: 700,
               letterSpacing: '0.02em',
               display: 'flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 4,
             }}
           >
             <span style={{ color: theme.textPrimary }}>{clockData.hours}</span>
@@ -95,25 +96,25 @@ export const ClockView: React.FC<ClockViewProps> = ({ clockData, flipDigits, com
           {clockData.smallHours}:{clockData.minutes}:{clockData.seconds}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
           <span
             className="tabular"
             style={{
               color: theme.textPrimary,
               fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
               fontWeight: 600,
-              fontSize: compact ? 12 : 16,
+              fontSize: compact ? 11 : 'clamp(12px, 3vw, 16px)',
             }}
           >
             {clockData.dateNumeric}
           </span>
-          <span style={{ width: 1, height: 14, background: theme.cardBorder }} />
+          <span style={{ width: 1, height: 12, background: theme.cardBorder }} />
           <span
             style={{
               color: theme.textSecondary,
               fontWeight: 600,
-              fontSize: compact ? 12 : 16,
-              letterSpacing: '0.12em',
+              fontSize: compact ? 11 : 'clamp(12px, 3vw, 16px)',
+              letterSpacing: '0.08em',
             }}
           >
             {clockData.dateWritten}
@@ -121,34 +122,36 @@ export const ClockView: React.FC<ClockViewProps> = ({ clockData, flipDigits, com
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
         {[
-          { label: tr('ZONE:'), value: clockData.timeZone },
           { label: tr('DAY:'), value: String(clockData.dayOfYear) },
           { label: tr('ISO WK:'), value: `#${clockData.weekOfYear}` },
         ].map((pill) => (
           <div
             key={pill.label}
             style={{
-              height: 30,
+              minHeight: 28,
               borderRadius: 7,
               background: theme.subCardBg,
               border: `1px solid ${theme.cardBorder}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 6,
-              padding: '0 6px',
+              flexWrap: 'wrap',
+              gap: 3,
+              padding: '3px 4px',
+              minWidth: 0,
             }}
           >
-            <span style={{ color: theme.textMuted, fontSize: 9, fontWeight: 700, letterSpacing: '0.06em' }}>{pill.label}</span>
+            <span style={{ color: theme.textMuted, fontSize: 8.5, fontWeight: 700, letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>{pill.label}</span>
             <span
               className="tabular"
               style={{
                 color: theme.textPrimary,
-                fontSize: 10.5,
+                fontSize: 9.5,
                 fontWeight: 700,
                 fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+                whiteSpace: 'nowrap',
               }}
             >
               {pill.value}

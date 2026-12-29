@@ -1,0 +1,455 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account root document anchoring multi-device sync ownership.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Synchronized Odak preferences, subjects, dashboard layout, ambient preferences, and archive retention.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "config": {
+          "type": "object"
+        },
+        "subjects": {
+          "type": "array"
+        },
+        "dashboardLayout": {
+          "type": "array"
+        },
+        "ambientPrefs": {
+          "type": "object"
+        },
+        "notyRetention": {
+          "type": "string",
+          "enum": ["never", "30m", "1d", "7d", "30d"],
+          "maxLength": 10
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "config", "subjects", "dashboardLayout", "ambientPrefs", "notyRetention", "updatedAt"]
+    },
+    "DailyIntentionDoc": {
+      "title": "DailyIntentionDoc",
+      "description": "Daily focus theme and checkable priority items for a specific date.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "focus": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "priorities": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "date", "focus", "priorities", "updatedAt"]
+    },
+    "NotyNoteDoc": {
+      "title": "NotyNoteDoc",
+      "description": "Individual Noty sticky note document synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "noteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "color": {
+          "type": "number"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "archivedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "ruled": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "noteId", "title", "body", "color", "pinned", "archived", "ruled", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "DailyLogDoc": {
+      "title": "DailyLogDoc",
+      "description": "Per-day study work, break, completed sessions, and per-subject seconds.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "workSeconds": {
+          "type": "number"
+        },
+        "breakSeconds": {
+          "type": "number"
+        },
+        "sessions": {
+          "type": "number"
+        },
+        "subjects": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "date", "workSeconds", "breakSeconds", "sessions", "subjects", "updatedAt"]
+    },
+    "GoalDoc": {
+      "title": "GoalDoc",
+      "description": "Custom countdown goal card synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "targetDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "targetDate", "color", "createdAt", "updatedAt"]
+    },
+    "ExamDoc": {
+      "title": "ExamDoc",
+      "description": "Mock exam net score record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "net": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "date", "net", "note", "createdAt", "updatedAt"]
+    },
+    "CalendarEventDoc": {
+      "title": "CalendarEventDoc",
+      "description": "Custom calendar event or recurring yearly milestone.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "y": {
+          "type": "number"
+        },
+        "m": {
+          "type": "number"
+        },
+        "d": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "yearly": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "y", "m", "d", "title", "yearly", "createdAt", "updatedAt"]
+    },
+    "TopicDoc": {
+      "title": "TopicDoc",
+      "description": "Subject syllabus topic with spaced repetition review schedule.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "reviewStage": {
+          "type": "number"
+        },
+        "nextReviewDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "lastReviewedAt": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "subject", "title", "completed", "reviewStage", "nextReviewDate", "lastReviewedAt", "createdAt", "updatedAt"]
+    },
+    "QuestionLogDoc": {
+      "title": "QuestionLogDoc",
+      "description": "Per-day solved question count map keyed by subject.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "counts": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "date", "counts", "updatedAt"]
+    },
+    "WrongQuestionDoc": {
+      "title": "WrongQuestionDoc",
+      "description": "In-app wrong question record metadata synced across devices (images cached locally in IndexedDB).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "mastered"],
+          "maxLength": 12
+        },
+        "reviewCount": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "subject", "topic", "source", "note", "status", "reviewCount", "date", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile root document."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User preferences, subjects, dashboard layout, and ambient sound settings."
+    },
+    "/users/{userId}/intentions/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyIntentionDoc" },
+      "description": "Daily intention focus and checkable priority items keyed by YYYY-MM-DD."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/NotyNoteDoc" },
+      "description": "User's Noty sticky notes and archived notes."
+    },
+    "/users/{userId}/dailyLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyLogDoc" },
+      "description": "Per-day work/break study logs and subject breakdown."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/GoalDoc" },
+      "description": "Custom countdown goals."
+    },
+    "/users/{userId}/exams/{examId}": {
+      "schema": { "$ref": "#/entities/ExamDoc" },
+      "description": "Mock exam net scores."
+    },
+    "/users/{userId}/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEventDoc" },
+      "description": "Custom calendar events."
+    },
+    "/users/{userId}/topics/{topicId}": {
+      "schema": { "$ref": "#/entities/TopicDoc" },
+      "description": "Subject topics and spaced repetition schedule."
+    },
+    "/users/{userId}/questionLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/QuestionLogDoc" },
+      "description": "Per-day per-subject solved question counts."
+    },
+    "/users/{userId}/wrongQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/WrongQuestionDoc" },
+      "description": "In-app wrong question metadata."
+    }
+  }
+}

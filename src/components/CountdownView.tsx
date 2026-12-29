@@ -32,29 +32,32 @@ export const CountdownView: React.FC<CountdownViewProps> = ({
 
   const cardStyle: React.CSSProperties = {
     flex: 1,
-    minWidth: 68,
+    minWidth: compact ? 52 : 60,
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    padding: compact ? '14px 8px' : '22px 10px',
+    gap: 5,
+    padding: compact ? '10px 6px' : '18px 8px',
     borderRadius: 10,
     background: theme.subCardBg,
-    border: `1px solid ${theme.cardBorder}`,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: theme.cardBorder,
     position: 'relative',
     overflow: 'hidden',
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 10 : 14, height: '100%', justifyContent: 'center' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 8 : 14, height: '100%', justifyContent: 'center', minWidth: 0 }}>
       <div
         style={{
           flex: 1,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: compact ? '8px 6px' : '16px 8px',
+          padding: compact ? '4px 2px' : '12px 4px',
+          minWidth: 0,
         }}
       >
         {flipDigits ? (
@@ -63,11 +66,11 @@ export const CountdownView: React.FC<CountdownViewProps> = ({
             labels={labels}
             highlightIndex={3}
             plainFrom={showMilliseconds ? 4 : -1}
-            size={compact ? 56 : 78}
+            size={compact ? 52 : 78}
             theme={theme}
           />
         ) : (
-          <div style={{ display: 'flex', gap: 10, width: '100%', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: compact ? 6 : 10, width: '100%', flexWrap: 'wrap' }}>
             {parts.map((val, idx) => {
               const isHighlight = idx === 3;
               return (
@@ -93,7 +96,7 @@ export const CountdownView: React.FC<CountdownViewProps> = ({
                     style={{
                       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                       fontWeight: 700,
-                      fontSize: compact ? 30 : 42,
+                      fontSize: compact ? 'clamp(20px, 6vw, 30px)' : 'clamp(24px, 7.5vw, 42px)',
                       lineHeight: 1,
                       color: isHighlight ? theme.accentColor : theme.textPrimary,
                     }}
@@ -102,9 +105,9 @@ export const CountdownView: React.FC<CountdownViewProps> = ({
                   </span>
                   <span
                     style={{
-                      fontSize: 10,
+                      fontSize: compact ? 9 : 10,
                       fontWeight: 700,
-                      letterSpacing: '0.12em',
+                      letterSpacing: '0.08em',
                       textTransform: 'uppercase',
                       color: isHighlight ? theme.accentColor : theme.textMuted,
                     }}

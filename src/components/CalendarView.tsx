@@ -127,15 +127,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   return (
     <div
+      className={sel && !compact ? 'odak-cal-split' : 'odak-cal-single'}
       style={{
         height: '100%',
         borderRadius: 10,
         background: theme.subCardBg,
         border: `1px solid ${theme.cardBorder}`,
         padding: compact ? 8 : 12,
-        display: 'grid',
-        gridTemplateColumns: sel && !compact ? '1.35fr 1fr' : '1fr',
-        gap: 12,
         minHeight: compact ? 180 : 320,
       }}
     >

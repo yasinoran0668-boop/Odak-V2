@@ -1,4 +1,5 @@
 import { AppConfig, PersistedState } from './types';
+import { SYNC_EVENTS, emitSyncEvent, isCloudHydrating } from './syncEvents';
 
 const CONFIG_KEY = 'odak_ticking_config_v1';
 const STATE_KEY = 'odak_ticking_state_v1';
@@ -35,6 +36,16 @@ export const DEFAULT_CONFIG: AppConfig = {
   pomodoroNotify: true,
   dailyGoalHours: 6,
   weeklyGoalHours: 40,
+  bookUrl: '/book/index.html',
+  bookHtmlName: '',
+  atmosphericTint: true,
+  pomoChimeEnabled: true,
+  chimeStyle: 'gentle',
+  activeSubject: 'Matematik',
+  dailyQuestionGoal: 120,
+  examTargetNet: 80,
+  wakeLockAutoFocus: false,
+  prayerNotifyEnabled: false,
 };
 
 export const DEFAULT_STATE: PersistedState = {
@@ -69,7 +80,12 @@ export function loadConfig(): AppConfig {
 
 export function saveConfig(cfg: AppConfig): void {
   try {
-    localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
+    const next = JSON.stringify(cfg);
+    if (localStorage.getItem(CONFIG_KEY) === next) return;
+    localStorage.setItem(CONFIG_KEY, next);
+    if (!isCloudHydrating()) {
+      emitSyncEvent(SYNC_EVENTS.CONFIG_SAVED);
+    }
   } catch {
     // ignore storage errors
   }
@@ -92,4 +108,48 @@ export function saveState(state: PersistedState): void {
   } catch {
     // ignore storage errors
   }
+}
+
+const BOOK_HTML_KEY = 'odak_ticking_book_html_v1';
+
+export function loadCustomBookHtml(): string {
+  try {
+    return localStorage.getItem(BOOK_HTML_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveCustomBookHtml(html: string): boolean {
+  try {
+    localStorage.setItem(BOOK_HTML_KEY, html);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearCustomBookHtml(): void {
+  try {
+    localStorage.removeItem(BOOK_HTML_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function isValidBookUrl(raw: string): boolean {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeBookUrl(raw: string): string {
+  const trimmed = String(raw || '').trim();
+  return isValidBookUrl(trimmed) ? trimmed : '/book/index.html';
 }

@@ -1,0 +1,352 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(id) {
+      return id is string && id.size() == 10 && id.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isParentOwner(userId) {
+      return isOwner(userId) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'config', 'subjects', 'dashboardLayout', 'ambientPrefs', 'notyRetention', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'config', 'subjects', 'dashboardLayout', 'ambientPrefs', 'notyRetention', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.config is map && data.config.size() <= 50 &&
+        data.subjects is list && data.subjects.size() <= 40 && (data.subjects.size() == 0 || data.subjects[0] is string) &&
+        data.dashboardLayout is list && data.dashboardLayout.size() <= 30 && (data.dashboardLayout.size() == 0 || data.dashboardLayout[0] is map) &&
+        data.ambientPrefs is map && data.ambientPrefs.size() <= 10 &&
+        data.notyRetention is string && data.notyRetention.size() <= 10 &&
+        data.notyRetention in ['never', '30m', '1d', '7d', '30d'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyIntention(data, userId, dateKey) {
+      return data.keys().hasAll(['ownerId', 'date', 'focus', 'priorities', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'date', 'focus', 'priorities', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.date is string && data.date == dateKey && isValidDateKey(data.date) &&
+        data.focus is string && data.focus.size() <= 200 &&
+        data.priorities is list && data.priorities.size() <= 100 && (data.priorities.size() == 0 || data.priorities[0] is map) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotyNote(data, userId, noteId) {
+      return data.keys().hasAll(['ownerId', 'noteId', 'title', 'body', 'color', 'pinned', 'archived', 'ruled', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'noteId', 'title', 'body', 'color', 'pinned', 'archived', 'archivedAt', 'ruled', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.noteId is string && data.noteId == noteId && isValidId(data.noteId) &&
+        data.title is string && data.title.size() <= 100 &&
+        data.body is string && data.body.size() <= 50000 &&
+        data.color is number && data.color >= 0 && data.color <= 20 &&
+        data.pinned is bool &&
+        data.archived is bool &&
+        (!('archivedAt' in data) || data.archivedAt == null || (data.archivedAt is string && data.archivedAt.size() <= 40)) &&
+        data.ruled is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyLog(data, userId, dateKey) {
+      return data.keys().hasAll(['ownerId', 'date', 'workSeconds', 'breakSeconds', 'sessions', 'subjects', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'date', 'workSeconds', 'breakSeconds', 'sessions', 'subjects', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.date is string && data.date == dateKey && isValidDateKey(data.date) &&
+        data.workSeconds is number && data.workSeconds >= 0 && data.workSeconds <= 864000 &&
+        data.breakSeconds is number && data.breakSeconds >= 0 && data.breakSeconds <= 864000 &&
+        data.sessions is number && data.sessions >= 0 && data.sessions <= 5000 &&
+        data.subjects is map && data.subjects.size() <= 40 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGoal(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'targetDate', 'color', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'title', 'targetDate', 'color', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+        data.targetDate is string && isValidDateKey(data.targetDate) &&
+        data.color is string && data.color.size() >= 1 && data.color.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExam(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'date', 'net', 'note', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'date', 'net', 'note', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.date is string && (data.date == '' || isValidDateKey(data.date)) &&
+        data.net is number && data.net >= -200 && data.net <= 1000 &&
+        data.note is string && data.note.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data, userId) {
+      return data.keys().hasAll(['ownerId', 'y', 'm', 'd', 'title', 'yearly', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'y', 'm', 'd', 'title', 'yearly', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.y is number && data.y >= 0 && data.y <= 2200 &&
+        data.m is number && data.m >= 1 && data.m <= 12 &&
+        data.d is number && data.d >= 1 && data.d <= 31 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.yearly is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTopic(data, userId) {
+      return data.keys().hasAll(['ownerId', 'subject', 'title', 'completed', 'reviewStage', 'nextReviewDate', 'lastReviewedAt', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'subject', 'title', 'completed', 'reviewStage', 'nextReviewDate', 'lastReviewedAt', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 32 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.completed is bool &&
+        data.reviewStage is number && data.reviewStage >= 0 && data.reviewStage <= 10 &&
+        data.nextReviewDate is string && (data.nextReviewDate == '' || isValidDateKey(data.nextReviewDate)) &&
+        data.lastReviewedAt is string && (data.lastReviewedAt == '' || isValidDateKey(data.lastReviewedAt)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuestionLog(data, userId, dateKey) {
+      return data.keys().hasAll(['ownerId', 'date', 'counts', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'date', 'counts', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.date is string && data.date == dateKey && isValidDateKey(data.date) &&
+        data.counts is map && data.counts.size() <= 40 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWrongQuestion(data, userId) {
+      return data.keys().hasAll(['ownerId', 'subject', 'topic', 'source', 'note', 'status', 'reviewCount', 'date', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'subject', 'topic', 'source', 'note', 'status', 'reviewCount', 'date', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 32 &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 100 &&
+        data.source is string && data.source.size() <= 80 &&
+        data.note is string && data.note.size() <= 2000 &&
+        data.status is string && data.status in ['pending', 'mastered'] &&
+        data.reviewCount is number && data.reviewCount >= 0 && data.reviewCount <= 500 &&
+        data.date is string && (data.date == '' || isValidDateKey(data.date)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) && isEmailVerified() &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId) && isEmailVerified() &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow delete: if false;
+
+      match /settings/{settingId} {
+        allow get: if isValidId(settingId) && settingId == 'main' && isParentOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(settingId) && settingId == 'main' && isParentOwner(userId) && isEmailVerified() &&
+          isValidUserSettings(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(settingId) && settingId == 'main' && isParentOwner(userId) && isEmailVerified() &&
+          isValidUserSettings(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['config', 'subjects', 'dashboardLayout', 'ambientPrefs', 'notyRetention', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /intentions/{dateKey} {
+        allow get: if isValidDateKey(dateKey) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidDateKey(dateKey) && isParentOwner(userId) && isEmailVerified() &&
+          isValidDailyIntention(incoming(), userId, dateKey) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidDateKey(dateKey) && isParentOwner(userId) && isEmailVerified() &&
+          isValidDailyIntention(incoming(), userId, dateKey) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().date == existing().date &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['focus', 'priorities', 'updatedAt']);
+        allow delete: if isValidDateKey(dateKey) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /notes/{noteId} {
+        allow get: if isValidId(noteId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(noteId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidNotyNote(incoming(), userId, noteId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(noteId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidNotyNote(incoming(), userId, noteId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().noteId == existing().noteId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'color', 'pinned', 'archived', 'archivedAt', 'ruled', 'sortOrder', 'updatedAt']);
+        allow delete: if isValidId(noteId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /dailyLogs/{dateKey} {
+        allow get: if isValidDateKey(dateKey) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidDateKey(dateKey) && isParentOwner(userId) && isEmailVerified() &&
+          isValidDailyLog(incoming(), userId, dateKey) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidDateKey(dateKey) && isParentOwner(userId) && isEmailVerified() &&
+          isValidDailyLog(incoming(), userId, dateKey) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().date == existing().date &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['workSeconds', 'breakSeconds', 'sessions', 'subjects', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /goals/{goalId} {
+        allow get: if isValidId(goalId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(goalId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidGoal(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(goalId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidGoal(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetDate', 'color', 'updatedAt']);
+        allow delete: if isValidId(goalId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /exams/{examId} {
+        allow get: if isValidId(examId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(examId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidExam(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(examId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidExam(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'date', 'net', 'note', 'updatedAt']);
+        allow delete: if isValidId(examId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /calendarEvents/{eventId} {
+        allow get: if isValidId(eventId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(eventId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidCalendarEvent(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(eventId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidCalendarEvent(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['y', 'm', 'd', 'title', 'yearly', 'updatedAt']);
+        allow delete: if isValidId(eventId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /topics/{topicId} {
+        allow get: if isValidId(topicId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(topicId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidTopic(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(topicId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidTopic(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'title', 'completed', 'reviewStage', 'nextReviewDate', 'lastReviewedAt', 'updatedAt']);
+        allow delete: if isValidId(topicId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /questionLogs/{dateKey} {
+        allow get: if isValidDateKey(dateKey) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidDateKey(dateKey) && isParentOwner(userId) && isEmailVerified() &&
+          isValidQuestionLog(incoming(), userId, dateKey) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidDateKey(dateKey) && isParentOwner(userId) && isEmailVerified() &&
+          isValidQuestionLog(incoming(), userId, dateKey) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().date == existing().date &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['counts', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /wrongQuestions/{questionId} {
+        allow get: if isValidId(questionId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(questionId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidWrongQuestion(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(questionId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidWrongQuestion(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'topic', 'source', 'note', 'status', 'reviewCount', 'date', 'updatedAt']);
+        allow delete: if isValidId(questionId) && isParentOwner(userId) && isEmailVerified();
+      }
+    }
+  }
+}

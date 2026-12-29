@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ThemePalette } from '../lib/theme';
 
 interface FlipDigitProps {
@@ -39,8 +39,8 @@ export const FlipDigit: React.FC<FlipDigitProps> = ({ value, size, cardColor, te
       style={{
         width,
         height,
-        borderRadius: Math.max(6, size * 0.12),
-        boxShadow: '0 6px 18px rgba(0,0,0,0.38)',
+        borderRadius: Math.max(5, size * 0.12),
+        boxShadow: size < 32 ? '0 3px 10px rgba(0,0,0,0.34)' : '0 6px 18px rgba(0,0,0,0.38)',
       }}
     >
       {/* Static upper: new value */}
@@ -95,15 +95,73 @@ export const FlipRow: React.FC<FlipRowProps> = ({
   size = 64,
   theme,
 }) => {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(0);
+
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setContainerWidth(w);
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
+  const effectiveSize = useMemo(() => {
+    if (containerWidth <= 0) return size;
+    // Estimate exact width coefficient relative to digit `size`
+    let widthUnits = 0;
+    let constantPx = 6; // small safety padding
+    parts.forEach((part, idx) => {
+      const isPlain = plainFrom >= 0 && idx >= plainFrom;
+      if (isPlain) {
+        widthUnits += 0.95;
+      } else {
+        const count = Math.max(1, String(part).length);
+        widthUnits += count * 0.72 + (count - 1) * 0.06;
+        constantPx += (count - 1) * 1.5;
+      }
+      if (idx > 0) {
+        if (colons) {
+          widthUnits += 0.28; // colon glyph width
+          widthUnits += 0.16; // 2 gaps around colon
+          constantPx += 6;
+        } else {
+          widthUnits += 0.16;
+          constantPx += 5;
+        }
+      }
+    });
+    const maxFitting = (containerWidth - constantPx) / Math.max(1, widthUnits);
+    return Math.max(18, Math.min(size, Math.floor(maxFitting)));
+  }, [containerWidth, parts, plainFrom, colons, size]);
+
+  const partGap = colons
+    ? Math.max(2, Math.round(effectiveSize * 0.09))
+    : Math.max(5, Math.round(effectiveSize * 0.16));
+  const digitGap = Math.max(2, Math.round(effectiveSize * 0.055));
+  const isTiny = effectiveSize < 34;
+
   return (
     <div
+      ref={rowRef}
       style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: colons ? Math.max(4, size * 0.12) : Math.max(8, size * 0.2),
-        flexWrap: 'wrap',
+        gap: partGap,
+        flexWrap: 'nowrap',
         width: '100%',
+        minWidth: 0,
+        overflow: 'hidden',
       }}
     >
       {parts.map((part, idx) => {
@@ -118,27 +176,28 @@ export const FlipRow: React.FC<FlipRowProps> = ({
               <span
                 className="font-din"
                 style={{
-                  fontSize: size * 0.8,
+                  fontSize: effectiveSize * 0.78,
                   color: theme.accentColor,
                   fontWeight: 700,
                   lineHeight: 1,
-                  paddingBottom: labels ? 18 : 4,
+                  paddingBottom: labels ? (isTiny ? 13 : 18) : 4,
                   opacity: 0.9,
+                  flexShrink: 0,
                 }}
               >
                 :
               </span>
             )}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: isTiny ? 3 : 6, flexShrink: 0 }}>
               {isPlain ? (
                 <div
                   style={{
-                    height: size * 1.1,
+                    height: effectiveSize * 1.1,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    minWidth: size * 0.95,
-                    borderRadius: Math.max(6, size * 0.12),
+                    minWidth: effectiveSize * 0.95,
+                    borderRadius: Math.max(5, effectiveSize * 0.12),
                     background: theme.subCardBg,
                     border: `1px solid ${theme.cardBorder}`,
                   }}
@@ -146,7 +205,7 @@ export const FlipRow: React.FC<FlipRowProps> = ({
                   <span
                     className="font-din tabular"
                     style={{
-                      fontSize: size * 0.78,
+                      fontSize: effectiveSize * 0.76,
                       fontWeight: 700,
                       color: theme.accentColor,
                       lineHeight: 1,
@@ -156,12 +215,12 @@ export const FlipRow: React.FC<FlipRowProps> = ({
                   </span>
                 </div>
               ) : (
-                <div style={{ display: 'flex', gap: Math.max(3, size * 0.06) }}>
+                <div style={{ display: 'flex', gap: digitGap }}>
                   {digits.map((ch, di) => (
                     <FlipDigit
                       key={`${idx}-${di}`}
                       value={ch}
-                      size={size}
+                      size={effectiveSize}
                       cardColor={theme.flipCardBg}
                       textColor={textColor}
                       accent={isHighlight}
@@ -172,11 +231,12 @@ export const FlipRow: React.FC<FlipRowProps> = ({
               {labels && labels[idx] && (
                 <span
                   style={{
-                    fontSize: 10,
+                    fontSize: isTiny ? 8.5 : 10,
                     fontWeight: 700,
-                    letterSpacing: '0.12em',
+                    letterSpacing: isTiny ? '0.06em' : '0.12em',
                     textTransform: 'uppercase',
                     color: isHighlight ? theme.accentColor : theme.textMuted,
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   {labels[idx]}

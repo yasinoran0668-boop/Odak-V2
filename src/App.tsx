@@ -3,11 +3,18 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
-  CheckSquare,
   Clock,
+  Cloud,
+  CloudOff,
   Hourglass,
+  Keyboard,
   LayoutDashboard,
+  Maximize2,
+  Minimize2,
   Settings,
+  Sparkles,
+  StickyNote,
+  Sun,
   Timer,
   Target,
 } from 'lucide-react';
@@ -19,15 +26,21 @@ import {
   DailyLogMap,
   StopwatchData,
   StopwatchLap,
-  TodoList,
   WorkBreakData,
 } from './lib/types';
-import { loadConfig, loadState, saveConfig, saveState } from './lib/storage';
+import {
+  clearCustomBookHtml,
+  loadConfig,
+  loadCustomBookHtml,
+  loadState,
+  saveConfig,
+  saveCustomBookHtml,
+  saveState,
+} from './lib/storage';
 import { buildTheme, rgbaFromHex } from './lib/theme';
 import * as Strings from './lib/Strings.js';
 import * as CalEvents from './lib/CalendarEvents.js';
 import * as DailyLog from './lib/DailyLog.js';
-import * as Todos from './lib/Todos.js';
 import * as QuoteLibrary from './lib/QuoteLibrary.js';
 import * as QuoteClient from './lib/QuoteClient.js';
 import { CountdownView } from './components/CountdownView';
@@ -35,12 +48,45 @@ import { ClockView } from './components/ClockView';
 import { StopwatchView } from './components/StopwatchView';
 import { WorkBreakView } from './components/WorkBreakView';
 import { CalendarView } from './components/CalendarView';
-import { TodoView } from './components/TodoView';
+import { NotyDeck } from './components/NotyDeck';
 import { DashboardView } from './components/DashboardView';
 import { ProgressView } from './components/ProgressView';
 import { QuoteBar } from './components/QuoteBar';
 import { SettingsModal } from './components/SettingsModal';
 import { BookModal } from './components/BookModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { ZenModeOverlay } from './components/ZenModeOverlay';
+import { ShortcutsModal } from './components/ShortcutsModal';
+import { AccountModal } from './components/AccountModal';
+import { GlobalMediaHost } from './components/GlobalMediaHost';
+import { ambientAudio } from './lib/ambientAudio';
+import { mediaController } from './lib/mediaController';
+import { cloudSync } from './lib/cloudSync';
+import { SYNC_EVENTS } from './lib/syncEvents';
+import { wakeLockManager } from './lib/wakeLock';
+import { sendOdakNotification } from './lib/notifications';
+import {
+  SubjectDailyLog,
+  addSubjectFocusSeconds,
+  loadSubjectLog,
+  loadSubjects,
+  saveSubjectLog,
+  saveSubjects,
+} from './lib/studyStore';
+
+function getTimeOfDayTint(hour: number): string {
+  if (hour >= 5 && hour < 10) {
+    return 'radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.18) 0%, rgba(245, 158, 11, 0.05) 45%, transparent 75%)';
+  }
+  if (hour >= 10 && hour < 17) {
+    return 'radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.14) 0%, rgba(14, 165, 233, 0.04) 45%, transparent 75%)';
+  }
+  if (hour >= 17 && hour < 21) {
+    return 'radial-gradient(ellipse at 50% 0%, rgba(249, 115, 22, 0.18) 0%, rgba(234, 88, 12, 0.05) 45%, transparent 75%)';
+  }
+  return 'radial-gradient(ellipse at 50% 0%, rgba(129, 140, 248, 0.16) 0%, rgba(79, 70, 229, 0.05) 45%, transparent 78%)';
+}
 
 function pad2(n: number): string {
   const num = Math.floor(Math.abs(Number(n)) || 0);
@@ -111,8 +157,93 @@ export function App() {
   const [activeTab, setActiveTab] = useState<number>(config.activeTab || 0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
+  const [zenOpen, setZenOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [nativeFullscreen, setNativeFullscreen] = useState<boolean>(() =>
+    Boolean(typeof document !== 'undefined' && (document.fullscreenElement || (document as unknown as { webkitFullscreenElement?: Element | null }).webkitFullscreenElement))
+  );
+  const [expandedView, setExpandedView] = useState(false);
+  const wasNativeFsRef = useRef(nativeFullscreen);
+  const [syncState, setSyncState] = useState(() => cloudSync.getSnapshot());
+  const [customBookHtml, setCustomBookHtml] = useState<string>(() => loadCustomBookHtml());
+  const [subjects, setSubjects] = useState<string[]>(() => loadSubjects());
+  const [subjectLog, setSubjectLog] = useState<SubjectDailyLog>(() => loadSubjectLog());
   const [mouseXRatio, setMouseXRatio] = useState(0.5);
   const [hoveredCard, setHoveredCard] = useState(false);
+  const [wakeLockManual, setWakeLockManual] = useState(false);
+  const [wakeLockActive, setWakeLockActive] = useState(() => wakeLockManager.isActive());
+
+  const isNormalFullscreen = nativeFullscreen || expandedView;
+
+  useEffect(() => {
+    const unsub = wakeLockManager.subscribe(() => {
+      setWakeLockActive(wakeLockManager.isActive());
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    const syncFs = () => {
+      const doc = document as unknown as { fullscreenElement?: Element | null; webkitFullscreenElement?: Element | null };
+      const active = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+      if (wasNativeFsRef.current && !active) {
+        setExpandedView(false);
+      }
+      wasNativeFsRef.current = active;
+      setNativeFullscreen(active);
+    };
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFs);
+      document.removeEventListener('webkitfullscreenchange', syncFs);
+    };
+  }, []);
+
+  const toggleNormalFullscreen = useCallback(() => {
+    const doc = document as unknown as {
+      fullscreenElement?: Element | null;
+      webkitFullscreenElement?: Element | null;
+      exitFullscreen?: () => Promise<void>;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const rootEl = document.documentElement as unknown as {
+      requestFullscreen?: (opts?: { navigationUI?: 'auto' | 'hide' | 'show' }) => Promise<void>;
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const activeNative = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+    if (activeNative || expandedView) {
+      setExpandedView(false);
+      try {
+        if (doc.fullscreenElement && doc.exitFullscreen) {
+          void doc.exitFullscreen().catch(() => {});
+        } else if (doc.webkitFullscreenElement && doc.webkitExitFullscreen) {
+          void doc.webkitExitFullscreen();
+        }
+      } catch {
+        // ignore exit errors
+      }
+      return;
+    }
+
+    setExpandedView(true);
+    try {
+      if (rootEl.requestFullscreen) {
+        void rootEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => {
+          try {
+            void rootEl.requestFullscreen?.().catch(() => {});
+          } catch {
+            // keep expandedView active as fallback
+          }
+        });
+      } else if (rootEl.webkitRequestFullscreen) {
+        void rootEl.webkitRequestFullscreen();
+      }
+    } catch {
+      // keep expandedView active as fallback
+    }
+  }, [expandedView]);
 
   // Quotes
   const [quoteText, setQuoteText] = useState<string>(() => {
@@ -130,26 +261,54 @@ export function App() {
     CalEvents.parse(initialState.calendarEventsJson)
   );
 
-  // Todos
-  const [todoLists, setTodoLists] = useState<TodoList[]>(() => {
-    let lists = Todos.parseLists(initialState.todoListsJson);
-    if (lists.length === 0) {
-      lists = Todos.migrate([], Strings.translate(Strings.resolveLang(config.language, navigator.language), 'Tasks'));
-    }
-    return Todos.purgeAll(lists, Date.now(), Todos.retentionMs(config.todoRetention));
-  });
-  const [todoActiveList, setTodoActiveList] = useState<string>(() => {
-    const wanted = initialState.todoActiveList;
-    return Todos.listById(todoLists, wanted) ? wanted : todoLists[0]?.id || '';
-  });
-  const [undoLists, setUndoLists] = useState<TodoList[] | null>(null);
-  const [undoText, setUndoText] = useState('');
-  const undoTimerRef = useRef<number | null>(null);
-
   // Daily log
   const [dailyLog, setDailyLog] = useState<DailyLogMap>(() =>
     DailyLog.prune(DailyLog.parse(initialState.dailyLogsJson), new Date(), 400)
   );
+
+  // Initialize Cloud Sync & listen for remote cloud updates
+  useEffect(() => {
+    cloudSync.init();
+    setSyncState(cloudSync.getSnapshot());
+    const unsub = cloudSync.subscribe(() => {
+      setSyncState(cloudSync.getSnapshot());
+    });
+
+    const onSettingsHydrated = () => {
+      setConfig(loadConfig());
+    };
+    const onSubjectsHydrated = () => {
+      setSubjects(loadSubjects());
+    };
+    const onDailyLogHydrated = () => {
+      const freshState = loadState();
+      const parsed = DailyLog.prune(DailyLog.parse(freshState.dailyLogsJson), new Date(), 400);
+      dailyLogRef.current = parsed;
+      setDailyLog(parsed);
+      const freshSubj = loadSubjectLog();
+      subjectLogRef.current = freshSubj;
+      setSubjectLog(freshSubj);
+    };
+    const onCalendarHydrated = () => {
+      const freshState = loadState();
+      const parsed = CalEvents.parse(freshState.calendarEventsJson);
+      calendarRef.current = parsed;
+      setCalendarEvents(parsed);
+    };
+
+    window.addEventListener(SYNC_EVENTS.SETTINGS_HYDRATED, onSettingsHydrated);
+    window.addEventListener(SYNC_EVENTS.SUBJECTS_HYDRATED, onSubjectsHydrated);
+    window.addEventListener(SYNC_EVENTS.DAILY_LOG_HYDRATED, onDailyLogHydrated);
+    window.addEventListener(SYNC_EVENTS.CALENDAR_HYDRATED, onCalendarHydrated);
+
+    return () => {
+      unsub();
+      window.removeEventListener(SYNC_EVENTS.SETTINGS_HYDRATED, onSettingsHydrated);
+      window.removeEventListener(SYNC_EVENTS.SUBJECTS_HYDRATED, onSubjectsHydrated);
+      window.removeEventListener(SYNC_EVENTS.DAILY_LOG_HYDRATED, onDailyLogHydrated);
+      window.removeEventListener(SYNC_EVENTS.CALENDAR_HYDRATED, onCalendarHydrated);
+    };
+  }, []);
 
   // Stopwatch (refs for smooth ticks without stale closures)
   const swRef = useRef({
@@ -199,10 +358,8 @@ export function App() {
   dailyLogRef.current = dailyLog;
   const calendarRef = useRef(calendarEvents);
   calendarRef.current = calendarEvents;
-  const todoListsRef = useRef(todoLists);
-  todoListsRef.current = todoLists;
-  const todoActiveRef = useRef(todoActiveList);
-  todoActiveRef.current = todoActiveList;
+  const subjectLogRef = useRef(subjectLog);
+  subjectLogRef.current = subjectLog;
 
   const persistAllState = useCallback(() => {
     saveState({
@@ -220,10 +377,10 @@ export function App() {
       pomoResumePhase: wbRef.current.pomoResumePhase,
       dailyLogsJson: DailyLog.serialize(dailyLogRef.current),
       calendarEventsJson: CalEvents.serialize(calendarRef.current),
-      todoListsJson: Todos.serializeLists(todoListsRef.current),
-      todoActiveList: todoActiveRef.current,
+      todoListsJson: initialState.todoListsJson || '[]',
+      todoActiveList: initialState.todoActiveList || '',
     });
-  }, []);
+  }, [initialState.todoActiveList, initialState.todoListsJson]);
 
   const updateConfig = useCallback((patch: Partial<AppConfig>) => {
     setConfig((prev) => {
@@ -364,6 +521,9 @@ export function App() {
         kind === 'work'
           ? DailyLog.addWork(dailyLogRef.current, key, ms / 1000)
           : DailyLog.addBreak(dailyLogRef.current, key, ms / 1000);
+      if (kind === 'work' && cfg.activeSubject) {
+        subjectLogRef.current = addSubjectFocusSeconds(subjectLogRef.current, key, cfg.activeSubject, ms / 1000);
+      }
     };
 
     const targetMsForPhase = () => {
@@ -372,6 +532,7 @@ export function App() {
       return Math.max(1, (wb.pomoBreakIsLong ? cfg.pomodoroLongBreakMin : cfg.pomodoroBreakMin) || 5) * 60000;
     };
 
+    let phaseChanged = false;
     if (cfg.pomodoroEnabled) {
       if (delta > 120000) delta = 0;
       let guard = 0;
@@ -385,13 +546,33 @@ export function App() {
         } else {
           credit(wb.active, remaining);
           delta -= remaining;
+          phaseChanged = true;
           if (wb.active === 'work') {
             dailyLogRef.current = DailyLog.addSession(dailyLogRef.current, DailyLog.dayKey(new Date()));
             wb.pomoCompleted += 1;
             wb.pomoBreakIsLong = wb.pomoCompleted % Math.max(2, cfg.pomodoroSessionsPerSet || 4) === 0;
             wb.active = 'break';
+            if (cfg.pomoChimeEnabled !== false) {
+              ambientAudio.playChime('work_done', cfg.chimeStyle || 'gentle');
+            }
+            if (cfg.pomodoroNotify) {
+              const breakMin = wb.pomoBreakIsLong ? cfg.pomodoroLongBreakMin || 15 : cfg.pomodoroBreakMin || 5;
+              const lang = Strings.resolveLang(cfg.language, navigator.language);
+              const tTitle = Strings.translate(lang, wb.pomoBreakIsLong ? 'Time for a long break' : 'Time for a break');
+              const tBody = Strings.translate(lang, 'Work session done. Take %1 minutes.', breakMin);
+              sendOdakNotification(tTitle, tBody, `pomo_work_${wb.pomoCompleted}_${Date.now()}`);
+            }
           } else {
             wb.active = 'work';
+            if (cfg.pomoChimeEnabled !== false) {
+              ambientAudio.playChime('break_done', cfg.chimeStyle || 'gentle');
+            }
+            if (cfg.pomodoroNotify) {
+              const lang = Strings.resolveLang(cfg.language, navigator.language);
+              const tTitle = Strings.translate(lang, 'Back to work');
+              const tBody = Strings.translate(lang, 'Break is over. Start the next session.');
+              sendOdakNotification(tTitle, tBody, `pomo_break_${wb.pomoCompleted}_${Date.now()}`);
+            }
           }
           wb.pomoPhaseMs = 0;
         }
@@ -402,6 +583,9 @@ export function App() {
     }
 
     setDailyLog({ ...dailyLogRef.current });
+    setSubjectLog({ ...subjectLogRef.current });
+    saveSubjectLog(subjectLogRef.current);
+    cloudSync.notifyDailyLogsChanged(dailyLogRef.current, subjectLogRef.current, phaseChanged);
     setWbData(computeWb(cfg));
   }, [computeWb]);
 
@@ -489,11 +673,130 @@ export function App() {
   // Persist state on changes
   useEffect(() => {
     calendarRef.current = calendarEvents;
-    todoListsRef.current = todoLists;
-    todoActiveRef.current = todoActiveList;
     dailyLogRef.current = dailyLog;
     persistAllState();
-  }, [calendarEvents, todoLists, todoActiveList, dailyLog, persistAllState]);
+  }, [calendarEvents, dailyLog, persistAllState]);
+
+  useEffect(() => {
+    cloudSync.notifyCalendarEventsChanged(calendarEvents);
+  }, [calendarEvents]);
+
+  useEffect(() => {
+    saveSubjects(subjects);
+  }, [subjects]);
+
+  // Keep screen awake when manual Wake Lock is toggled on or auto-focus is active
+  useEffect(() => {
+    const shouldKeepAwake =
+      wakeLockManual || Boolean(config.wakeLockAutoFocus && (wbData.active !== 'idle' || stopwatchData.running));
+    void wakeLockManager.setEnabled(shouldKeepAwake);
+  }, [wakeLockManual, config.wakeLockAutoFocus, wbData.active, stopwatchData.running]);
+
+  // 5-minute-before prayer notifications from cached Diyanet schedule
+  useEffect(() => {
+    if (!config.prayerNotifyEnabled) return;
+    const checkPrayerAlerts = () => {
+      try {
+        const raw = localStorage.getItem('odak_prayer_cache_v1');
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as {
+          schedule?: { dateKey?: string; timings?: Record<string, string> };
+        };
+        const now = new Date();
+        const dk = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+        if (!parsed?.schedule || parsed.schedule.dateKey !== dk || !parsed.schedule.timings) return;
+
+        const labels: Array<[string, string]> = [
+          ['Fajr', 'Fajr'],
+          ['Sunrise', 'Sunrise (Prayer)'],
+          ['Dhuhr', 'Dhuhr'],
+          ['Asr', 'Asr'],
+          ['Maghrib', 'Maghrib'],
+          ['Isha', 'Isha'],
+        ];
+        for (const [key, labelKey] of labels) {
+          const hhmm = parsed.schedule.timings[key];
+          if (!hhmm || !hhmm.includes(':')) continue;
+          const [h, m] = hhmm.split(':').map(Number);
+          const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h || 0, m || 0, 0, 0);
+          const diffMs = target.getTime() - now.getTime();
+          if (diffMs > 0 && diffMs <= 5 * 60 * 1000) {
+            const mins = Math.max(1, Math.ceil(diffMs / 60000));
+            const label = tr(labelKey);
+            sendOdakNotification(
+              tr('PRAYER TIMES'),
+              tr('%1 prayer in %2 min', `${label} (${hhmm})`, mins),
+              `prayer_${dk}_${key}`,
+            );
+          }
+        }
+      } catch {
+        // ignore invalid prayer cache
+      }
+    };
+    checkPrayerAlerts();
+    const timer = window.setInterval(checkPrayerAlerts, 30_000);
+    return () => window.clearInterval(timer);
+  }, [config.prayerNotifyEnabled, tr]);
+
+  // Global keyboard shortcuts (?, Z, Escape, 1-8, Space in Focus/Zen)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const isEditingText =
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable;
+
+      if (e.key === 'Escape') {
+        if (zenOpen) {
+          setZenOpen(false);
+          return;
+        }
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+          return;
+        }
+        if (settingsOpen) {
+          setSettingsOpen(false);
+          return;
+        }
+        if (bookOpen) {
+          setBookOpen(false);
+          return;
+        }
+        if (isNormalFullscreen) {
+          toggleNormalFullscreen();
+          return;
+        }
+      }
+
+      if (isEditingText || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleNormalFullscreen();
+      } else if (e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        setZenOpen((v) => !v);
+      } else if (e.key >= '1' && e.key <= '8' && !zenOpen && !settingsOpen && !bookOpen) {
+        const idx = parseInt(e.key, 10) - 1;
+        setActiveTab(idx);
+        updateConfig({ activeTab: idx });
+      } else if (e.code === 'Space' && (zenOpen || activeTab === 3) && !settingsOpen && !bookOpen) {
+        e.preventDefault();
+        if (wbRef.current.active === 'idle') {
+          switchWb(configRef.current.pomodoroEnabled ? wbRef.current.pomoResumePhase : 'work');
+        } else {
+          switchWb('idle');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zenOpen, shortcutsOpen, settingsOpen, bookOpen, activeTab, isNormalFullscreen, toggleNormalFullscreen, updateConfig]);
 
   // Stopwatch handlers
   const startStopwatch = () => {
@@ -542,8 +845,11 @@ export function App() {
     }
     wb.active = target;
     wb.lastTs = target === 'idle' ? 0 : Date.now();
+    // Auto-sync ambient/YouTube/Spotify media with Focus timer if enabled
+    mediaController.syncWithFocusPhase(target);
     setWbData(computeWb(configRef.current));
     persistAllState();
+    cloudSync.notifyDailyLogsChanged(dailyLogRef.current, subjectLogRef.current, true);
   };
   const wbToggle = () => {
     if (wbRef.current.active === 'idle') {
@@ -564,8 +870,10 @@ export function App() {
       pomoBreakIsLong: false,
       pomoResumePhase: 'work',
     };
+    mediaController.syncWithFocusPhase('idle');
     setWbData(computeWb(configRef.current));
     persistAllState();
+    cloudSync.notifyDailyLogsChanged(dailyLogRef.current, subjectLogRef.current, true);
   };
   const wbMode = (pomodoro: boolean) => {
     if (configRef.current.pomodoroEnabled === pomodoro) return;
@@ -587,75 +895,10 @@ export function App() {
     setCalendarEvents((prev) => CalEvents.remove(prev, id));
   };
 
-  // Todo handlers with Undo
-  const showUndo = (prev: TodoList[], label: string) => {
-    setUndoLists(prev);
-    setUndoText(label);
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-    undoTimerRef.current = window.setTimeout(() => {
-      setUndoLists(null);
-      setUndoText('');
-    }, 6000);
-  };
-  const mutateActiveTasks = (fn: (tasks: TodoList['tasks']) => TodoList['tasks']) => {
-    setTodoLists((prev) => Todos.updateTasks(prev, todoActiveList, fn));
-  };
-  const handleTodoAdd = (text: string, pinned: boolean) => mutateActiveTasks((t) => Todos.add(t, text, pinned, Date.now()));
-  const handleTodoToggle = (id: string) => mutateActiveTasks((t) => Todos.toggle(t, id, Date.now()));
-  const handleTodoPin = (id: string) => mutateActiveTasks((t) => Todos.togglePin(t, id));
-  const handleTodoEdit = (id: string, text: string) => mutateActiveTasks((t) => Todos.edit(t, id, text));
-  const handleTodoRemove = (id: string) => {
-    showUndo(todoLists, tr('Task deleted'));
-    mutateActiveTasks((t) => Todos.remove(t, id));
-  };
-  const handleTodoClearDone = () => {
-    showUndo(todoLists, tr('Finished tasks cleared'));
-    mutateActiveTasks(Todos.clearDone);
-  };
-  const handleTodoAddList = (name: string) => {
-    const made = Todos.addList(todoLists, name);
-    if (made.id) {
-      setTodoLists(made.lists);
-      setTodoActiveList(made.id);
-    }
-  };
-  const handleTodoRenameList = (id: string, name: string) => setTodoLists((prev) => Todos.renameList(prev, id, name));
-  const handleTodoRemoveList = (id: string) => {
-    showUndo(todoLists, tr('List deleted'));
-    let next = Todos.removeList(todoLists, id);
-    if (next.length === 0) {
-      next = Todos.addList(next, tr('Tasks')).lists;
-    }
-    setTodoLists(next);
-    if (!Todos.listById(next, todoActiveList)) {
-      setTodoActiveList(next[0].id);
-    }
-  };
-  const handleNotesChange = (text: string) => {
-    setTodoLists((prev) => Todos.setNotes(prev, todoActiveList, text));
-  };
-  const handleConvertNotes = (text: string, remaining: string) => {
-    const texts = Todos.textToTasks(text);
-    if (texts.length === 0) return;
-    showUndo(todoLists, tr('%1 tasks added', texts.length));
-    setTodoLists((prev) =>
-      Todos.setNotes(
-        Todos.updateTasks(prev, todoActiveList, (tasks) => Todos.addMany(tasks, texts, Date.now())),
-        todoActiveList,
-        remaining
-      )
-    );
-  };
-  const handleUndo = () => {
-    if (undoLists) {
-      setTodoLists(undoLists);
-      if (!Todos.listById(undoLists, todoActiveList)) {
-        setTodoActiveList(undoLists[0]?.id || '');
-      }
-    }
-    setUndoLists(null);
-    setUndoText('');
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+  const handleAddSubject = (name: string) => {
+    const clean = name.trim().slice(0, 32);
+    if (!clean) return;
+    setSubjects((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
   };
 
   const tabDefs = [
@@ -664,7 +907,7 @@ export function App() {
     { name: tr('STOPWATCH'), icon: Timer },
     { name: tr('FOCUS'), icon: Target },
     { name: tr('CALENDAR'), icon: CalendarDays },
-    { name: tr('NOTES'), icon: CheckSquare },
+    { name: tr('NOTES'), icon: StickyNote },
     { name: tr('DASHBOARD'), icon: LayoutDashboard },
     { name: tr('PROGRESS'), icon: BarChart3 },
   ];
@@ -684,17 +927,15 @@ export function App() {
 
   const renderNav = (vertical: boolean) => (
     <nav
+      className={vertical ? 'odak-nav-vertical' : 'odak-nav-horizontal'}
       style={{
         display: 'flex',
-        flexDirection: vertical ? 'column' : 'row',
         gap: 4,
         padding: 4,
         borderRadius: 10,
         background: theme.subCardBg,
         border: `1px solid ${theme.cardBorder}`,
-        overflowX: vertical ? 'visible' : 'auto',
         flexShrink: 0,
-        width: vertical ? 132 : '100%',
       }}
     >
       {tabDefs.map((tab, idx) => {
@@ -734,16 +975,13 @@ export function App() {
 
   return (
     <div
+      className={isNormalFullscreen ? 'odak-outer odak-fullscreen' : 'odak-outer'}
       style={{
-        minHeight: '100vh',
         background: theme.pageBg,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
       }}
     >
       <div
+        className="odak-shell"
         onMouseEnter={() => setHoveredCard(true)}
         onMouseLeave={() => setHoveredCard(false)}
         onMouseMove={(e) => {
@@ -753,8 +991,6 @@ export function App() {
         style={{
           width: '100%',
           maxWidth: wideTab ? 1240 : isSideNav ? 980 : 880,
-          minHeight: 540,
-          borderRadius: 16,
           background: theme.cardBg,
           border: `1px solid ${hoveredCard ? theme.cardBorderHover : theme.cardBorder}`,
           backdropFilter: 'blur(20px)',
@@ -763,13 +999,24 @@ export function App() {
             : '0 24px 64px rgba(0, 0, 0, 0.72)',
           position: 'relative',
           overflow: 'hidden',
-          padding: 18,
           display: 'flex',
           flexDirection: isSideNav ? 'row' : 'column',
-          gap: 14,
           transition: 'max-width 220ms ease, border-color 180ms ease',
         }}
       >
+        {/* Time-of-day atmospheric tint */}
+        {config.atmosphericTint !== false && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              background: getTimeOfDayTint(new Date().getHours()),
+              transition: 'background 800ms ease',
+            }}
+          />
+        )}
+
         {/* Ocean ambient glow */}
         {theme.isOcean && (
           <div
@@ -803,29 +1050,6 @@ export function App() {
           <header style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: '3px 9px',
-                borderRadius: 999,
-                background: theme.livePillBg,
-                border: `1px solid ${theme.livePillBorder}`,
-                color: theme.accentColor,
-                fontSize: 9.5,
-                fontWeight: 700,
-                letterSpacing: '0.1em',
-                flexShrink: 0,
-              }}
-            >
-              <span
-                className="live-dot"
-                style={{ width: 5, height: 5, borderRadius: '50%', background: theme.accentColor }}
-              />
-              {tr('LIVE')}
-            </div>
-
-            <div
-              style={{
                 flex: 1,
                 minWidth: 0,
                 color: theme.textPrimary,
@@ -841,6 +1065,98 @@ export function App() {
               {milestoneTitle}
             </div>
 
+            <PWAInstallButton theme={theme} tr={tr} compact />
+
+            {wakeLockManager.isSupported() && (
+              <button
+                type="button"
+                onClick={() => setWakeLockManual((v) => !v)}
+                title={tr('Keep screen awake')}
+                aria-label={tr('Keep screen awake')}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderStyle: 'solid',
+                  borderColor: wakeLockManual || wakeLockActive ? rgbaFromHex(theme.accentColor, 0.5) : theme.cardBorder,
+                  background: wakeLockManual || wakeLockActive ? rgbaFromHex(theme.accentColor, 0.14) : theme.buttonBg,
+                  color: wakeLockManual || wakeLockActive ? theme.accentColor : theme.textSecondary,
+                  display: 'grid',
+                  placeItems: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <Sun size={13} />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setZenOpen(true)}
+              title={`${tr('Zen Mode')} (Z)`}
+              aria-label={tr('Zen Mode')}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderStyle: 'solid',
+                borderColor: zenOpen ? rgbaFromHex(theme.accentColor, 0.5) : theme.cardBorder,
+                background: zenOpen ? rgbaFromHex(theme.accentColor, 0.14) : theme.buttonBg,
+                color: zenOpen ? theme.accentColor : theme.textSecondary,
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <Sparkles size={13} />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleNormalFullscreen}
+              title={`${isNormalFullscreen ? tr('Exit fullscreen') : tr('Fullscreen')} (F)`}
+              aria-label={isNormalFullscreen ? tr('Exit fullscreen') : tr('Fullscreen')}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderStyle: 'solid',
+                borderColor: isNormalFullscreen ? rgbaFromHex(theme.accentColor, 0.5) : theme.cardBorder,
+                background: isNormalFullscreen ? rgbaFromHex(theme.accentColor, 0.14) : theme.buttonBg,
+                color: isNormalFullscreen ? theme.accentColor : theme.textSecondary,
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              {isNormalFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              title={`${tr('Keyboard Shortcuts')} (?)`}
+              aria-label={tr('Keyboard Shortcuts')}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderStyle: 'solid',
+                borderColor: theme.cardBorder,
+                background: theme.buttonBg,
+                color: theme.textSecondary,
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <Keyboard size={14} />
+            </button>
+
             <button
               type="button"
               onClick={() => setBookOpen(true)}
@@ -849,7 +1165,9 @@ export function App() {
                 height: 28,
                 padding: '0 11px',
                 borderRadius: 999,
-                border: `1px solid ${theme.cardBorder}`,
+                borderWidth: 1,
+                borderStyle: 'solid',
+                borderColor: theme.cardBorder,
                 background: theme.buttonBg,
                 color: theme.textPrimary,
                 display: 'inline-flex',
@@ -867,6 +1185,51 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => setAccountOpen(true)}
+              title={tr('Cloud Sync')}
+              aria-label={tr('Cloud Sync')}
+              style={{
+                height: 28,
+                padding: syncState.user ? '0 8px' : '0 9px',
+                borderRadius: 999,
+                borderWidth: 1,
+                borderStyle: 'solid',
+                borderColor: syncState.user
+                  ? syncState.status === 'error'
+                    ? 'rgba(239, 68, 68, 0.5)'
+                    : syncState.status === 'offline'
+                      ? 'rgba(245, 158, 11, 0.5)'
+                      : rgbaFromHex(theme.accentColor, 0.45)
+                  : theme.cardBorder,
+                background: syncState.user ? rgbaFromHex(theme.accentColor, 0.14) : theme.buttonBg,
+                color: syncState.user
+                  ? syncState.status === 'error'
+                    ? '#f87171'
+                    : syncState.status === 'offline'
+                      ? '#fbbf24'
+                      : theme.accentColor
+                  : theme.textSecondary,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 10,
+                fontWeight: 700,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              {syncState.status === 'offline' ? <CloudOff size={12} /> : <Cloud size={12} />}
+              {syncState.user ? (
+                <span>
+                  {(syncState.user.displayName || syncState.user.email || 'O').trim().charAt(0).toUpperCase()}
+                </span>
+              ) : (
+                <span>{tr('Sign in')}</span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setSettingsOpen(true)}
               title={tr('Configure Ticking')}
               aria-label={tr('Configure Ticking')}
@@ -874,7 +1237,9 @@ export function App() {
                 width: 28,
                 height: 28,
                 borderRadius: 8,
-                border: `1px solid ${theme.cardBorder}`,
+                borderWidth: 1,
+                borderStyle: 'solid',
+                borderColor: theme.cardBorder,
                 background: theme.buttonBg,
                 color: theme.textSecondary,
                 display: 'grid',
@@ -923,12 +1288,16 @@ export function App() {
               <WorkBreakView
                 wbData={wbData}
                 flipDigits={config.digitStyle !== 'plain'}
+                subjects={subjects}
+                activeSubject={config.activeSubject || subjects[0] || ''}
                 theme={theme}
                 tr={tr}
                 onMode={wbMode}
                 onToggle={wbToggle}
                 onPause={wbPause}
                 onReset={wbReset}
+                onSelectSubject={(subj) => updateConfig({ activeSubject: subj })}
+                onAddSubject={handleAddSubject}
               />
             )}
             {activeTab === 4 && (
@@ -945,67 +1314,55 @@ export function App() {
               />
             )}
             {activeTab === 5 && (
-              <TodoView
-                lists={todoLists}
-                activeId={todoActiveList}
-                undoVisible={undoLists !== null}
-                undoText={undoText}
-                theme={theme}
-                tr={tr}
-                onAdd={handleTodoAdd}
-                onToggle={handleTodoToggle}
-                onPin={handleTodoPin}
-                onEdit={handleTodoEdit}
-                onRemove={handleTodoRemove}
-                onClearDone={handleTodoClearDone}
-                onUndo={handleUndo}
-                onSelectList={setTodoActiveList}
-                onAddList={handleTodoAddList}
-                onRenameList={handleTodoRenameList}
-                onRemoveList={handleTodoRemoveList}
-                onNotesChange={handleNotesChange}
-                onConvert={handleConvertNotes}
-              />
+              <div
+                style={{
+                  flex: 1,
+                  borderRadius: 10,
+                  background: theme.subCardBg,
+                  borderWidth: 1,
+                  borderStyle: 'solid',
+                  borderColor: theme.cardBorder,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  minHeight: 340,
+                }}
+              >
+                <NotyDeck lang={uiLang} theme={theme} tr={tr} />
+              </div>
             )}
             {activeTab === 6 && (
               <DashboardView
                 clockData={clockData}
                 countdownData={countdownData}
                 wbData={wbData}
+                stopwatchData={stopwatchData}
                 dailyLog={dailyLog}
                 dailyGoalHours={config.dailyGoalHours}
+                weeklyGoalHours={config.weeklyGoalHours}
+                dailyQuestionGoal={config.dailyQuestionGoal ?? 120}
+                subjects={subjects}
+                activeSubject={config.activeSubject || subjects[0] || ''}
                 showMilliseconds={config.showMilliseconds}
                 showProgress={config.showProgress}
                 flipDigits={config.digitStyle !== 'plain'}
                 calendarEvents={calendarEvents}
                 showOfficial={config.calendarShowOfficial}
                 showSpecial={config.calendarShowSpecial}
-                todoLists={todoLists}
-                todoActiveList={todoActiveList}
-                undoVisible={undoLists !== null}
-                undoText={undoText}
                 lang={uiLang}
                 theme={theme}
                 tr={tr}
                 onAddCalendarEvent={handleAddCalEvent}
                 onRemoveCalendarEvent={handleRemoveCalEvent}
+                onChangeDailyQuestionGoal={(dailyQuestionGoal) => updateConfig({ dailyQuestionGoal })}
                 onWbMode={wbMode}
                 onWbToggle={wbToggle}
                 onWbPause={wbPause}
                 onWbReset={wbReset}
-                onTodoAdd={handleTodoAdd}
-                onTodoToggle={handleTodoToggle}
-                onTodoPin={handleTodoPin}
-                onTodoEdit={handleTodoEdit}
-                onTodoRemove={handleTodoRemove}
-                onTodoClearDone={handleTodoClearDone}
-                onTodoUndo={handleUndo}
-                onSelectList={setTodoActiveList}
-                onAddList={handleTodoAddList}
-                onRenameList={handleTodoRenameList}
-                onRemoveList={handleTodoRemoveList}
-                onNotesChange={handleNotesChange}
-                onConvertNotes={handleConvertNotes}
+                onStopwatchStart={startStopwatch}
+                onStopwatchPause={pauseStopwatch}
+                onStopwatchReset={resetStopwatch}
+                onStopwatchLap={lapStopwatch}
               />
             )}
             {activeTab === 7 && (
@@ -1013,7 +1370,10 @@ export function App() {
                 dailyLog={dailyLog}
                 dailyGoalHours={config.dailyGoalHours}
                 weeklyGoalHours={config.weeklyGoalHours}
-                todoLists={todoLists}
+                subjects={subjects}
+                subjectLog={subjectLog}
+                examTargetNet={config.examTargetNet ?? 80}
+                onChangeTargetNet={(examTargetNet) => updateConfig({ examTargetNet })}
                 lang={uiLang}
                 theme={theme}
                 tr={tr}
@@ -1043,11 +1403,70 @@ export function App() {
         config={config}
         theme={theme}
         tr={tr}
-        onChange={updateConfig}
+        syncAccountLabel={syncState.user?.email || syncState.user?.displayName || null}
+        onOpenAccount={() => setAccountOpen(true)}
+        onChange={(patch) => {
+          if ('bookUrl' in patch && customBookHtml) {
+            clearCustomBookHtml();
+            setCustomBookHtml('');
+          }
+          updateConfig(patch);
+        }}
+        onUploadBookHtml={(name, html) => {
+          if (saveCustomBookHtml(html)) {
+            setCustomBookHtml(html);
+            updateConfig({ bookHtmlName: name });
+          }
+        }}
+        onResetBookHtml={() => {
+          clearCustomBookHtml();
+          setCustomBookHtml('');
+          updateConfig({ bookUrl: '/book/index.html', bookHtmlName: '' });
+        }}
         onClose={() => setSettingsOpen(false)}
       />
 
-      <BookModal open={bookOpen} theme={theme} tr={tr} onClose={() => setBookOpen(false)} />
+      <AccountModal
+        open={accountOpen}
+        syncState={syncState}
+        theme={theme}
+        tr={tr}
+        onClose={() => setAccountOpen(false)}
+      />
+
+      <BookModal
+        open={bookOpen}
+        bookUrl={config.bookUrl}
+        customHtml={customBookHtml}
+        customHtmlName={config.bookHtmlName}
+        subjects={subjects}
+        activeSubject={config.activeSubject || subjects[0] || ''}
+        theme={theme}
+        tr={tr}
+        onClose={() => setBookOpen(false)}
+      />
+
+      <ZenModeOverlay
+        open={zenOpen}
+        wbData={wbData}
+        activeSubject={config.activeSubject || ''}
+        flipDigits={config.digitStyle !== 'plain'}
+        theme={theme}
+        tr={tr}
+        onToggle={wbToggle}
+        onPause={wbPause}
+        onClose={() => setZenOpen(false)}
+      />
+
+      <ShortcutsModal
+        open={shortcutsOpen}
+        theme={theme}
+        tr={tr}
+        onClose={() => setShortcutsOpen(false)}
+      />
+
+      <OfflineIndicator tr={tr} />
+      <GlobalMediaHost />
     </div>
   );
 }

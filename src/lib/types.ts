@@ -4,6 +4,7 @@ export type DigitStyle = 'flip' | 'plain';
 export type LanguageSetting = 'tr' | 'en' | 'auto';
 export type TodoRetention = 'never' | '1d' | '7d' | '30d';
 export type QuoteArchetype = 'adaptive' | 'stoic' | 'builder' | 'cosmic' | 'intensity' | 'archive';
+export type ChimeStyle = 'gentle' | 'bell' | 'chime';
 
 export interface AppConfig {
   targetTimestamp: string;
@@ -37,6 +38,16 @@ export interface AppConfig {
   pomodoroNotify: boolean;
   dailyGoalHours: number;
   weeklyGoalHours: number;
+  bookUrl: string;
+  bookHtmlName: string;
+  atmosphericTint: boolean;
+  pomoChimeEnabled: boolean;
+  chimeStyle: ChimeStyle;
+  activeSubject: string;
+  dailyQuestionGoal: number;
+  examTargetNet: number;
+  wakeLockAutoFocus: boolean;
+  prayerNotifyEnabled: boolean;
 }
 
 export interface PersistedState {
@@ -124,6 +135,7 @@ export interface TodoTask {
   pin: boolean;
   at: number;
   doneAt: number;
+  color?: string;
 }
 
 export interface TodoList {
