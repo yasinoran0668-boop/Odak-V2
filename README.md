@@ -2,7 +2,16 @@
 
 Modern, odaklanma odaklı, modüler masaüstü ve web HUD (Heads-Up Display) platformu. Hedef geri sayımları, Pomodoro ve çalışma takibi, sistem telemetrisi, medya kontrolü, çalışma asistanı ve çevrimdışı PWA desteğini tek bir zarif arayüzde birleştirir.
 
-![Odak V2 HUD](public/assets/desktop-hero.png)
+![Odak V2 Masaüstü Master HUD](public/assets/odak-dashboard-preview.png)
+
+---
+
+## 📸 Görsel Galeri
+
+| Masaüstü Master HUD | Serbest Widget Yerleşimi | Masaüstü Entegrasyonu |
+| :---: | :---: | :---: |
+| ![Masaüstü Master HUD](public/assets/odak-dashboard-preview.png) | ![Pano Özelleştirme](public/assets/odak-hud-widgets.png) | ![Masaüstü Görünüm](public/assets/odak-desktop-setup.png) |
+| Canlı hava durumu, hesap makinesi, odak, sistem monitörü, medya | 120 FPS akıcı ve serbest boyutlandırılabilir widget ızgarası | Günlük çalışma ortamı ve çoklu araç entegrasyonu |
 
 ---
 
