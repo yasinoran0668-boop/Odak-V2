@@ -1,0 +1,163 @@
+@font-face {
+  font-family: 'D-DIN Condensed';
+  src: url('/fonts/D-DINCondensed.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'D-DIN Condensed';
+  src: url('/fonts/D-DINCondensed-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-din {
+  font-family: 'D-DIN Condensed', 'Arial Narrow', Impact, sans-serif;
+}
+
+@keyframes livePulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.live-dot {
+  animation: livePulse 1.8s ease-in-out infinite;
+}
+
+/* Flip clock animation (matching luust FlipDigit.qml timings & rebound) */
+.flip-digit {
+  position: relative;
+  perspective: 400px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.flip-half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  backface-visibility: hidden;
+}
+
+.flip-half-top {
+  top: 0;
+  align-items: flex-end;
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+  transform-origin: bottom center;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.55);
+}
+
+.flip-half-bottom {
+  bottom: 0;
+  align-items: flex-start;
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+  transform-origin: top center;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.flip-glyph {
+  font-family: 'D-DIN Condensed', 'Arial Narrow', sans-serif;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.flip-half-top .flip-glyph {
+  transform: translateY(50%);
+}
+
+.flip-half-bottom .flip-glyph {
+  transform: translateY(-50%);
+}
+
+@keyframes flipTopFold {
+  0% {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+  }
+  100% {
+    transform: rotateX(-90deg);
+    filter: brightness(0.45);
+  }
+}
+
+@keyframes flipBottomLand {
+  0% {
+    transform: rotateX(90deg);
+    filter: brightness(1.3);
+  }
+  30% {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+  }
+  65% {
+    transform: rotateX(22deg);
+    filter: brightness(1.12);
+  }
+  100% {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+  }
+}
+
+.flip-top-flap {
+  animation: flipTopFold 160ms ease-in forwards;
+  z-index: 3;
+}
+
+.flip-bottom-flap {
+  animation: flipBottomLand 280ms ease-out 140ms forwards;
+  transform: rotateX(90deg);
+  z-index: 4;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}

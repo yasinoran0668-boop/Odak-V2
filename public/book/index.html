@@ -1,0 +1,2932 @@
+<!DOCTYPE html>
+<!-- saved from url=(0061)file:///home/yaso/Masa%C3%BCst%C3%BC/HTML%20Dosyas%C4%B1.html -->
+<html lang="tr" data-theme="dark"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yanlış Sorular Kitabım — v6</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --primary-soft-border: #bfdbfe;
+      --primary-soft-text: #1e3a8a;
+      --success: #16a34a;
+      --warn: #d97706;
+      --warn-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --stage-bg: #1e293b;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --primary-soft: rgba(59, 130, 246, 0.16);
+      --primary-soft-border: rgba(59, 130, 246, 0.35);
+      --primary-soft-text: #bfdbfe;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.16);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.16);
+      --shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      --stage-bg: #020617;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+
+    .section-switch { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+    .section-tab { padding:9px 13px; font-size:12.5px; border-radius:10px; white-space:nowrap; }
+    .section-tab.active { background:var(--primary-soft); color:var(--primary); border-color:var(--primary); }
+    .layout[hidden] { display:none !important; }
+    .notes-workspace { max-width:1460px; margin:0 auto; padding:16px; grid-template-columns:280px 1fr; gap:16px; align-items:start; }
+    .notes-workspace:not([hidden]) { display:grid; }
+    .notes-sidebar { position:sticky; top:78px; max-height:calc(100vh - 96px); overflow:auto; }
+    .notes-hint { color:var(--muted); font-size:12px; margin:0 0 12px; }
+    .notes-subject { margin:8px 0; }
+    .notes-subject-title { display:flex; align-items:center; gap:8px; font-weight:700; font-size:13px; padding:8px 9px; border-radius:8px; background:var(--surface-2); }
+    .notes-topic { display:flex; justify-content:space-between; gap:8px; width:100%; text-align:left; margin-top:4px; padding:7px 9px 7px 18px; font-weight:500; font-size:12px; }
+    .notes-topic.selected { border-color:var(--primary); background:var(--primary-soft); color:var(--primary); }
+    .notes-topic .note-dot { color:var(--success); font-size:11px; }
+    .notes-main { min-width:0; }
+    .notes-editor-card { min-height:540px; }
+    .notes-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--border); }
+    .notes-heading h2 { margin:0 0 4px; font-size:19px; }
+    .notes-heading p { margin:0; color:var(--muted); font-size:12px; }
+    .notes-actions { display:flex; flex-wrap:wrap; gap:7px; }
+    .notes-empty { min-height:390px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; color:var(--muted); }
+    .notes-empty h3 { color:var(--text); margin:10px 0 3px; }
+    .notes-empty p { margin:0; font-size:13px; }
+    .note-meta { color:var(--muted); font-size:12px; margin:14px 0 8px; }
+    .note-content { width:100%; min-height:420px; resize:vertical; line-height:1.75; font-size:14px; padding:16px; white-space:pre-wrap; }
+    .note-footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; color:var(--muted); font-size:11px; margin-top:8px; }
+
+    .note-image-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:18px 0 10px; padding:13px; border:1px dashed var(--border); border-radius:10px; background:var(--surface-2); }
+    .note-image-toolbar strong { font-size:13px; }
+    .note-image-toolbar p { margin:3px 0 0; font-size:11px; color:var(--muted); }
+    .note-images-gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px; }
+    .note-image-card { position:relative; min-width:0; border:1px solid var(--border); border-radius:10px; overflow:hidden; background:var(--surface-2); }
+    .note-image-card img { display:block; width:100%; max-height:260px; object-fit:contain; background:#fff; }
+    .note-image-card .note-image-info { padding:7px 9px; color:var(--muted); font-size:10px; }
+    .note-image-card .note-image-remove { position:absolute; top:7px; right:7px; border-radius:8px; padding:5px 8px; background:rgba(15,23,42,.88); color:#fff; border:0; }
+    .notes-print-area .print-topic { margin:18px 0 26px; }
+    .notes-print-area .print-note { white-space:pre-wrap; line-height:1.65; font-size:11pt; overflow-wrap:anywhere; }
+    .notes-print-area .print-note-image { display:block; max-width:100%; width:auto; height:auto; max-height:245mm; object-fit:contain; margin:12px auto 18px; page-break-inside:avoid; break-inside:avoid; }
+    .notes-print-area .print-image-wrap { page-break-inside:avoid; break-inside:avoid; text-align:center; margin:10px 0 18px; }
+    @media print {
+      .notes-print-area .print-topic { page-break-inside:auto; break-inside:auto; }
+      .notes-print-area .print-topic h3 { page-break-after:avoid; break-after:avoid; }
+      .notes-print-area .print-note-image { page-break-inside:avoid; break-inside:avoid; }
+    }
+
+    .notes-print-area { display:none; }
+    @media (max-width:920px) {
+      .notes-workspace:not([hidden]) { grid-template-columns:1fr; }
+      .notes-sidebar { position:static; max-height:none; }
+      .notes-editor-card { min-height:420px; }
+      .notes-heading { display:block; }
+      .notes-actions { margin-top:12px; }
+      .section-switch { order:0; width:100%; }
+      .brand { order:1; }
+      .topbar-actions { order:2; }
+    }
+    @media print {
+      body { background:#fff !important; color:#111 !important; }
+      body > *:not(#notesPrintArea) { display:none !important; }
+      #notesPrintArea { display:block !important; padding:0; color:#111; font-family:Arial,sans-serif; }
+      .print-cover { page-break-after:always; min-height:90vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; }
+      .print-cover h1 { font-size:30pt; margin-bottom:8px; }
+      .print-subject { page-break-before:always; font-size:22pt; border-bottom:2px solid #222; padding-bottom:8px; }
+      .print-topic { page-break-inside:avoid; margin:22px 0; }
+      .print-topic h3 { font-size:15pt; border-bottom:1px solid #bbb; padding-bottom:6px; }
+      .print-topic .print-note { white-space:pre-wrap; line-height:1.65; font-size:11pt; }
+      @page { size:A4; margin:20mm; }
+    }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 18px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center; font-weight: 800; font-size: 17px;
+    }
+    .brand h1 { margin: 0; font-size: 17px; font-weight: 700; }
+    .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+
+    button, .btn {
+      font-family: inherit; font-size: 12.5px; font-weight: 600;
+      border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text);
+      padding: 7px 12px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: var(--surface-2); }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button.primary:hover { background: var(--primary-hover); }
+    button.success { background: var(--success); border-color: var(--success); color: #fff; }
+    button.active-tool {
+      background: var(--primary-soft); border-color: var(--primary); color: var(--primary);
+    }
+    button.danger-ghost {
+      color: var(--danger); border-color: transparent; background: transparent; padding: 4px 7px;
+    }
+    button.danger-ghost:hover { background: var(--danger-soft); }
+    button.sm { padding: 4px 8px; font-size: 11.5px; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    select, input[type="text"], input[type="password"], textarea {
+      font-family: inherit; font-size: 13px; padding: 7px 10px;
+      border: 1px solid var(--border); border-radius: 8px;
+      background: var(--surface-2); color: var(--text); outline: none;
+    }
+    select:focus, input:focus, textarea:focus { border-color: var(--primary); }
+
+    .layout {
+      max-width: 1460px; margin: 0 auto; padding: 16px;
+      display: grid; grid-template-columns: 280px 1fr; gap: 16px; align-items: start;
+    }
+    @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); padding: 15px;
+    }
+
+    /* Sidebar */
+    .sidebar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .sidebar-header h2 { margin: 0; font-size: 14.5px; }
+    .nav-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 10px; border-radius: 8px; cursor: pointer;
+      font-size: 13px; font-weight: 600; margin-bottom: 3px;
+    }
+    .nav-item:hover { background: var(--surface-2); }
+    .nav-item.active { background: var(--primary-soft); color: var(--primary); }
+    .badge {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+      font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px;
+    }
+    .nav-item.active .badge { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .topic-list { margin: 2px 0 8px 13px; padding-left: 9px; border-left: 2px solid var(--border); }
+    .topic-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 4px 8px; border-radius: 6px; cursor: pointer;
+      font-size: 12.5px; color: var(--muted); margin-bottom: 2px;
+    }
+    .topic-item:hover { background: var(--surface-2); color: var(--text); }
+    .topic-item.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+    .subject-block { margin-bottom: 6px; }
+    .inline-add { display: flex; gap: 6px; margin-top: 10px; }
+    .inline-add input { flex: 1; min-width: 0; }
+
+    /* Upload Card */
+    .upload-card { margin-bottom: 14px; }
+    .upload-controls {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 10px; margin-bottom: 12px;
+    }
+    .field label {
+      display: block; font-size: 11px; font-weight: 700; color: var(--muted);
+      margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.3px;
+    }
+    .field select, .field input, .field textarea { width: 100%; }
+
+    .upload-drop-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: stretch;
+    }
+    @media (max-width: 640px) { .upload-drop-row { grid-template-columns: 1fr; } }
+
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 11px;
+      background: var(--surface-2); padding: 18px 14px;
+      text-align: center; cursor: pointer; transition: all 0.15s ease;
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--primary); background: var(--primary-soft); }
+    .dropzone strong { display: block; font-size: 13.5px; margin-bottom: 3px; }
+    .dropzone span { font-size: 12px; color: var(--muted); }
+
+    .slicer-launch-btn {
+      border: 2px dashed var(--primary-soft-border);
+      background: var(--primary-soft);
+      color: var(--primary-soft-text);
+      border-radius: 11px;
+      padding: 14px 16px;
+      flex-direction: column;
+      justify-content: center;
+      text-align: center;
+      min-width: 195px;
+    }
+    .slicer-launch-btn:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    /* Filter Chips Bar */
+    .filter-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 14px;
+    }
+    .chip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      border-radius: 99px; padding: 5px 12px; font-size: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+    }
+    .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    /* Question Grid */
+    .group-section { margin-bottom: 22px; }
+    .group-header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
+      padding-bottom: 7px; border-bottom: 2px solid var(--border);
+    }
+    .group-title { display: flex; align-items: center; gap: 8px; font-size: 15.5px; font-weight: 700; }
+    .subject-pill { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; color: #fff; }
+
+    .question-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 13px;
+    }
+    .q-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 11px; overflow: hidden; box-shadow: var(--shadow);
+      display: flex; flex-direction: column;
+    }
+    .q-card.solved { opacity: 0.62; border-color: var(--success); }
+    .q-img-wrap {
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      height: 190px; display: flex; align-items: center; justify-content: center;
+      padding: 8px; position: relative; cursor: zoom-in;
+    }
+    .q-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .q-badges-overlay {
+      position: absolute; top: 6px; left: 6px; right: 6px;
+      display: flex; justify-content: space-between; pointer-events: none;
+    }
+    .q-tag {
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px;
+      border-radius: 99px; color: #fff; background: rgba(15, 23, 42, 0.78);
+    }
+    .q-tag.due { background: var(--warn); }
+    .q-tag.solved-tag { background: var(--success); }
+    .q-tag.wide-tag { background: #7c3aed; }
+
+    .q-body { padding: 10px 11px; display: flex; flex-direction: column; gap: 7px; flex: 1; justify-content: space-between; }
+    .q-meta { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .q-note-preview {
+      font-size: 11.5px; color: var(--text); background: var(--surface-2);
+      border-left: 3px solid var(--primary); padding: 4px 8px; border-radius: 4px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .q-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+
+    .empty-state { text-align: center; padding: 42px 20px; color: var(--muted); }
+    .empty-state h3 { color: var(--text); margin-bottom: 6px; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72);
+      z-index: 60; display: none; align-items: center; justify-content: center; padding: 12px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; width: 100%; max-width: 880px; max-height: 94vh;
+      overflow-y: auto; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
+      display: flex; flex-direction: column;
+    }
+    .modal-header {
+      padding: 12px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-header h3 { margin: 0; font-size: 15.5px; }
+    .modal-body { padding: 16px 18px; }
+    .modal-footer {
+      padding: 11px 18px; border-top: 1px solid var(--border);
+      display: flex; justify-content: flex-end; gap: 8px; background: var(--surface-2);
+    }
+
+    .editor-tools-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      justify-content: space-between; margin-bottom: 10px;
+    }
+    .crop-stage {
+      background: var(--stage-bg); border-radius: 10px; padding: 10px;
+      display: flex; justify-content: center; align-items: center;
+      overflow: hidden; margin-bottom: 10px; touch-action: none;
+    }
+    canvas.stage-canvas { max-width: 100%; max-height: 440px; background: #fff; cursor: crosshair; }
+    .tool-hint { font-size: 12px; color: var(--muted); margin: 0 0 10px 0; }
+    .panel-box {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; margin-bottom: 12px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .checkbox-row {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; margin-bottom: 7px; cursor: pointer;
+    }
+    .pdf-summary {
+      background: var(--primary-soft); border: 1px solid var(--primary-soft-border);
+      color: var(--primary-soft-text); border-radius: 10px;
+      padding: 11px; font-size: 13px; margin-top: 10px;
+    }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px;
+      background: #0f172a; color: #fff; border: 1px solid #334155;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      z-index: 100; opacity: 0; transform: translateY(10px);
+      transition: all 0.2s ease; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <nav class="section-switch" aria-label="Uygulama bölümleri">
+      <button id="btnWrongSection" class="section-tab active" type="button">❌ Yanlış Sorular</button>
+      <button id="btnNotesSection" class="section-tab" type="button">📚 Ders Notları</button>
+    </nav>
+    <div class="brand">
+      <div class="brand-icon">Y</div>
+      <div>
+        <h1>Yanlış Sorular Kitabım</h1>
+        <small id="statsText">2 Ders • 16 Konu • 0 Soru • 0 Tekrar Bekliyor</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnSyncNow" title="Bulut Senkronizasyonu">☁️ Senkronize Et</button>
+      <button id="btnSettings" title="Yedekleme, Yapay Zeka ve Bulut Ayarları">⚙️ Ayarlar</button>
+      <button id="btnThemeToggle">☀️ Açık</button>
+      <button id="btnDemo">✨ Örnekler</button>
+      <button id="btnOpenPdf" class="primary">📄 PDF Kitap Oluştur</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="card">
+      <div class="sidebar-header">
+        <h2>Dersler ve Konular</h2>
+      </div>
+      <div id="navAll" class="nav-item">
+        <span>📚 Tüm Sorular</span>
+        <span class="badge" id="badgeAll">0</span>
+      </div>
+      <div id="subjectsTree"><div class="subject-block"><div class="nav-item">
+          <span style="display:flex; align-items:center; gap:7px; min-width:0;">
+            <span style="width:9px; height:9px; border-radius:50%; background:#2563eb; flex-shrink:0;"></span>
+            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">TYT Türkçe</span>
+          </span>
+          <span style="display:flex; align-items:center; gap:4px;">
+            <span class="badge">0</span>
+            <button class="danger-ghost sm" title="Dersi Sil" data-del-sub="mxn9ai3x5se43">✕</button>
+          </span>
+        </div><div class="topic-list"><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Sözcükte ve Söz Öbeğinde Anlam</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9b855mxqlf">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Cümlede Anlam</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9bdaz02m8r">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Paragrafta Anlam</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9bk0l7xnyl">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Ses - Yazım - Noktalama</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9bo2h37ykn">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Sözcük Yapısı</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9bta5g5ptd">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">İsim Soylu Sözcükler</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9byrtlzu9z">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Fiiller</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9c515ccfx7">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Sözcük Grupları ve Cümle Bilgisi</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9c9r9va55d">✕</button>
+              </span>
+            </div></div></div><div class="subject-block"><div class="nav-item active">
+          <span style="display:flex; align-items:center; gap:7px; min-width:0;">
+            <span style="width:9px; height:9px; border-radius:50%; background:#7c3aed; flex-shrink:0;"></span>
+            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">TYT Matematik</span>
+          </span>
+          <span style="display:flex; align-items:center; gap:4px;">
+            <span class="badge">0</span>
+            <button class="danger-ghost sm" title="Dersi Sil" data-del-sub="mxn9cenxkm7ov">✕</button>
+          </span>
+        </div><div class="topic-list"><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Temel Kavramlar</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9efxuprg1c">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Bölme Bölünebilme / EBOB - EKOK</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9ep9ieiyrs">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Rasyonel Sayılar</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9evbg4gl15">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">I ve II Bilinmeyenli Denklemler</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9f0xjz3v9i">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">I ve II Bilinmeyenli Eşitsizlikler</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9f4lzs5122">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Mutlak Değer</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9f8qcff8x9">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Üslü Sayılar</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9fc8k4ixlc">✕</button>
+              </span>
+            </div><div class="topic-item">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Köklü Sayılar</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">0</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="mxn9fg3gp19wv">✕</button>
+              </span>
+            </div></div></div></div>
+      <div class="inline-add">
+        <input type="text" id="newSubjectInput" placeholder="Yeni ders (ör: Biyoloji)">
+        <button id="btnAddSubject" class="primary sm">+ Ekle</button>
+      </div>
+    </aside>
+
+    <section>
+      <div class="card upload-card">
+        <div class="upload-controls">
+          <div class="field">
+            <label>Ders</label>
+            <select id="uploadSubject"><option value="mxn9ai3x5se43">TYT Türkçe</option><option value="mxn9cenxkm7ov">TYT Matematik</option></select>
+          </div>
+          <div class="field">
+            <label>Konu</label>
+            <select id="uploadTopic"><option value="mxn9efxuprg1c">Temel Kavramlar</option><option value="mxn9ep9ieiyrs">Bölme Bölünebilme / EBOB - EKOK</option><option value="mxn9evbg4gl15">Rasyonel Sayılar</option><option value="mxn9f0xjz3v9i">I ve II Bilinmeyenli Denklemler</option><option value="mxn9f4lzs5122">I ve II Bilinmeyenli Eşitsizlikler</option><option value="mxn9f8qcff8x9">Mutlak Değer</option><option value="mxn9fc8k4ixlc">Üslü Sayılar</option><option value="mxn9fg3gp19wv">Köklü Sayılar</option></select>
+          </div>
+          <div class="field">
+            <label>Hızlı Konu Ekle</label>
+            <div style="display:flex; gap:5px;">
+              <input type="text" id="quickTopicInput" placeholder="Konu adı yaz...">
+              <button id="btnQuickTopic" class="sm">+</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Otomatik Temizleme</label>
+            <select id="uploadFilter">
+              <option value="clean_marks">✨ Süper Temiz (Gölge + Fosforlu + Kalem)</option>
+              <option value="bw">Test Kitabı Modu (S/B Netleştir)</option>
+              <option value="color">Renkli Temiz (Kağıdı Beyazlat)</option>
+              <option value="original">Orijinal Fotoğraf</option>
+            </select>
+          </div>
+        </div>
+
+        <input type="file" id="fileInput" accept="image/*" multiple="" capture="environment" hidden="">
+        <div class="upload-drop-row">
+          <div class="dropzone" id="dropzone">
+            <strong>📸 Tekli / Çoklu Soru Fotoğrafı Ekle</strong>
+            <span>Tıkla veya görselleri buraya sürükle. Yan çekildiyse karttan ↻ ile çevirebilirsin.</span>
+          </div>
+          <button class="slicer-launch-btn" id="btnPageSlicer">
+            <strong style="font-size:13.5px;">✂️ Sayfa Doğrama Modu</strong>
+            <span style="font-size:11.5px; font-weight:400; opacity:0.85;">Tam sayfa fotoğrafından birden fazla soruyu hızlıca kes</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Akıllı Filtre Çubuğu -->
+      <div class="filter-bar">
+        <div class="chip-group">
+          <button class="chip active" id="filterChipAll">Tümü</button>
+          <button class="chip" id="filterChipDue">🔔 Bugün Tekrar (<span id="dueCountBadge">0</span>)</button>
+          <button class="chip" id="filterChipStar">⭐ Yıldızlılar</button>
+          <button class="chip" id="filterChipUnsolved">❌ Çözülecekler</button>
+        </div>
+        <select id="filterReasonSelect" style="font-size:12px; padding:5px 9px;">
+          <option value="">Hata Sebebi: Tümü</option>
+          <option value="İşlem Hatası">İşlem Hatası</option>
+          <option value="Konu Eksiği">Konu Eksiği</option>
+          <option value="Dikkat Dağınıklığı">Dikkat Dağınıklığı</option>
+          <option value="Yorum / Yeni Nesil">Yorum / Yeni Nesil</option>
+          <option value="Süre Yetmedi">Süre Yetmedi</option>
+        </select>
+      </div>
+
+      <div id="questionsContainer">
+          <div class="card empty-state">
+            <h3>Bu filtreye uygun soru yok</h3>
+            <p>Fotoğraf yükleyebilir, "Sayfa Doğrama Modu"nu kullanabilir veya "✨ Örnekler" butonuna basabilirsin.</p>
+          </div></div>
+    </section>
+  </main>
+
+  <!-- DERS NOTLARI BÖLÜMÜ -->
+  <main id="notesWorkspace" class="notes-workspace" hidden>
+    <aside class="card notes-sidebar">
+      <div class="sidebar-header">
+        <h2>Dersler ve Konular</h2>
+        <span class="badge" id="notesCountBadge">0 not</span>
+      </div>
+      <p class="notes-hint">Not eklemek için ders ve konu seç. Her konu için ayrı not saklanır.</p>
+      <div id="notesSubjectsTree"></div>
+    </aside>
+    <section class="notes-main">
+      <div class="card notes-editor-card">
+        <div class="notes-heading">
+          <div>
+            <h2 id="noteEditorTitle">Ders Notları</h2>
+            <p id="noteEditorSubtitle">Soldan bir ders ve konu seçerek notlarını yazmaya başlayabilirsin.</p>
+          </div>
+          <div class="notes-actions">
+            <button id="btnSaveNote" class="primary" type="button" disabled>💾 Notu Kaydet</button>
+            <button id="btnNotesPdf" class="success" type="button">📕 Ders Notlarını PDF Yap</button>
+          </div>
+        </div>
+        <div id="noteEditorEmpty" class="notes-empty">
+          <div style="font-size:38px">📝</div>
+          <h3>Bir konu seç</h3>
+          <p>Notların seçtiğin ders ve konuya özel olarak kaydedilecek.</p>
+        </div>
+        <div id="noteEditorArea" hidden>
+          <div class="note-meta" id="noteMeta"></div>
+          <textarea id="noteContent" class="note-content" placeholder="Bu konuya ait ders notlarını buraya yaz..."></textarea>
+          <div class="note-image-toolbar">
+            <div>
+              <strong>🖼️ Görsel ve Ekran Görüntüleri</strong>
+              <p>Video ekran görüntülerini, tabloları, şemaları ve açıklamaları ekle. Sayfa düzeni görselin oranına göre ayarlanır.</p>
+            </div>
+            <button id="btnAddNoteImages" class="primary" type="button">＋ Görsel Ekle</button>
+            <input id="noteImageInput" type="file" accept="image/*" multiple hidden>
+          </div>
+          <div id="noteImagesGallery" class="note-images-gallery"></div>
+          <div class="note-footer">
+            <span id="noteSaveStatus">Henüz kaydedilmedi</span>
+            <span>İpucu: Başlıklar, maddeler ve formüller için yeni satır kullanabilirsin.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <section id="notesPrintArea" class="notes-print-area" aria-hidden="true"></section>
+
+  <!-- SAYFA DOĞRAMA MODALI (Tek fotoğraftan çoklu soru kesme) -->
+  <div class="modal-backdrop" id="slicerModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>✂️ Sayfa Doğrama Modu — Tek Sayfadan Çoklu Soru Kes</h3>
+        <button id="btnCloseSlicer" class="sm">✕ Kapat</button>
+      </div>
+      <div class="modal-body">
+        <input type="file" id="slicerFileInput" accept="image/*" capture="environment" hidden="">
+        <div class="editor-tools-bar">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <button id="btnSlicerPick" class="primary sm">📁 Sayfa Fotoğrafı Seç</button>
+            <button id="slicerRotate" class="sm">↻ 90° Döndür</button>
+            <span class="badge" id="slicerCountBadge">0 soru kesildi</span>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <select id="slicerSubject" style="padding:5px 8px; font-size:12px;"></select>
+            <select id="slicerTopic" style="padding:5px 8px; font-size:12px;"></select>
+            <select id="slicerFilter" style="padding:5px 8px; font-size:12px;">
+              <option value="clean_marks">✨ Süper Temiz</option>
+              <option value="bw">S/B Net</option>
+              <option value="color">Renkli Temiz</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="crop-stage">
+          <canvas id="slicerCanvas" class="stage-canvas"></canvas>
+        </div>
+        <p class="tool-hint">
+          1) Sayfa fotoğrafını seç. 2) İlk soruyu fareyle/parmağınla kutu içine al. 3) <strong>"➕ Seçili Soruyu Ekle"</strong>ye bas. Ardından diğer soruları seçmeye devam et!
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button id="btnFinishSlicer">Kapat</button>
+        <button id="btnAddSlice" class="success" disabled="">➕ Seçili Soruyu Ekle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DÜZENLEME & NOT & AI MODALI -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Soruyu Düzenle, Temizle ve Not Ekle</h3>
+        <button id="btnCloseEdit" class="sm">✕ Kapat</button>
+      </div>
+      <div class="modal-body">
+        <div class="editor-tools-bar">
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button id="toolCrop" class="sm active-tool">✂️ Alan Kırp</button>
+            <button id="toolErase" class="sm">🖌️ Silgi Fırçası</button>
+            <select id="brushSize" class="sm" style="padding:4px 8px; display:none;">
+              <option value="0.015">İnce Silgi</option>
+              <option value="0.03" selected="">Orta Silgi</option>
+              <option value="0.06">Kalın Silgi</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button id="btnApplyCrop" class="sm primary" style="display:none;">✓ Seçili Alanı Kırp</button>
+            <button id="btnRotate" class="sm">↻ 90° Döndür</button>
+            <button id="btnUndo" class="sm" disabled="">↩ Geri Al</button>
+          </div>
+        </div>
+
+        <div class="crop-stage">
+          <canvas id="cropCanvas" class="stage-canvas"></canvas>
+        </div>
+        <p class="tool-hint" id="toolHint">
+          <strong>Kırpma Modu:</strong> Alanı seçip "Seçili Alanı Kırp"a bas veya karalamaları silmek için "Silgi Fırçası"na geç.
+        </p>
+
+        <div class="panel-box grid-3">
+          <div class="field">
+            <label>Temizleme Modu</label>
+            <select id="editFilterMode">
+              <option value="clean_marks">✨ Süper Temiz (Fosforlu + Kalem)</option>
+              <option value="bw">Test Kitabı Modu (S/B)</option>
+              <option value="color">Renkli Temiz</option>
+              <option value="original">Orijinal</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Kurşun Kalem Silme (<span id="strengthVal">65</span>%)</label>
+            <input type="range" id="editCleanStrength" min="10" max="95" value="65" style="padding:0; margin-top:7px;">
+          </div>
+          <div class="field" style="display:flex; align-items:flex-end;">
+            <label class="checkbox-row" style="margin:0; text-transform:none; color:var(--text);">
+              <input type="checkbox" id="editRemoveHighlighter" checked="">
+              Fosforlu / renkli işaretleri sil
+            </label>
+          </div>
+        </div>
+
+        <!-- Soru Bilgileri, Cevap Anahtarı & AI -->
+        <div class="panel-box">
+          <div class="grid-3" style="margin-bottom:10px;">
+            <div class="field">
+              <label>Ders</label>
+              <select id="editSubject"></select>
+            </div>
+            <div class="field">
+              <label>Konu</label>
+              <select id="editTopic"></select>
+            </div>
+            <div class="field">
+              <label>Doğru Cevap</label>
+              <input type="text" id="editAnswer" placeholder="ör: C veya 42">
+            </div>
+            <div class="field">
+              <label>Hata Sebebi</label>
+              <select id="editReason">
+                <option value="">Belirtilmedi</option>
+                <option value="İşlem Hatası">İşlem Hatası</option>
+                <option value="Konu Eksiği">Konu Eksiği</option>
+                <option value="Dikkat Dağınıklığı">Dikkat Dağınıklığı</option>
+                <option value="Yorum / Yeni Nesil">Yorum / Yeni Nesil</option>
+                <option value="Süre Yetmedi">Süre Yetmedi</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:16px; margin-bottom:10px;">
+            <label class="checkbox-row" style="margin:0;">
+              <input type="checkbox" id="editStar">
+              ⭐ Yıldızlı / Çok Önemli Soru
+            </label>
+            <label class="checkbox-row" style="margin:0;">
+              <input type="checkbox" id="editFullWidth">
+              ↔️ PDF'de Tam Genişlik (Tek Sütun) Bas
+            </label>
+          </div>
+
+          <div class="field">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <label style="margin:0;">İpucu / Çözüm Notu</label>
+              <button id="btnAiSolve" class="sm" type="button">🤖 AI ile Çöz &amp; Cevabı Bul</button>
+            </div>
+            <textarea id="editNote" rows="3" placeholder="Çözüm adımları veya unuttuğun kuralı buraya yazabilirsin..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelEdit">İptal</button>
+        <button id="btnSaveEdit" class="primary">💾 Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDF KİTAP MODALI -->
+  <div class="modal-backdrop" id="pdfModal">
+    <div class="modal" style="max-width: 560px;">
+      <div class="modal-header">
+        <h3>📄 PDF Kitap Oluştur</h3>
+        <button id="btnClosePdf" class="sm">✕ Kapat</button>
+      </div>
+      <div class="modal-body">
+        <div class="grid-2" style="margin-bottom:10px;">
+          <div class="field">
+            <label>Kapsam (Ders / Konu)</label>
+            <select id="pdfScope"></select>
+          </div>
+          <div class="field">
+            <label>Özel Filtre</label>
+            <select id="pdfFilterMode">
+              <option value="all">Kapsamdaki Tüm Sorular</option>
+              <option value="due">🔔 Sadece Tekrar Zamanı Gelenler</option>
+              <option value="star">⭐ Sadece Yıldızlı Sorular</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div class="field">
+            <label>Soru Altı Çözüm Boşluğu</label>
+            <select id="pdfSpacing">
+              <option value="6">Dar (6 mm)</option>
+              <option value="20" selected="">Orta (20 mm)</option>
+              <option value="35">Geniş (35 mm)</option>
+              <option value="55">Çok Geniş (55 mm)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Çözüm Alanı Zemini (iPad/Kalem)</label>
+            <select id="pdfGridStyle">
+              <option value="dots" selected="">Noktalı (Dot Grid)</option>
+              <option value="grid">Kareli (Matematik Defteri)</option>
+              <option value="lined">Çizgili</option>
+              <option value="blank">Düz Beyaz</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="pdfIncludeCover" checked="">
+          Kapak sayfası ve otomatik İçindekiler ekle
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="pdfIncludeAnswerKey" checked="">
+          Kitabın sonuna "Cevap Anahtarı ve İpuçları" sayfası ekle
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="pdfNewPagePerTopic" checked="">
+          Her konu yeni sayfadan başlasın
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="pdfShowDivider" checked="">
+          Sütunlar arasına ayırıcı çizgi çiz
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="pdfExcludeSolved" checked="">
+          "Çözüldü" işaretli soruları kitaba alma
+        </label>
+
+        <div class="pdf-summary" id="pdfSummaryBox">Hesaplanıyor...</div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelPdf">İptal</button>
+        <button id="btnGeneratePdf" class="success">⬇️ PDF İndir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AYARLAR MODALI (Yedekleme + Gemini AI + Supabase Bulut) -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal" style="max-width: 620px;">
+      <div class="modal-header">
+        <h3>⚙️ Ayarlar — Yedekleme, Yapay Zeka ve Bulut</h3>
+        <button id="btnCloseSettings" class="sm">✕ Kapat</button>
+      </div>
+      <div class="modal-body">
+        <div class="panel-box">
+          <h4 style="margin:0 0 8px 0; font-size:14px;">💾 Yedekleme (Dosya İle Taşıma)</h4>
+          <p style="font-size:12px; color:var(--muted); margin:0 0 10px 0;">
+            Tüm ders, konu ve soru görsellerini tek bir `.json` dosyası olarak indirip başka bir bilgisayara yükleyebilirsin.
+          </p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btnExportBackup" class="primary sm">⬇️ Tam Yedeği İndir (.json)</button>
+            <input type="file" id="importBackupInput" accept=".json" hidden="">
+            <button id="btnImportBackup" class="sm">⬆️ Yedek Dosyası Yükle</button>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <h4 style="margin:0 0 8px 0; font-size:14px;">🤖 Yapay Zeka Asistanı (Google Gemini - Opsiyonel)</h4>
+          <p style="font-size:12px; color:var(--muted); margin:0 0 8px 0;">
+            Ücretsiz API anahtarını <strong>aistudio.google.com</strong> adresinden alıp buraya yapıştırırsan, soruları tek tıkla çözdürebilirsin.
+          </p>
+          <div class="grid-2">
+            <div class="field">
+              <label>Gemini API Anahtarı</label>
+              <input type="password" id="geminiKeyInput" placeholder="AIza...">
+            </div>
+            <div class="field">
+              <label>Model</label>
+              <select id="geminiModelSelect">
+                <option value="gemini-3.8-flash">gemini-3.8-flash (Önerilen)</option>
+                <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+                <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Hızlı)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-box" style="margin-bottom:0;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <h4 style="margin:0; font-size:14px;">☁️ Cihazlar Arası Bulut Senkronizasyonu (Supabase)</h4>
+            <button id="btnCopySql" class="sm" type="button">📋 Kurulum SQL'ini Kopyala</button>
+          </div>
+          <p style="font-size:12px; color:var(--muted); margin:0 0 8px 0;">
+            2. Adımda ücretsiz Supabase projesi açtığımızda bilgilerini buraya gireceğiz; telefon, iPad ve PC otomatik eşitlenecek.
+          </p>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div class="field">
+              <label>Supabase Project URL</label>
+              <input type="text" id="supaUrlInput" placeholder="https://xxxx.supabase.co">
+            </div>
+            <div class="field">
+              <label>Supabase Anon Key</label>
+              <input type="password" id="supaKeyInput" placeholder="eyJ...">
+            </div>
+          </div>
+          <button id="btnSyncFromSettings" class="sm success" type="button">🔄 Bağlantıyı Test Et ve Eşitle</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnSaveSettings" class="primary">💾 Ayarları Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ÖNİZLEME MODALI -->
+  <div class="modal-backdrop" id="zoomModal">
+    <div class="modal" style="max-width: 740px;">
+      <div class="modal-header">
+        <h3>Soru Önizleme</h3>
+        <button id="btnCloseZoom" class="sm">✕ Kapat</button>
+      </div>
+      <div class="modal-body" style="text-align:center; background:#fff;">
+        <img id="zoomImg" src="file:///home/yaso/Masa%C3%BCst%C3%BC/HTML%20Dosyas%C4%B1.html" style="max-width:100%; max-height:70vh;">
+        <div id="zoomMeta" style="color:#0f172a; text-align:left; margin-top:12px; font-size:13px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">"Köklü Sayılar" konusu eklendi.</div>
+
+  <script>
+    // =========================================================
+    // 1. TEMA & AYARLAR
+    // =========================================================
+    const REVIEW_INTERVALS_DAYS = [1, 3, 7, 14, 30];
+    const DAY_MS = 86400000;
+
+    function initTheme() {
+      const saved = localStorage.getItem('yk_theme') || 'dark';
+      applyTheme(saved);
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('yk_theme', theme);
+      document.getElementById('btnThemeToggle').textContent = theme === 'dark' ? '☀️ Açık' : '🌙 Koyu';
+    }
+
+    function getSettings() {
+      return {
+        geminiKey: localStorage.getItem('yk_gemini_key') || '',
+        geminiModel: localStorage.getItem('yk_gemini_model') || 'gemini-3.8-flash',
+        supaUrl: localStorage.getItem('yk_supa_url') || '',
+        supaKey: localStorage.getItem('yk_supa_key') || ''
+      };
+    }
+
+    // =========================================================
+    // 2. VERİTABANI (IndexedDB v2 - Silinen Kayıt Takibi Dahil)
+    // =========================================================
+    const DB_NAME = 'YanlisKitabimDB';
+    const DB_VERSION = 3;
+    let db = null;
+    const SUBJECT_COLORS = ['#2563eb', '#7c3aed', '#059669', '#d97706', '#dc2626', '#0891b2', '#db2777'];
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains('subjects')) d.createObjectStore('subjects', { keyPath: 'id' });
+          if (!d.objectStoreNames.contains('topics')) d.createObjectStore('topics', { keyPath: 'id' });
+          if (!d.objectStoreNames.contains('questions')) d.createObjectStore('questions', { keyPath: 'id' });
+          if (!d.objectStoreNames.contains('tombstones')) d.createObjectStore('tombstones', { keyPath: 'id' });
+          if (!d.objectStoreNames.contains('notes')) d.createObjectStore('notes', { keyPath: 'id' });
+        };
+        req.onsuccess = () => { db = req.result; resolve(db); };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbGetAll(store) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).getAll();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbPut(store, item) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(item);
+        tx.oncomplete = () => resolve(item);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbDelete(store, id, trackTombstone = true) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(trackTombstone ? [store, 'tombstones'] : [store], 'readwrite');
+        tx.objectStore(store).delete(id);
+        if (trackTombstone && store !== 'tombstones') {
+          tx.objectStore('tombstones').put({ id, store, deletedAt: Date.now() });
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    // =========================================================
+    // 3. UYGULAMA DURUMU
+    // =========================================================
+    const state = {
+      subjects: [],
+      topics: [],
+      questions: [],
+      filterSubjectId: null,
+      filterTopicId: null,
+      quickFilter: 'all', // 'all' | 'due' | 'star' | 'unsolved'
+      reasonFilter: '',
+      editingQuestion: null,
+      editorTool: 'crop',
+      cropRect: null,
+      workingImg: null,
+      undoStack: [],
+      isPointerDown: false,
+      dragStart: null,
+      lastBrushPt: null,
+      // Slicer state
+      slicerImg: null,
+      slicerRect: null,
+      slicerDragging: false,
+      slicerStart: null,
+      slicerSavedRects: [],
+      slicerCount: 0
+    };
+
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2900);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    async function seedInitialTaxonomy() {
+      const existing = await dbGetAll('subjects');
+      if (existing.length > 0) return;
+      const now = Date.now();
+      const defaults = [
+        { name: 'Matematik', color: '#2563eb', topics: ['Temel Kavramlar', 'Problemler', 'Üslü ve Köklü Sayılar', 'Fonksiyonlar'] },
+        { name: 'Geometri', color: '#7c3aed', topics: ['Üçgenler', 'Çokgenler ve Dörtgenler', 'Analitik Geometri'] },
+        { name: 'Türkçe', color: '#059669', topics: ['Paragraf', 'Dil Bilgisi'] },
+        { name: 'Fizik', color: '#d97706', topics: ['Kuvvet ve Hareket', 'Elektrik'] }
+      ];
+      for (const s of defaults) {
+        const subId = uid();
+        await dbPut('subjects', { id: subId, name: s.name, color: s.color, updatedAt: now });
+        for (const t of s.topics) await dbPut('topics', { id: uid(), subjectId: subId, name: t, updatedAt: now });
+      }
+    }
+
+    // Mevcut kullanıcı verilerini silmeden eksik TYT/AYT ders ve konularını tamamlar.
+    async function ensureFullTaxonomy() {
+      const taxonomy = [
+        {
+          name: 'TYT Türkçe', color: '#2563eb',
+          topics: [
+            'Sözcükte ve Söz Öbeğinde Anlam', 'Cümlede Anlam', 'Paragrafta Anlam',
+            'Ses - Yazım - Noktalama', 'Sözcük Yapısı', 'İsim Soylu Sözcükler',
+            'Fiiller', 'Sözcük Grupları ve Cümle Bilgisi'
+          ]
+        },
+        {
+          name: 'TYT Matematik', color: '#7c3aed',
+          topics: [
+            'Temel Kavramlar', 'Bölme Bölünebilme / EBOB - EKOK', 'Rasyonel Sayılar',
+            'I ve II Bilinmeyenli Denklemler', 'I ve II Bilinmeyenli Eşitsizlikler',
+            'Mutlak Değer', 'Üslü Sayılar', 'Köklü Sayılar', 'Oran Orantı',
+            'Çarpanlara Ayırma', 'Sayı Problemleri', 'Kesir Problemleri',
+            'Yaş Problemleri', 'Yüzde Problemleri', 'Karışım Problemleri',
+            'Emek Problemleri', 'Hız Problemleri', 'Grafik Yorumlama',
+            'Tanım ve Formül Kullanabilme', 'Mantık', 'Örüntülü Sayı Grupları', 'Kümeler'
+          ]
+        },
+        {
+          name: 'TYT Geometri', color: '#059669',
+          topics: [
+            'Açılar', 'Özel Üçgenler', 'Alan', 'Açıortay', 'Kenarortay',
+            'Benzerlik', 'Açı-Kenar Bağıntıları', 'Çokgenler',
+            'Genel Dörtgenler ve Deltoid', 'Paralelkenar', 'Eşkenar Dörtgen',
+            'Dikdörtgen', 'Kare', 'Yamuk'
+          ]
+        },
+        {
+          name: 'TYT Fizik', color: '#d97706',
+          topics: [
+            'Fizik Bilimine Giriş', 'Madde ve Özellikleri', 'Hareket', 'Kuvvet',
+            'İş, Güç ve Enerji', 'Isı ve Sıcaklık', 'Elektrostatik', 'Elektrik',
+            'Manyetizma', 'Basınç', 'Kaldırma Kuvveti', 'Dalga Hareketi ve Yay Dalgası',
+            'Su Dalgaları', 'Ses ve Deprem Dalgaları', 'Aydınlanma ve Gölge',
+            'Işığın Yansıması ve Düzlem Aynalar', 'Işığın Yansıması ve Küresel Aynalar',
+            'Işığın Kırılması', 'Mercekler, Prizma ve Renk', 'Vektörler',
+            'Bağıl Hareket', "Newton'ın Hareket Yasaları"
+          ]
+        },
+        {
+          name: 'TYT Kimya', color: '#dc2626',
+          topics: [
+            'Kimya Bilimi', 'Atom ve Periyodik Sistem',
+            'Kimyasal Türler Arası Etkileşimler', 'Maddenin Halleri', 'Doğa ve Kimya',
+            'Kimyanın Temel Kanunları ve Kimyasal Hesaplamalar', 'Karışımlar',
+            'Asitler, Bazlar ve Tuzlar', 'Kimya Her Yerde'
+          ]
+        },
+        {
+          name: 'TYT Biyoloji', color: '#0891b2',
+          topics: [
+            'Yaşam Bilimi Biyoloji', 'Canlı Yapısındaki Bileşikler', 'Hücre',
+            'Canlıların Sınıflandırılması', 'Canlı Alemleri',
+            'Hücre Bölünmeleri ve Üreme', 'Kalıtım',
+            'Ekosistem Ekolojisi ve Güncel Çevre Sorunları'
+          ]
+        },
+        {
+          name: 'AYT Matematik', color: '#7c3aed',
+          topics: [
+            'Fonksiyonlar', 'Polinomlar', 'II. Dereceden Denklemler',
+            'Parabol', 'Eşitsizlikler', 'Logaritma', 'Diziler'
+          ]
+        },
+        {
+          name: 'AYT Fizik', color: '#d97706',
+          topics: [
+            'Bir ve İki Boyutta Hareket', 'Bir Boyutta Sabit İvmeli Hareket',
+            'Enerji', 'İtme ve Çizgisel Momentum'
+          ]
+        },
+        {
+          name: 'AYT Kimya', color: '#dc2626',
+          topics: [
+            'Modern Atom Teorisi', 'Gazlar', 'Sıvı Çözeltiler ve Çözünürlük',
+            'Kimyasal Tepkimelerde Enerji', 'Kimyasal Tepkimelerde Hız',
+            'Kimyasal Tepkimelerde Denge'
+          ]
+        },
+        {
+          name: 'AYT Biyoloji', color: '#0891b2',
+          topics: [
+            'İnsan Fizyolojisi', 'Komünite ve Popülasyon Ekolojisi',
+            'Genden Proteine', 'Canlılarda Enerji Dönüşümleri'
+          ]
+        }
+      ];
+
+      let subjects = await dbGetAll('subjects');
+      let topics = await dbGetAll('topics');
+      const now = Date.now();
+
+      for (const entry of taxonomy) {
+        let subject = subjects.find(item => item.name === entry.name);
+
+        // Eski genel ders adlarını, yalnızca hedef TYT dersi henüz yoksa dönüştür.
+        if (!subject && entry.name === 'TYT Matematik') {
+          subject = subjects.find(item => item.name === 'Matematik');
+          if (subject) {
+            subject.name = entry.name;
+            subject.color = entry.color;
+            subject.updatedAt = now;
+            await dbPut('subjects', subject);
+          }
+        }
+        if (!subject && entry.name === 'TYT Türkçe') {
+          subject = subjects.find(item => item.name === 'Türkçe');
+          if (subject) {
+            subject.name = entry.name;
+            subject.color = entry.color;
+            subject.updatedAt = now;
+            await dbPut('subjects', subject);
+          }
+        }
+
+        if (!subject) {
+          subject = { id: uid(), name: entry.name, color: entry.color, updatedAt: now };
+          await dbPut('subjects', subject);
+          subjects.push(subject);
+        }
+
+        for (const topicName of entry.topics) {
+          const exists = topics.some(item =>
+            item.subjectId === subject.id && item.name === topicName
+          );
+          if (!exists) {
+            const topic = {
+              id: uid(), subjectId: subject.id, name: topicName, updatedAt: now
+            };
+            await dbPut('topics', topic);
+            topics.push(topic);
+          }
+        }
+      }
+    }
+
+    async function loadAllData() {
+      state.subjects = await dbGetAll('subjects');
+      state.topics = await dbGetAll('topics');
+      state.questions = (await dbGetAll('questions')).sort((a, b) => a.createdAt - b.createdAt);
+    }
+
+    function isDueForReview(q) {
+      if (q.solved) return false;
+      const next = q.nextReviewAt || q.createdAt || 0;
+      return next <= Date.now();
+    }
+
+    // =========================================================
+    // 4. AKILLI GÖRÜNTÜ TEMİZLEME MOTORU
+    // =========================================================
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    function resizeToMaxCanvas(img, maxDimLimit = 1400) {
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      const maxDim = Math.max(w, h);
+      if (maxDim > maxDimLimit) {
+        const ratio = maxDimLimit / maxDim;
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      return c;
+    }
+
+    function buildLocalBackgroundMap(data, w, h) {
+      const gw = 28, gh = 28;
+      const small = document.createElement('canvas');
+      small.width = gw; small.height = gh;
+      const sCtx = small.getContext('2d');
+      const sImg = sCtx.createImageData(gw, gh);
+      const cellW = w / gw, cellH = h / gh;
+
+      for (let gy = 0; gy < gh; gy++) {
+        const y0 = Math.floor(gy * cellH), y1 = Math.min(h, Math.ceil((gy + 1) * cellH));
+        for (let gx = 0; gx < gw; gx++) {
+          const x0 = Math.floor(gx * cellW), x1 = Math.min(w, Math.ceil((gx + 1) * cellW));
+          const samples = [];
+          const stepY = Math.max(1, Math.floor((y1 - y0) / 10));
+          const stepX = Math.max(1, Math.floor((x1 - x0) / 10));
+          for (let y = y0; y < y1; y += stepY) {
+            for (let x = x0; x < x1; x += stepX) {
+              const idx = (y * w + x) * 4;
+              samples.push(0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
+            }
+          }
+          samples.sort((a, b) => a - b);
+          const bg = Math.max(90, samples[Math.floor(samples.length * 0.82)] || 220);
+          const p = (gy * gw + gx) * 4;
+          sImg.data[p] = sImg.data[p + 1] = sImg.data[p + 2] = bg;
+          sImg.data[p + 3] = 255;
+        }
+      }
+      sCtx.putImageData(sImg, 0, 0);
+
+      const full = document.createElement('canvas');
+      full.width = w; full.height = h;
+      const fCtx = full.getContext('2d');
+      fCtx.imageSmoothingEnabled = true;
+      fCtx.imageSmoothingQuality = 'high';
+      fCtx.drawImage(small, 0, 0, w, h);
+      return fCtx.getImageData(0, 0, w, h).data;
+    }
+
+    function applyPaperFilter(sourceCanvas, mode = 'clean_marks', strength = 65, removeHighlighter = true) {
+      const w = sourceCanvas.width, h = sourceCanvas.height;
+      const out = document.createElement('canvas');
+      out.width = w; out.height = h;
+      const ctx = out.getContext('2d');
+      ctx.drawImage(sourceCanvas, 0, 0);
+      if (mode === 'original') return out;
+
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const bgMap = buildLocalBackgroundMap(data, w, h);
+
+      const isCleanMarks = mode === 'clean_marks';
+      const whiteCut = isCleanMarks ? (232 - strength * 1.05) : (242 - strength * 0.72);
+      const blackCut = Math.min(whiteCut - 30, (isCleanMarks ? 55 : 28) + strength * 0.55);
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const bgLum = Math.max(85, bgMap[i]);
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const norm = (lum / bgLum) * 255;
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+
+        if ((isCleanMarks || removeHighlighter) && mode !== 'color') {
+          if (chroma > 26 && norm > 95) {
+            data[i] = data[i + 1] = data[i + 2] = 255;
+            continue;
+          }
+        }
+
+        if (mode === 'bw' || isCleanMarks) {
+          let val;
+          if (norm >= whiteCut) val = 255;
+          else if (norm <= blackCut) val = 10;
+          else val = Math.round(10 + ((norm - blackCut) / (whiteCut - blackCut)) * 245);
+          data[i] = data[i + 1] = data[i + 2] = val;
+        } else if (mode === 'color') {
+          if (norm >= whiteCut) {
+            data[i] = data[i + 1] = data[i + 2] = 255;
+          } else {
+            const scale = Math.min(2.4, 255 / bgLum);
+            data[i] = Math.min(255, Math.round(r * scale * 0.94));
+            data[i + 1] = Math.min(255, Math.round(g * scale * 0.94));
+            data[i + 2] = Math.min(255, Math.round(b * scale * 0.94));
+          }
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return out;
+    }
+
+    function rotateCanvas90(srcCanvas) {
+      const rot = document.createElement('canvas');
+      rot.width = srcCanvas.height; rot.height = srcCanvas.width;
+      const ctx = rot.getContext('2d');
+      ctx.translate(rot.width / 2, rot.height / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+      return rot;
+    }
+
+    async function saveNewQuestionFromCanvas(baseCanvas, { subjectId, topicId, filterMode }) {
+      const procCanvas = applyPaperFilter(baseCanvas, filterMode, 65, true);
+      const now = Date.now();
+      return dbPut('questions', {
+        id: uid(),
+        subjectId,
+        topicId,
+        originalDataUrl: baseCanvas.toDataURL('image/jpeg', 0.85),
+        processedDataUrl: procCanvas.toDataURL('image/jpeg', 0.85),
+        width: procCanvas.width,
+        height: procCanvas.height,
+        filterMode,
+        cleanStrength: 65,
+        removeHighlighter: true,
+        answer: '',
+        reason: '',
+        note: '',
+        starred: false,
+        fullWidth: false,
+        solved: false,
+        reviewCount: 0,
+        nextReviewAt: now,
+        createdAt: now,
+        updatedAt: now
+      });
+    }
+
+    async function processFiles(files) {
+      const subjectId = document.getElementById('uploadSubject').value;
+      const topicId = document.getElementById('uploadTopic').value;
+      const filterMode = document.getElementById('uploadFilter').value;
+      if (!subjectId || !topicId) { showToast('Lütfen önce bir ders ve konu seç!'); return; }
+
+      let added = 0;
+      for (const file of files) {
+        if (!file.type.startsWith('image/')) continue;
+        const rawUrl = await new Promise((res) => {
+          const reader = new FileReader();
+          reader.onload = () => res(reader.result);
+          reader.readAsDataURL(file);
+        });
+        const img = await loadImage(rawUrl);
+        const origCanvas = resizeToMaxCanvas(img, 1400);
+        await saveNewQuestionFromCanvas(origCanvas, { subjectId, topicId, filterMode });
+        added++;
+      }
+
+      if (added > 0) {
+        await loadAllData();
+        renderAll();
+        showToast(`${added} soru eklendi ve temizlendi!`);
+      }
+    }
+
+    // =========================================================
+    // 5. ARAYÜZ ÇİZİMİ
+    // =========================================================
+    function renderAll() {
+      renderStats();
+      renderSidebar();
+      renderUploadSelects();
+      renderFilterChips();
+      renderQuestions();
+    }
+
+    function renderStats() {
+      const qCount = state.questions.length;
+      const dueCount = state.questions.filter(isDueForReview).length;
+      document.getElementById('statsText').textContent =
+        `${state.subjects.length} Ders • ${state.topics.length} Konu • ${qCount} Soru • ${dueCount} Tekrar Bekliyor`;
+      document.getElementById('badgeAll').textContent = qCount;
+      document.getElementById('dueCountBadge').textContent = dueCount;
+    }
+
+    function renderFilterChips() {
+      document.getElementById('filterChipAll').classList.toggle('active', state.quickFilter === 'all');
+      document.getElementById('filterChipDue').classList.toggle('active', state.quickFilter === 'due');
+      document.getElementById('filterChipStar').classList.toggle('active', state.quickFilter === 'star');
+      document.getElementById('filterChipUnsolved').classList.toggle('active', state.quickFilter === 'unsolved');
+    }
+
+    function renderSidebar() {
+      document.getElementById('navAll').classList.toggle('active', !state.filterSubjectId && !state.filterTopicId);
+      const tree = document.getElementById('subjectsTree');
+      tree.innerHTML = '';
+
+      for (const sub of state.subjects) {
+        const subQuestions = state.questions.filter(q => q.subjectId === sub.id);
+        const subTopics = state.topics.filter(t => t.subjectId === sub.id);
+
+        const block = document.createElement('div');
+        block.className = 'subject-block';
+
+        const subRow = document.createElement('div');
+        subRow.className = 'nav-item' + (state.filterSubjectId === sub.id && !state.filterTopicId ? ' active' : '');
+        subRow.innerHTML = `
+          <span style="display:flex; align-items:center; gap:7px; min-width:0;">
+            <span style="width:9px; height:9px; border-radius:50%; background:${sub.color}; flex-shrink:0;"></span>
+            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(sub.name)}</span>
+          </span>
+          <span style="display:flex; align-items:center; gap:4px;">
+            <span class="badge">${subQuestions.length}</span>
+            <button class="danger-ghost sm" title="Dersi Sil" data-del-sub="${sub.id}">✕</button>
+          </span>
+        `;
+        subRow.addEventListener('click', (e) => {
+          if (e.target.dataset.delSub) return;
+          state.filterSubjectId = sub.id; state.filterTopicId = null; renderAll();
+        });
+        block.appendChild(subRow);
+
+        if (subTopics.length > 0) {
+          const tList = document.createElement('div');
+          tList.className = 'topic-list';
+          for (const top of subTopics) {
+            const tCount = state.questions.filter(q => q.topicId === top.id).length;
+            const tRow = document.createElement('div');
+            tRow.className = 'topic-item' + (state.filterTopicId === top.id ? ' active' : '');
+            tRow.innerHTML = `
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(top.name)}</span>
+              <span style="display:flex; align-items:center; gap:4px;">
+                <span class="badge">${tCount}</span>
+                <button class="danger-ghost sm" title="Konuyu Sil" data-del-top="${top.id}">✕</button>
+              </span>
+            `;
+            tRow.addEventListener('click', (e) => {
+              if (e.target.dataset.delTop) return;
+              state.filterSubjectId = sub.id; state.filterTopicId = top.id; renderAll();
+            });
+            tList.appendChild(tRow);
+          }
+          block.appendChild(tList);
+        }
+        tree.appendChild(block);
+      }
+
+      tree.querySelectorAll('[data-del-sub]').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.delSub;
+          const sub = state.subjects.find(s => s.id === id);
+          if (!confirm(`"${sub.name}" dersini ve tüm sorularını silmek istiyor musun?`)) return;
+          for (const q of state.questions.filter(x => x.subjectId === id)) await dbDelete('questions', q.id);
+          for (const t of state.topics.filter(x => x.subjectId === id)) await dbDelete('topics', t.id);
+          await dbDelete('subjects', id);
+          if (state.filterSubjectId === id) { state.filterSubjectId = null; state.filterTopicId = null; }
+          await loadAllData(); renderAll(); showToast('Ders silindi.');
+        });
+      });
+
+      tree.querySelectorAll('[data-del-top]').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.delTop;
+          const top = state.topics.find(t => t.id === id);
+          if (!confirm(`"${top.name}" konusunu ve sorularını silmek istiyor musun?`)) return;
+          for (const q of state.questions.filter(x => x.topicId === id)) await dbDelete('questions', q.id);
+          await dbDelete('topics', id);
+          if (state.filterTopicId === id) state.filterTopicId = null;
+          await loadAllData(); renderAll(); showToast('Konu silindi.');
+        });
+      });
+    }
+
+    function renderUploadSelects() {
+      const subSel = document.getElementById('uploadSubject');
+      const topSel = document.getElementById('uploadTopic');
+      const prevSub = subSel.value;
+
+      subSel.innerHTML = state.subjects.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+      if (state.filterSubjectId && state.subjects.some(s => s.id === state.filterSubjectId)) subSel.value = state.filterSubjectId;
+      else if (prevSub && state.subjects.some(s => s.id === prevSub)) subSel.value = prevSub;
+      populateTopicSelect(subSel.value, topSel, state.filterTopicId);
+    }
+
+    function populateTopicSelect(subjectId, selectEl, preferredTopicId = null) {
+      const topics = state.topics.filter(t => t.subjectId === subjectId);
+      if (topics.length === 0) selectEl.innerHTML = '<option value="">(Önce konu ekle)</option>';
+      else {
+        selectEl.innerHTML = topics.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+        if (preferredTopicId && topics.some(t => t.id === preferredTopicId)) selectEl.value = preferredTopicId;
+      }
+    }
+
+    function getFilteredQuestions() {
+      return state.questions.filter(q => {
+        if (state.filterSubjectId && q.subjectId !== state.filterSubjectId) return false;
+        if (state.filterTopicId && q.topicId !== state.filterTopicId) return false;
+        if (state.quickFilter === 'due' && !isDueForReview(q)) return false;
+        if (state.quickFilter === 'star' && !q.starred) return false;
+        if (state.quickFilter === 'unsolved' && q.solved) return false;
+        if (state.reasonFilter && q.reason !== state.reasonFilter) return false;
+        return true;
+      });
+    }
+
+    function renderQuestions() {
+      const container = document.getElementById('questionsContainer');
+      const filtered = getFilteredQuestions();
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="card empty-state">
+            <h3>Bu filtreye uygun soru yok</h3>
+            <p>Fotoğraf yükleyebilir, "Sayfa Doğrama Modu"nu kullanabilir veya "✨ Örnekler" butonuna basabilirsin.</p>
+          </div>`;
+        return;
+      }
+
+      const groups = [];
+      for (const sub of state.subjects) {
+        for (const top of state.topics.filter(t => t.subjectId === sub.id)) {
+          const items = filtered.filter(q => q.subjectId === sub.id && q.topicId === top.id);
+          if (items.length > 0) groups.push({ sub, top, items });
+        }
+      }
+
+      container.innerHTML = '';
+      for (const g of groups) {
+        const sec = document.createElement('div');
+        sec.className = 'group-section';
+        sec.innerHTML = `
+          <div class="group-header">
+            <div class="group-title">
+              <span class="subject-pill" style="background:${g.sub.color}">${escapeHtml(g.sub.name)}</span>
+              <span>${escapeHtml(g.top.name)}</span>
+            </div>
+            <span class="badge">${g.items.length} soru</span>
+          </div>
+          <div class="question-grid"></div>
+        `;
+
+        const grid = sec.querySelector('.question-grid');
+        g.items.forEach((q, idx) => {
+          const due = isDueForReview(q);
+          const card = document.createElement('div');
+          card.className = 'q-card' + (q.solved ? ' solved' : '');
+          card.innerHTML = `
+            <div class="q-img-wrap" data-zoom="${q.id}">
+              <img src="${q.processedDataUrl}" alt="Soru ${idx + 1}" />
+              <div class="q-badges-overlay">
+                <div style="display:flex; gap:4px;">
+                  ${q.starred ? '<span class="q-tag">⭐</span>' : ''}
+                  ${q.fullWidth ? '<span class="q-tag wide-tag">↔️ Geniş</span>' : ''}
+                </div>
+                <div>
+                  ${q.solved ? '<span class="q-tag solved-tag">✓ Çözüldü</span>' : (due ? '<span class="q-tag due">🔔 Tekrar</span>' : '')}
+                </div>
+              </div>
+            </div>
+            <div class="q-body">
+              <div class="q-meta">
+                <span>#${idx + 1}${q.answer ? ` • Cevap: <strong>${escapeHtml(q.answer)}</strong>` : ''}</span>
+                <span>${q.reason ? escapeHtml(q.reason) : ''}</span>
+              </div>
+              ${q.note ? `<div class="q-note-preview">${escapeHtml(q.note)}</div>` : ''}
+              <div class="q-actions">
+                <button class="sm" data-quick-rot="${q.id}" title="90° Döndür">↻</button>
+                <button class="sm" data-edit="${q.id}">✂️ Düzenle</button>
+                <button class="sm" data-star="${q.id}" title="Yıldızla">${q.starred ? '⭐' : '☆'}</button>
+                ${!q.solved ? `<button class="sm" data-review="${q.id}" title="Tekrar aralığını ilerlet">🔔 Tekrar Ettim</button>` : ''}
+                <button class="sm" data-toggle-solved="${q.id}">${q.solved ? '↩ Aç' : '✓ Bitti'}</button>
+                <button class="danger-ghost sm" data-del-q="${q.id}" title="Sil">🗑</button>
+              </div>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+        container.appendChild(sec);
+      }
+
+      container.querySelectorAll('[data-zoom]').forEach(el => {
+        el.addEventListener('click', () => {
+          const q = state.questions.find(x => x.id === el.dataset.zoom);
+          if (!q) return;
+          document.getElementById('zoomImg').src = q.processedDataUrl;
+          document.getElementById('zoomMeta').innerHTML = `
+            ${q.answer ? `<strong>Doğru Cevap:</strong> ${escapeHtml(q.answer)} &nbsp;|&nbsp; ` : ''}
+            ${q.reason ? `<strong>Hata Sebebi:</strong> ${escapeHtml(q.reason)}` : ''}
+            ${q.note ? `<div style="margin-top:6px; white-space:pre-wrap; background:#f1f5f9; padding:8px; border-radius:6px;">${escapeHtml(q.note)}</div>` : ''}
+          `;
+          document.getElementById('zoomModal').classList.add('open');
+        });
+      });
+
+      container.querySelectorAll('[data-quick-rot]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const q = state.questions.find(x => x.id === btn.dataset.quickRot);
+          if (!q) return;
+          const origImg = await loadImage(q.originalDataUrl);
+          const rotOrig = rotateCanvas90(resizeToMaxCanvas(origImg, 1400));
+          const proc = applyPaperFilter(rotOrig, q.filterMode || 'clean_marks', q.cleanStrength || 65, q.removeHighlighter !== false);
+          q.originalDataUrl = rotOrig.toDataURL('image/jpeg', 0.85);
+          q.processedDataUrl = proc.toDataURL('image/jpeg', 0.85);
+          q.width = proc.width; q.height = proc.height; q.updatedAt = Date.now();
+          await dbPut('questions', q); await loadAllData(); renderAll();
+          showToast('Soru 90° döndürüldü.');
+        });
+      });
+
+      container.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => openEditModal(btn.dataset.edit)));
+
+      container.querySelectorAll('[data-star]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const q = state.questions.find(x => x.id === btn.dataset.star);
+          if (!q) return;
+          q.starred = !q.starred; q.updatedAt = Date.now();
+          await dbPut('questions', q); await loadAllData(); renderAll();
+        });
+      });
+
+      container.querySelectorAll('[data-review]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const q = state.questions.find(x => x.id === btn.dataset.review);
+          if (!q) return;
+          const idx = Math.min(REVIEW_INTERVALS_DAYS.length - 1, q.reviewCount || 0);
+          const days = REVIEW_INTERVALS_DAYS[idx];
+          q.reviewCount = (q.reviewCount || 0) + 1;
+          q.nextReviewAt = Date.now() + days * DAY_MS;
+          q.updatedAt = Date.now();
+          await dbPut('questions', q); await loadAllData(); renderAll();
+          showToast(`Harika! Bir sonraki tekrar ${days} gün sonra.`);
+        });
+      });
+
+      container.querySelectorAll('[data-toggle-solved]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const q = state.questions.find(x => x.id === btn.dataset.toggleSolved);
+          if (!q) return;
+          q.solved = !q.solved; q.updatedAt = Date.now();
+          await dbPut('questions', q); await loadAllData(); renderAll();
+        });
+      });
+
+      container.querySelectorAll('[data-del-q]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Bu soruyu silmek istiyor musun?')) return;
+          await dbDelete('questions', btn.dataset.delQ);
+          await loadAllData(); renderAll(); showToast('Soru silindi.');
+        });
+      });
+    }
+
+    // =========================================================
+    // 6. SAYFA DOĞRAMA MODU (Tek Fotoğraftan Çoklu Soru Kesme)
+    // =========================================================
+    function openSlicerModal() {
+      const subSel = document.getElementById('slicerSubject');
+      const topSel = document.getElementById('slicerTopic');
+      subSel.innerHTML = state.subjects.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+      subSel.value = document.getElementById('uploadSubject').value;
+      populateTopicSelect(subSel.value, topSel, document.getElementById('uploadTopic').value);
+      document.getElementById('slicerFilter').value = document.getElementById('uploadFilter').value;
+
+      state.slicerSavedRects = [];
+      state.slicerRect = null;
+      state.slicerCount = 0;
+      document.getElementById('slicerCountBadge').textContent = '0 soru kesildi';
+      document.getElementById('btnAddSlice').disabled = true;
+
+      if (!state.slicerImg) {
+        const c = document.getElementById('slicerCanvas');
+        c.width = 640; c.height = 240;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = '#64748b'; ctx.font = '600 16px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText('Başlamak için yukarıdan "Sayfa Fotoğrafı Seç" butonuna tıkla', c.width / 2, c.height / 2);
+      } else {
+        drawSlicerPreview();
+      }
+      document.getElementById('slicerModal').classList.add('open');
+    }
+
+    function drawSlicerPreview() {
+      if (!state.slicerImg) return;
+      const c = document.getElementById('slicerCanvas');
+      c.width = state.slicerImg.width; c.height = state.slicerImg.height;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(state.slicerImg, 0, 0);
+
+      // Önceden kesilen alanları yeşil işaretle
+      state.slicerSavedRects.forEach((r, idx) => {
+        ctx.fillStyle = 'rgba(22, 163, 74, 0.18)';
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.strokeStyle = '#16a34a';
+        ctx.lineWidth = Math.max(2, c.width / 350);
+        ctx.strokeRect(r.x, r.y, r.w, r.h);
+        ctx.fillStyle = '#16a34a';
+        ctx.font = `bold ${Math.max(18, c.width / 40)}px system-ui`;
+        ctx.fillText(`✓ #${idx + 1}`, r.x + 8, r.y + Math.max(22, c.width / 35));
+      });
+
+      if (state.slicerRect && state.slicerRect.w > 10 && state.slicerRect.h > 10) {
+        const { x, y, w, h } = state.slicerRect;
+        ctx.strokeStyle = '#2563eb';
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.18)';
+        ctx.lineWidth = Math.max(3, c.width / 280);
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+      }
+    }
+
+    function setupSlicerEvents() {
+      const c = document.getElementById('slicerCanvas');
+      const toCoords = (e) => {
+        const rect = c.getBoundingClientRect();
+        return {
+          x: Math.max(0, Math.min(c.width, (e.clientX - rect.left) * (c.width / rect.width))),
+          y: Math.max(0, Math.min(c.height, (e.clientY - rect.top) * (c.height / rect.height)))
+        };
+      };
+
+      c.addEventListener('pointerdown', (e) => {
+        if (!state.slicerImg) return;
+        c.setPointerCapture(e.pointerId);
+        state.slicerDragging = true;
+        state.slicerStart = toCoords(e);
+        state.slicerRect = { x: state.slicerStart.x, y: state.slicerStart.y, w: 0, h: 0 };
+        document.getElementById('btnAddSlice').disabled = true;
+      });
+
+      c.addEventListener('pointermove', (e) => {
+        if (!state.slicerDragging) return;
+        const cur = toCoords(e);
+        state.slicerRect = {
+          x: Math.min(state.slicerStart.x, cur.x),
+          y: Math.min(state.slicerStart.y, cur.y),
+          w: Math.abs(cur.x - state.slicerStart.x),
+          h: Math.abs(cur.y - state.slicerStart.y)
+        };
+        drawSlicerPreview();
+      });
+
+      c.addEventListener('pointerup', () => {
+        state.slicerDragging = false;
+        if (state.slicerRect && state.slicerRect.w > 20 && state.slicerRect.h > 20) {
+          document.getElementById('btnAddSlice').disabled = false;
+        }
+      });
+    }
+
+    // =========================================================
+    // 7. DÜZENLEME MODALI + GEMINI AI ASİSTANI
+    // =========================================================
+    function pushUndoState() {
+      if (!state.workingImg) return;
+      const snap = document.createElement('canvas');
+      snap.width = state.workingImg.width; snap.height = state.workingImg.height;
+      snap.getContext('2d').drawImage(state.workingImg, 0, 0);
+      state.undoStack.push(snap);
+      if (state.undoStack.length > 12) state.undoStack.shift();
+      document.getElementById('btnUndo').disabled = false;
+    }
+
+    function setEditorTool(tool) {
+      state.editorTool = tool;
+      document.getElementById('toolCrop').classList.toggle('active-tool', tool === 'crop');
+      document.getElementById('toolErase').classList.toggle('active-tool', tool === 'erase');
+      document.getElementById('brushSize').style.display = tool === 'erase' ? 'inline-block' : 'none';
+      document.getElementById('cropCanvas').style.cursor = tool === 'erase' ? 'cell' : 'crosshair';
+      document.getElementById('toolHint').innerHTML = tool === 'crop'
+        ? '<strong>Kırpma Modu:</strong> Alanı seçip "Seçili Alanı Kırp"a bas veya "Silgi Fırçası"na geç.'
+        : '<strong>Silgi Modu:</strong> İstenmeyen yazıları veya koyu karalamaları boyayarak beyazlatabilirsin.';
+      if (tool === 'erase') {
+        state.cropRect = null;
+        document.getElementById('btnApplyCrop').style.display = 'none';
+        drawEditPreview();
+      }
+    }
+
+    async function openEditModal(qId) {
+      const q = state.questions.find(x => x.id === qId);
+      if (!q) return;
+      state.editingQuestion = q;
+      state.cropRect = null;
+      state.undoStack = [];
+      document.getElementById('btnUndo').disabled = true;
+      document.getElementById('btnApplyCrop').style.display = 'none';
+
+      const img = await loadImage(q.originalDataUrl);
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext('2d').drawImage(img, 0, 0);
+      state.workingImg = c;
+
+      document.getElementById('editFilterMode').value = q.filterMode || 'clean_marks';
+      const strVal = q.cleanStrength || 65;
+      document.getElementById('editCleanStrength').value = strVal;
+      document.getElementById('strengthVal').textContent = strVal;
+      document.getElementById('editRemoveHighlighter').checked = q.removeHighlighter !== false;
+
+      const editSub = document.getElementById('editSubject');
+      const editTop = document.getElementById('editTopic');
+      editSub.innerHTML = state.subjects.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+      editSub.value = q.subjectId;
+      populateTopicSelect(q.subjectId, editTop, q.topicId);
+
+      document.getElementById('editAnswer').value = q.answer || '';
+      document.getElementById('editReason').value = q.reason || '';
+      document.getElementById('editStar').checked = !!q.starred;
+      document.getElementById('editFullWidth').checked = !!q.fullWidth;
+      document.getElementById('editNote').value = q.note || '';
+
+      setEditorTool('crop');
+      drawEditPreview();
+      document.getElementById('editModal').classList.add('open');
+    }
+
+    function drawEditPreview() {
+      if (!state.workingImg) return;
+      const mode = document.getElementById('editFilterMode').value;
+      const strength = Number(document.getElementById('editCleanStrength').value);
+      const remHl = document.getElementById('editRemoveHighlighter').checked;
+      document.getElementById('strengthVal').textContent = strength;
+
+      const filtered = applyPaperFilter(state.workingImg, mode, strength, remHl);
+      const canvas = document.getElementById('cropCanvas');
+      canvas.width = filtered.width; canvas.height = filtered.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(filtered, 0, 0);
+
+      if (state.editorTool === 'crop' && state.cropRect && state.cropRect.w > 10 && state.cropRect.h > 10) {
+        const { x, y, w, h } = state.cropRect;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+        ctx.fillRect(0, 0, canvas.width, y);
+        ctx.fillRect(0, y + h, canvas.width, canvas.height - (y + h));
+        ctx.fillRect(0, y, x, h);
+        ctx.fillRect(x + w, y, canvas.width - (x + w), h);
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = Math.max(2, canvas.width / 280);
+        ctx.strokeRect(x, y, w, h);
+      }
+    }
+
+    function paintEraseStroke(p1, p2) {
+      const ctx = state.workingImg.getContext('2d');
+      const radius = Math.max(8, state.workingImg.width * Number(document.getElementById('brushSize').value));
+      ctx.save();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = radius;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      ctx.restore();
+    }
+
+    function setupEditorCanvasEvents() {
+      const canvas = document.getElementById('cropCanvas');
+      const toCoords = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: Math.max(0, Math.min(canvas.width, (e.clientX - rect.left) * (canvas.width / rect.width))),
+          y: Math.max(0, Math.min(canvas.height, (e.clientY - rect.top) * (canvas.height / rect.height)))
+        };
+      };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        canvas.setPointerCapture(e.pointerId);
+        state.isPointerDown = true;
+        const pt = toCoords(e);
+        if (state.editorTool === 'crop') {
+          state.dragStart = pt;
+          state.cropRect = { x: pt.x, y: pt.y, w: 0, h: 0 };
+          document.getElementById('btnApplyCrop').style.display = 'none';
+        } else {
+          pushUndoState();
+          state.lastBrushPt = pt;
+          paintEraseStroke(pt, pt);
+          drawEditPreview();
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!state.isPointerDown) return;
+        const cur = toCoords(e);
+        if (state.editorTool === 'crop') {
+          state.cropRect = {
+            x: Math.min(state.dragStart.x, cur.x), y: Math.min(state.dragStart.y, cur.y),
+            w: Math.abs(cur.x - state.dragStart.x), h: Math.abs(cur.y - state.dragStart.y)
+          };
+          drawEditPreview();
+        } else {
+          paintEraseStroke(state.lastBrushPt, cur);
+          state.lastBrushPt = cur;
+          drawEditPreview();
+        }
+      });
+
+      canvas.addEventListener('pointerup', () => {
+        state.isPointerDown = false;
+        if (state.editorTool === 'crop' && state.cropRect && state.cropRect.w > 15 && state.cropRect.h > 15) {
+          document.getElementById('btnApplyCrop').style.display = 'inline-flex';
+        }
+      });
+    }
+
+    async function solveWithGeminiAI() {
+      const { geminiKey, geminiModel } = getSettings();
+      if (!geminiKey) {
+        alert('Yapay Zeka asistanını kullanmak için önce sağ üstteki "⚙️ Ayarlar" kısmından ücretsiz Gemini API anahtarını girmelisin.');
+        return;
+      }
+      const btn = document.getElementById('btnAiSolve');
+      btn.disabled = true; btn.textContent = '⏳ Çözülüyor...';
+      try {
+        const previewCanvas = document.getElementById('cropCanvas');
+        const base64 = previewCanvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+        const prompt = `Bu bir Türk sınav sorusudur (YKS/LGS/KPSS). Soruyu dikkatlice oku ve çöz. Yanıtını SADECE geçerli bir JSON olarak ver:
+{"dogru_cevap": "sadece şık harfi veya kısa sonuç", "cozum_ozeti": "Türkçe, anlaşılır adım adım kısa çözüm ve dikkat edilmesi gereken ipucu"}`;
+
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }],
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        });
+
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error?.message || 'API Hatası');
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const parsed = JSON.parse(text);
+        if (parsed.dogru_cevap) document.getElementById('editAnswer').value = parsed.dogru_cevap;
+        if (parsed.cozum_ozeti) document.getElementById('editNote').value = parsed.cozum_ozeti;
+        showToast('AI çözümü ve cevabı hazırladı!');
+      } catch (err) {
+        alert('AI Çözüm Hatası: ' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '🤖 AI ile Çöz & Cevabı Bul';
+      }
+    }
+
+    // =========================================================
+    // 8. GELİŞMİŞ PDF KİTAP MOTORU
+    // (Tam Genişlik + Kareli/Noktalı Zemin + Cevap Anahtarı)
+    // =========================================================
+    function textToPng(text, { widthMm, heightMm, fontSizePt = 10, bold = false, color = '#0f172a', align = 'left', bg = null }) {
+      const pxPerMm = 12;
+      const c = document.createElement('canvas');
+      c.width = Math.max(10, Math.ceil(widthMm * pxPerMm));
+      c.height = Math.max(10, Math.ceil(heightMm * pxPerMm));
+      const ctx = c.getContext('2d');
+      if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, c.width, c.height); }
+
+      const fontPx = fontSizePt * 0.352778 * pxPerMm;
+      ctx.font = `${bold ? '700' : '400'} ${fontPx}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+      ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.textAlign = align;
+      const xPos = align === 'center' ? c.width / 2 : (align === 'right' ? c.width - 6 : 4);
+      ctx.fillText(text, xPos, c.height / 2, c.width - 8);
+      return c.toDataURL('image/png');
+    }
+
+    function getPdfTargetGroups() {
+      const scope = document.getElementById('pdfScope').value;
+      const fMode = document.getElementById('pdfFilterMode').value;
+      const excludeSolved = document.getElementById('pdfExcludeSolved').checked;
+
+      const pool = state.questions.filter(q => {
+        if (excludeSolved && q.solved) return false;
+        if (fMode === 'due' && !isDueForReview(q)) return false;
+        if (fMode === 'star' && !q.starred) return false;
+        return true;
+      });
+
+      const groups = [];
+      for (const sub of state.subjects) {
+        if (scope.startsWith('sub:') && scope !== 'sub:' + sub.id) continue;
+        for (const top of state.topics.filter(t => t.subjectId === sub.id)) {
+          if (scope.startsWith('top:') && scope !== 'top:' + top.id) continue;
+          const items = pool.filter(q => q.subjectId === sub.id && q.topicId === top.id);
+          if (items.length > 0) groups.push({ sub, top, items });
+        }
+      }
+      return groups;
+    }
+
+    function planBookPages(groups, opts) {
+      const marginX = 12, topMargin = 20, bottomMargin = 13, colGap = 8;
+      const fullWidthMm = 210 - marginX * 2; // 186mm
+      const colWidth = (fullWidthMm - colGap) / 2; // 89mm
+      const pageBottom = 297 - bottomMargin;
+      const maxColHeight = pageBottom - topMargin;
+      const numHeaderH = 5.2;
+
+      const pages = [];
+      const tocEntries = [];
+      let currentPage = null, col = 0, colTopY = topMargin, cursorY = topMargin;
+
+      const startNewPage = (sub, top) => {
+        currentPage = { sub, top, items: [], topicBanners: [], dividerSegments: [] };
+        pages.push(currentPage);
+        col = 0; colTopY = topMargin; cursorY = topMargin;
+      };
+
+      const closeColSegment = (endY) => {
+        if (currentPage && endY > colTopY + 5) {
+          currentPage.dividerSegments.push({ y1: colTopY, y2: Math.min(pageBottom, endY) });
+        }
+      };
+
+      for (const g of groups) {
+        if (!currentPage || opts.newPagePerTopic) startNewPage(g.sub, g.top);
+
+        const bannerH = 9;
+        if (cursorY + bannerH + 35 > pageBottom) {
+          if (col === 0 && colTopY + bannerH + 35 <= pageBottom) { col = 1; cursorY = colTopY; }
+          else startNewPage(g.sub, g.top);
+        }
+
+        tocEntries.push({
+          subjectName: g.sub.name, topicName: g.top.name,
+          color: g.sub.color, count: g.items.length, startPageIndex: pages.length - 1
+        });
+
+        currentPage.topicBanners.push({
+          x: marginX + col * (colWidth + colGap), y: cursorY,
+          w: colWidth, h: 7, text: `${g.sub.name.toUpperCase()} • ${g.top.name}`, color: g.sub.color
+        });
+        cursorY += bannerH;
+
+        g.items.forEach((q, idx) => {
+          const isWide = !!q.fullWidth;
+          const targetW = isWide ? fullWidthMm : (colWidth - 1.5);
+          let imgH = (q.height / q.width) * targetW;
+          const maxImgH = maxColHeight - numHeaderH - opts.spacingMm - 4;
+          let finalW = targetW;
+          if (imgH > maxImgH && maxImgH > 40) {
+            const ratio = maxImgH / imgH;
+            imgH = maxImgH; finalW = targetW * ratio;
+          }
+
+          const totalBlockH = numHeaderH + imgH + opts.spacingMm;
+
+          if (isWide) {
+            if (col === 1 || cursorY + numHeaderH + imgH > pageBottom) {
+              if (col === 0) closeColSegment(cursorY);
+              startNewPage(g.sub, g.top);
+            } else if (cursorY > colTopY) {
+              closeColSegment(cursorY);
+            }
+            currentPage.items.push({
+              q, num: idx + 1, isWide: true,
+              x: marginX, y: cursorY, imgY: cursorY + numHeaderH,
+              w: finalW, h: imgH, spaceW: fullWidthMm, spaceH: opts.spacingMm
+            });
+            cursorY += totalBlockH;
+            colTopY = cursorY;
+            col = 0;
+          } else {
+            if (cursorY + numHeaderH + imgH > pageBottom) {
+              if (col === 0 && colTopY + numHeaderH + imgH <= pageBottom) {
+                col = 1; cursorY = colTopY;
+              } else {
+                startNewPage(g.sub, g.top);
+              }
+            }
+            const x = marginX + col * (colWidth + colGap);
+            currentPage.items.push({
+              q, num: idx + 1, isWide: false,
+              x, y: cursorY, imgY: cursorY + numHeaderH,
+              w: finalW, h: imgH, spaceW: colWidth, spaceH: opts.spacingMm
+            });
+            cursorY += totalBlockH;
+            if (col === 0) {
+              if (currentPage.dividerSegments.length === 0 || currentPage.dividerSegments[currentPage.dividerSegments.length - 1].y1 !== colTopY) {
+                currentPage.dividerSegments.push({ y1: colTopY, y2: Math.min(pageBottom, cursorY) });
+              } else {
+                currentPage.dividerSegments[currentPage.dividerSegments.length - 1].y2 = Math.min(pageBottom, cursorY);
+              }
+            }
+          }
+        });
+      }
+
+      return { pages, tocEntries, marginX, topMargin, bottomMargin, colGap, colWidth };
+    }
+
+    function drawSolutionPattern(doc, x, y, w, h, pattern) {
+      if (pattern === 'blank' || h < 12) return;
+      const padTop = 2, padBot = 2;
+      const y0 = y + padTop, y1 = y + h - padBot;
+      const step = 5;
+
+      if (pattern === 'dots') {
+        doc.setFillColor(203, 213, 225);
+        for (let py = y0 + 2; py <= y1; py += step) {
+          for (let px = x + 3; px <= x + w - 2; px += step) {
+            doc.circle(px, py, 0.25, 'F');
+          }
+        }
+      } else if (pattern === 'grid') {
+        doc.setDrawColor(230, 236, 245);
+        doc.setLineWidth(0.15);
+        for (let py = y0; py <= y1; py += step) doc.line(x, py, x + w, py);
+        for (let px = x; px <= x + w; px += step) doc.line(px, y0, px, y1);
+      } else if (pattern === 'lined') {
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.18);
+        for (let py = y0 + 4; py <= y1; py += 7) doc.line(x, py, x + w, py);
+      }
+    }
+
+    async function generatePdfBook() {
+      const groups = getPdfTargetGroups();
+      if (groups.length === 0) { showToast('Seçilen filtreye uygun soru bulunamadı!'); return; }
+
+      const btn = document.getElementById('btnGeneratePdf');
+      btn.disabled = true; btn.textContent = '⏳ Hazırlanıyor...';
+
+      try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const opts = {
+          spacingMm: Number(document.getElementById('pdfSpacing').value),
+          gridStyle: document.getElementById('pdfGridStyle').value,
+          includeCover: document.getElementById('pdfIncludeCover').checked,
+          includeAnswerKey: document.getElementById('pdfIncludeAnswerKey').checked,
+          newPagePerTopic: document.getElementById('pdfNewPagePerTopic').checked,
+          showDivider: document.getElementById('pdfShowDivider').checked
+        };
+
+        const plan = planBookPages(groups, opts);
+        const totalQuestions = groups.reduce((acc, g) => acc + g.items.length, 0);
+
+        let coverOffset = 0;
+        if (opts.includeCover) {
+          coverOffset = 1;
+          const scopeLabel = document.getElementById('pdfScope').selectedOptions[0].textContent;
+          const today = new Date().toLocaleDateString('tr-TR');
+
+          doc.setFillColor(37, 99, 235);
+          doc.rect(0, 0, 210, 42, 'F');
+          doc.addImage(textToPng('YANLIŞ SORULAR KİTABI', { widthMm: 180, heightMm: 16, fontSizePt: 22, bold: true, color: '#ffffff' }), 'PNG', 15, 10, 180, 16);
+          doc.addImage(textToPng(`${scopeLabel}  •  ${totalQuestions} Soru  •  ${today}`, { widthMm: 180, heightMm: 10, fontSizePt: 11, color: '#dbeafe' }), 'PNG', 15, 26, 180, 10);
+          doc.addImage(textToPng('İÇİNDEKİLER', { widthMm: 180, heightMm: 10, fontSizePt: 13, bold: true, color: '#0f172a' }), 'PNG', 15, 52, 180, 10);
+          doc.setDrawColor(226, 232, 240); doc.line(15, 63, 195, 63);
+
+          let tocY = 67;
+          for (const entry of plan.tocEntries) {
+            if (tocY > 275) { doc.addPage(); coverOffset++; tocY = 20; }
+            const pageNum = entry.startPageIndex + coverOffset + 1;
+            doc.addImage(textToPng(`${entry.subjectName} — ${entry.topicName} (${entry.count} soru)`, { widthMm: 155, heightMm: 7, fontSizePt: 10, color: '#1e293b' }), 'PNG', 15, tocY, 155, 7);
+            doc.addImage(textToPng(`Sayfa ${pageNum}`, { widthMm: 25, heightMm: 7, fontSizePt: 10, bold: true, color: '#2563eb', align: 'right' }), 'PNG', 170, tocY, 25, 7);
+            tocY += 8.2;
+          }
+          doc.addPage();
+        }
+
+        plan.pages.forEach((page, pIdx) => {
+          if (pIdx > 0) doc.addPage();
+          const realPageNum = pIdx + coverOffset + 1;
+
+          doc.addImage(textToPng(`${page.sub.name}  •  ${page.top.name}`, { widthMm: 150, heightMm: 7, fontSizePt: 9.5, bold: true, color: '#475569' }), 'PNG', plan.marginX, 7, 150, 7);
+          doc.addImage(textToPng(`Sayfa ${realPageNum}`, { widthMm: 35, heightMm: 7, fontSizePt: 9, color: '#64748b', align: 'right' }), 'PNG', 210 - plan.marginX - 35, 7, 35, 7);
+          doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.3); doc.line(plan.marginX, 15, 210 - plan.marginX, 15);
+
+          if (opts.showDivider) {
+            doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.25);
+            for (const seg of page.dividerSegments) {
+              doc.line(105, seg.y1, 105, seg.y2);
+            }
+          }
+
+          for (const b of page.topicBanners) {
+            doc.addImage(textToPng(b.text, { widthMm: b.w, heightMm: b.h, fontSizePt: 9, bold: true, color: '#ffffff', bg: b.color }), 'PNG', b.x, b.y, b.w, b.h);
+          }
+
+          for (const item of page.items) {
+            const label = `${item.num}. Soru${item.q.starred ? '  ★' : ''}`;
+            doc.addImage(textToPng(label, { widthMm: 45, heightMm: 4.8, fontSizePt: 9, bold: true, color: '#1e293b' }), 'PNG', item.x, item.y, 45, 4.8);
+            doc.addImage(item.q.processedDataUrl, 'JPEG', item.x, item.imgY, item.w, item.h);
+            drawSolutionPattern(doc, item.x, item.imgY + item.h, item.spaceW, item.spaceH, opts.gridStyle);
+          }
+        });
+
+        // Cevap Anahtarı ve Notlar Sayfası
+        let answerPages = 0;
+        if (opts.includeAnswerKey) {
+          const hasAnyAnswer = groups.some(g => g.items.some(q => q.answer || q.note || q.reason));
+          if (hasAnyAnswer) {
+            doc.addPage(); answerPages = 1;
+            doc.addImage(textToPng('CEVAP ANAHTARI VE ÇÖZÜM İPUÇLARI', { widthMm: 186, heightMm: 10, fontSizePt: 14, bold: true, color: '#0f172a' }), 'PNG', 12, 14, 186, 10);
+            doc.setDrawColor(203, 213, 225); doc.line(12, 25, 198, 25);
+
+            let ay = 30;
+            for (const g of groups) {
+              const itemsWithInfo = g.items.map((q, i) => ({ q, num: i + 1 })).filter(x => x.q.answer || x.q.note || x.q.reason);
+              if (itemsWithInfo.length === 0) continue;
+
+              if (ay > 270) { doc.addPage(); answerPages++; ay = 18; }
+              doc.addImage(textToPng(`${g.sub.name} • ${g.top.name}`, { widthMm: 186, heightMm: 7, fontSizePt: 10, bold: true, color: '#ffffff', bg: g.sub.color }), 'PNG', 12, ay, 186, 7);
+              ay += 9;
+
+              for (const x of itemsWithInfo) {
+                if (ay > 278) { doc.addPage(); answerPages++; ay = 18; }
+                const parts = [`${x.num}. Soru:`];
+                if (x.q.answer) parts.push(`Cevap [${x.q.answer}]`);
+                if (x.q.reason) parts.push(`(${x.q.reason})`);
+                if (x.q.note) parts.push(`— ${x.q.note.replace(/\s+/g, ' ').slice(0, 120)}`);
+                doc.addImage(textToPng(parts.join(' '), { widthMm: 186, heightMm: 6.5, fontSizePt: 9, color: '#1e293b' }), 'PNG', 12, ay, 186, 6.5);
+                ay += 7;
+              }
+              ay += 3;
+            }
+          }
+        }
+
+        doc.save(`yanlis-sorular-kitabi-${new Date().toISOString().slice(0, 10)}.pdf`);
+        document.getElementById('pdfModal').classList.remove('open');
+        showToast(`PDF indirildi (${plan.pages.length + coverOffset + answerPages} sayfa)!`);
+      } catch (err) {
+        console.error(err);
+        alert('PDF oluşturulurken hata: ' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '⬇️ PDF İndir';
+      }
+    }
+
+    function updatePdfPreviewStats() {
+      const groups = getPdfTargetGroups();
+      const box = document.getElementById('pdfSummaryBox');
+      if (groups.length === 0) { box.textContent = 'Seçilen filtreye uygun soru bulunamadı.'; return; }
+      const opts = {
+        spacingMm: Number(document.getElementById('pdfSpacing').value),
+        includeCover: document.getElementById('pdfIncludeCover').checked,
+        newPagePerTopic: document.getElementById('pdfNewPagePerTopic').checked
+      };
+      const plan = planBookPages(groups, opts);
+      const qCount = groups.reduce((a, g) => a + g.items.length, 0);
+      const totalPages = plan.pages.length + (opts.includeCover ? 1 : 0);
+      box.innerHTML = `<strong>Önizleme Özeti:</strong> ${groups.length} konu, toplam <strong>${qCount} soru</strong>.<br/>Tahmini kitap: <strong>${totalPages} sayfa</strong> (sayfa başı ortalama ~${(qCount / plan.pages.length).toFixed(1)} soru).`;
+    }
+
+    // =========================================================
+    // 9. YEDEKLEME & BULUT SENKRONİZASYONU (Supabase)
+    // =========================================================
+    const SUPABASE_SQL = `-- Supabase SQL Editor'e yapıştırıp Run'a basın:
+create table if not exists yk_subjects (id text primary key, data jsonb not null, updated_at bigint not null, deleted boolean default false);
+create table if not exists yk_topics (id text primary key, data jsonb not null, updated_at bigint not null, deleted boolean default false);
+create table if not exists yk_questions (id text primary key, data jsonb not null, updated_at bigint not null, deleted boolean default false);
+alter table yk_subjects disable row level security;
+alter table yk_topics disable row level security;
+alter table yk_questions disable row level security;`;
+
+    async function exportBackupJson() {
+      const payload = {
+        version: 3,
+        exportedAt: new Date().toISOString(),
+        subjects: await dbGetAll('subjects'),
+        topics: await dbGetAll('topics'),
+        questions: await dbGetAll('questions')
+      };
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `yanlis-kitabim-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Tam yedek indirildi!');
+    }
+
+    async function importBackupJson(file) {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!Array.isArray(data.subjects) || !Array.isArray(data.questions)) throw new Error('Geçersiz yedek dosyası');
+        for (const s of data.subjects) await dbPut('subjects', s);
+        for (const t of (data.topics || [])) await dbPut('topics', t);
+        for (const q of data.questions) await dbPut('questions', q);
+        await loadAllData(); renderAll();
+        showToast(`${data.questions.length} soru yedekten geri yüklendi!`);
+      } catch (err) {
+        alert('Yedek yüklenemedi: ' + err.message);
+      }
+    }
+
+    async function syncWithSupabase() {
+      const { supaUrl, supaKey } = getSettings();
+      if (!supaUrl || !supaKey) {
+        document.getElementById('btnSettings').click();
+        showToast('Önce Ayarlar bölümünden Supabase URL ve Key girmelisin.');
+        return;
+      }
+      if (!window.supabase) { alert('Supabase kütüphanesi yüklenemedi (İnternet bağlantını kontrol et).'); return; }
+
+      const btn = document.getElementById('btnSyncNow');
+      btn.disabled = true; btn.textContent = '⏳ Eşitleniyor...';
+
+      try {
+        const client = window.supabase.createClient(supaUrl, supaKey);
+        const stores = [
+          { local: 'subjects', remote: 'yk_subjects' },
+          { local: 'topics', remote: 'yk_topics' },
+          { local: 'questions', remote: 'yk_questions' }
+        ];
+        const tombstones = await dbGetAll('tombstones');
+
+        for (const st of stores) {
+          const localItems = await dbGetAll(st.local);
+          const { data: remoteRows, error: fetchErr } = await client.from(st.remote).select('*');
+          if (fetchErr) throw fetchErr;
+
+          const remoteMap = new Map((remoteRows || []).map(r => [r.id, r]));
+          const tombMap = new Map(tombstones.filter(t => t.store === st.local).map(t => [t.id, t]));
+
+          // 1) Yerelde olup uzak sunucuda eski olan veya olmayanları gönder
+          const toUpsert = [];
+          for (const item of localItems) {
+            const uAt = item.updatedAt || item.createdAt || Date.now();
+            const rem = remoteMap.get(item.id);
+            if (!rem || (!rem.deleted && uAt > rem.updated_at)) {
+              toUpsert.push({ id: item.id, data: item, updated_at: uAt, deleted: false });
+            }
+          }
+          // Silinmiş kayıtları bildir
+          for (const t of tombMap.values()) {
+            const rem = remoteMap.get(t.id);
+            if (!rem || (!rem.deleted && t.deletedAt > rem.updated_at)) {
+              toUpsert.push({ id: t.id, data: {}, updated_at: t.deletedAt, deleted: true });
+            }
+          }
+          if (toUpsert.length > 0) {
+            const { error: upErr } = await client.from(st.remote).upsert(toUpsert);
+            if (upErr) throw upErr;
+          }
+
+          // 2) Uzak sunucudan yeni/güncel/silinmiş olanları çek
+          const localMap = new Map(localItems.map(x => [x.id, x]));
+          for (const rem of (remoteRows || [])) {
+            const loc = localMap.get(rem.id);
+            const tomb = tombMap.get(rem.id);
+            if (rem.deleted) {
+              if (loc && (loc.updatedAt || 0) < rem.updated_at) await dbDelete(st.local, rem.id, false);
+            } else {
+              if (tomb && tomb.deletedAt >= rem.updated_at) continue;
+              if (!loc || (loc.updatedAt || 0) < rem.updated_at) await dbPut(st.local, rem.data);
+            }
+          }
+        }
+
+        await loadAllData(); renderAll();
+        showToast('☁️ Tüm cihazlarla senkronizasyon tamamlandı!');
+      } catch (err) {
+        console.error(err);
+        alert('Senkronizasyon hatası: ' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '☁️ Senkronize Et';
+      }
+    }
+
+    // =========================================================
+    // 10. ÖRNEK SORULAR
+    // =========================================================
+    async function loadDemoQuestions() {
+      const demos = [
+        { sub: 'Matematik', top: 'Temel Kavramlar', h: 250, ans: 'C', reason: 'İşlem Hatası', star: true, wide: false, note: '3a+2b+c=42 için b=2, c=1 verilirse 3a=39 -> a=13 bulunur.', lines: ['a, b ve c pozitif tam sayılardır.', '3a + 2b + c = 42 olduğuna göre,', 'a en fazla kaçtır?', '', 'A) 11   B) 12   C) 13   D) 14   E) 15'] },
+        { sub: 'Matematik', top: 'Temel Kavramlar', h: 360, ans: 'A', reason: 'Konu Eksiği', star: false, wide: false, note: 'x<0, y>0 ve |y|>|x| çıkar. x+2y pozitif, y-x pozitif olur.', lines: ['x ve y gerçel sayıları için:', '• x · y < 0   • x + y > 0   • x - y < 0', 'koşulları sağlanmaktadır.', 'Hangisi kesinlikle negatiftir?', '', 'A) x+2y   B) y-x   C) x²·y   D) x/y   E) y²-x²'] },
+        { sub: 'Matematik', top: 'Temel Kavramlar', h: 220, ans: 'C', reason: '', star: false, wide: false, note: 'Ortanca sayı = 115 / 5 = 23. En küçük+en büyük = 2*23 = 46.', lines: ['Ardışık 5 tek sayının toplamı 115 ise', 'en küçük ile en büyük sayının toplamı kaçtır?', '', 'A) 42   B) 44   C) 46   D) 48   E) 50'] },
+        { sub: 'Matematik', top: 'Temel Kavramlar', h: 310, ans: 'B', reason: 'Dikkat Dağınıklığı', star: true, wide: false, note: '9(A-B)=45 -> A-B=5. (9,4), (8,3), (7,2), (6,1) -> 4 tane!', lines: ['İki basamaklı AB ve BA sayılarının farkı', '45 olduğuna göre kaç farklı AB vardır?', '(A ≠ 0, B ≠ 0)', '', 'A) 3    B) 4    C) 5    D) 6    E) 7'] },
+        { sub: 'Matematik', top: 'Problemler', h: 280, ans: 'A', reason: 'Yorum / Yeni Nesil', star: true, wide: true, note: 'Tam genişlik (tek sütun) örnek sorusu: 3(s)+5 = 4(s-2) -> s=13 -> 44 öğrenci.', lines: ['Bir sınıftaki öğrenciler sıralara 3\'erli oturursa 5 kişi ayakta kalıyor.', '4\'erli otururlarsa 2 sıra tamamen boş kalıyor.', 'Buna göre bu sınıfta toplam kaç öğrenci vardır?', '', 'A) 44      B) 47      C) 50      D) 53      E) 56'] },
+        { sub: 'Geometri', top: 'Üçgenler', h: 320, ans: 'C', reason: 'Konu Eksiği', star: false, wide: false, note: 'Taban açıları 70°-70°, açıortay 35° böler, dış açıdan 70+35=105°.', lines: ['ABC ikizkenar üçgen (|AB| = |AC|)', 'm(BAC) = 40° ve [BD] açıortay ise', 'm(BDC) kaç derecedir?', '', 'A) 75°  B) 95°  C) 105°  D) 110°  E) 115°'] }
+      ];
+
+      for (const d of demos) {
+        let sub = state.subjects.find(s => s.name === d.sub);
+        if (!sub) { sub = { id: uid(), name: d.sub, color: '#2563eb', updatedAt: Date.now() }; await dbPut('subjects', sub); state.subjects.push(sub); }
+        let top = state.topics.find(t => t.subjectId === sub.id && t.name === d.top);
+        if (!top) { top = { id: uid(), subjectId: sub.id, name: d.top, updatedAt: Date.now() }; await dbPut('topics', top); state.topics.push(top); }
+
+        const c = document.createElement('canvas');
+        c.width = d.wide ? 1100 : 620; c.height = d.h;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.strokeRect(4, 4, c.width - 8, c.height - 8);
+        ctx.fillStyle = '#0f172a'; ctx.font = '500 22px system-ui, sans-serif';
+        let y = 46;
+        for (const line of d.lines) { ctx.fillText(line, 24, y); y += 34; }
+
+        const dataUrl = c.toDataURL('image/jpeg', 0.9);
+        const now = Date.now() + Math.random() * 100;
+        await dbPut('questions', {
+          id: uid(), subjectId: sub.id, topicId: top.id,
+          originalDataUrl: dataUrl, processedDataUrl: dataUrl,
+          width: c.width, height: c.height, filterMode: 'clean_marks', cleanStrength: 65, removeHighlighter: true,
+          answer: d.ans, reason: d.reason, note: d.note, starred: d.star, fullWidth: d.wide,
+          solved: false, reviewCount: 0, nextReviewAt: now, createdAt: now, updatedAt: now
+        });
+      }
+      await loadAllData(); renderAll();
+      showToast('Örnek sorular yüklendi!');
+    }
+
+
+    // =========================================================
+    // 12. DERS NOTLARI
+    // =========================================================
+    let selectedNoteTopicId = null;
+    let noteSaveTimer = null;
+    let noteDirty = false;
+    let selectedNoteImages = [];
+
+    async function loadNotes() {
+      try { return await dbGetAll('notes'); }
+      catch (e) { console.error('Notlar okunamadı:', e); return []; }
+    }
+
+    function getSelectedNoteTopic() {
+      return state.topics.find(t => t.id === selectedNoteTopicId) || null;
+    }
+
+    async function renderNotesWorkspace() {
+      const notes = await loadNotes();
+      const noteMap = new Map(notes.map(n => [n.id, n]));
+      const tree = document.getElementById('notesSubjectsTree');
+      tree.innerHTML = state.subjects.map(subject => {
+        const topics = state.topics.filter(t => t.subjectId === subject.id);
+        return `<div class="notes-subject">
+          <div class="notes-subject-title"><span style="width:9px;height:9px;border-radius:50%;background:${escapeHtml(subject.color || '#64748b')}"></span>${escapeHtml(subject.name)}</div>
+          ${topics.map(topic => {
+            const hasNote = !!(noteMap.get(topic.id)?.content || '').trim();
+            return `<button type="button" class="notes-topic ${selectedNoteTopicId === topic.id ? 'selected' : ''}" data-note-topic="${escapeHtml(topic.id)}">
+              <span>${escapeHtml(topic.name)}</span><span class="note-dot">${hasNote ? '●' : ''}</span>
+            </button>`;
+          }).join('')}
+        </div>`;
+      }).join('');
+      tree.querySelectorAll('[data-note-topic]').forEach(btn => btn.addEventListener('click', () => selectNoteTopic(btn.dataset.noteTopic)));
+      document.getElementById('notesCountBadge').textContent = `${notes.filter(n => (n.content || '').trim() || (Array.isArray(n.images) && n.images.length)).length} not`;
+      if (selectedNoteTopicId) {
+        const selected = getSelectedNoteTopic();
+        if (selected) {
+          const subject = state.subjects.find(s => s.id === selected.subjectId);
+          document.getElementById('noteEditorTitle').textContent = selected.name;
+          document.getElementById('noteEditorSubtitle').textContent = subject ? subject.name : 'Ders notu';
+          document.getElementById('noteMeta').textContent = `${subject?.name || ''}  •  ${selected.name}`;
+        }
+      }
+    }
+
+    async function selectNoteTopic(topicId) {
+      if (selectedNoteTopicId && noteDirty) {
+        clearTimeout(noteSaveTimer);
+        await saveCurrentNote(false);
+      }
+      selectedNoteTopicId = topicId;
+      const topic = getSelectedNoteTopic();
+      if (!topic) return;
+      const subject = state.subjects.find(s => s.id === topic.subjectId);
+      const notes = await loadNotes();
+      const note = notes.find(n => n.id === topicId);
+      document.getElementById('noteEditorTitle').textContent = topic.name;
+      document.getElementById('noteEditorSubtitle').textContent = subject ? subject.name : 'Ders notu';
+      document.getElementById('noteMeta').textContent = `${subject?.name || ''}  •  ${topic.name}`;
+      document.getElementById('noteContent').value = note?.content || '';
+      selectedNoteImages = Array.isArray(note?.images) ? [...note.images] : [];
+      renderNoteImages();
+      document.getElementById('noteSaveStatus').textContent = note ? 'Kayıtlı not yüklendi' : 'Bu konu için henüz not yok';
+      document.getElementById('noteEditorEmpty').hidden = true;
+      document.getElementById('noteEditorArea').hidden = false;
+      document.getElementById('btnSaveNote').disabled = false;
+      await renderNotesWorkspace();
+    }
+
+
+    function renderNoteImages() {
+      const gallery = document.getElementById('noteImagesGallery');
+      if (!gallery) return;
+      gallery.innerHTML = selectedNoteImages.map((img, index) => `
+        <div class="note-image-card">
+          <img src="${img.dataUrl}" alt="Ders notu görseli ${index + 1}">
+          <button type="button" class="note-image-remove" data-remove-note-image="${index}" title="Görseli kaldır">✕</button>
+          <div class="note-image-info">Görsel ${index + 1} • ${img.width || '?'} × ${img.height || '?'}</div>
+        </div>`).join('');
+      gallery.querySelectorAll('[data-remove-note-image]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          selectedNoteImages.splice(Number(btn.dataset.removeNoteImage), 1);
+          renderNoteImages();
+          noteDirty = true;
+          await saveCurrentNote(false);
+          showToast('Görsel notlardan kaldırıldı.');
+        });
+      });
+    }
+
+    async function compressNoteImage(file) {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const img = await loadImage(dataUrl);
+      const maxDimension = 2200;
+      const scale = Math.min(1, maxDimension / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return {
+        id: uid(),
+        dataUrl: canvas.toDataURL('image/jpeg', 0.92),
+        width: canvas.width,
+        height: canvas.height,
+        name: file.name || 'Ders notu görseli',
+        createdAt: Date.now()
+      };
+    }
+
+    async function addNoteImages(files) {
+      if (!selectedNoteTopicId) {
+        showToast('Önce soldan bir konu seçmelisin.');
+        return;
+      }
+      const valid = Array.from(files || []).filter(f => f.type.startsWith('image/'));
+      if (!valid.length) return;
+      const input = document.getElementById('noteImageInput');
+      const button = document.getElementById('btnAddNoteImages');
+      button.disabled = true;
+      button.textContent = 'Görseller ekleniyor…';
+      try {
+        for (const file of valid) selectedNoteImages.push(await compressNoteImage(file));
+        noteDirty = true;
+        renderNoteImages();
+        await saveCurrentNote(false);
+        showToast(`${valid.length} görsel ders notuna eklendi.`);
+      } catch (err) {
+        console.error(err);
+        showToast('Görsel eklenirken bir hata oluştu.');
+      } finally {
+        button.disabled = false;
+        button.textContent = '＋ Görsel Ekle';
+        input.value = '';
+      }
+    }
+
+    async function saveCurrentNote(showMessage = true) {
+      const topic = getSelectedNoteTopic();
+      if (!topic) return;
+      const content = document.getElementById('noteContent').value;
+      const note = { id: topic.id, topicId: topic.id, subjectId: topic.subjectId, content, images: selectedNoteImages, updatedAt: Date.now() };
+      await dbPut('notes', note);
+      noteDirty = false;
+      document.getElementById('noteSaveStatus').textContent = 'Kaydedildi • ' + new Date().toLocaleString('tr-TR');
+      await renderNotesWorkspace();
+      if (showMessage) showToast('Ders notu kaydedildi.');
+    }
+
+    async function createNotesPdf() {
+      const notes = (await loadNotes()).filter(n => (n.content || '').trim() || (Array.isArray(n.images) && n.images.length));
+      if (!notes.length) { showToast('PDF oluşturmak için önce en az bir ders notu ekle.'); return; }
+      const area = document.getElementById('notesPrintArea');
+      const groups = state.subjects.map(subject => {
+        const topics = state.topics.filter(t => t.subjectId === subject.id)
+          .map(topic => ({ topic, note: notes.find(n => n.topicId === topic.id) }))
+          .filter(x => x.note);
+        return { subject, topics };
+      }).filter(g => g.topics.length);
+      area.innerHTML = `<div class="print-cover"><h1>DERS NOTLARIM</h1><p>TYT • AYT Çalışma Kitabı</p><p>${new Date().toLocaleDateString('tr-TR')}</p></div>` +
+        groups.map(group => `<h1 class="print-subject">${escapeHtml(group.subject.name)}</h1>` +
+          group.topics.map(({topic, note}) => `<article class="print-topic"><h3>${escapeHtml(topic.name)}</h3>${(note.content || '').trim() ? `<div class="print-note">${escapeHtml(note.content).replace(/\n/g, '<br>')}</div>` : ''}${(note.images || []).map((img, i) => `<div class="print-image-wrap"><img class="print-note-image" src="${img.dataUrl}" alt="${escapeHtml(topic.name)} görsel ${i + 1}"></div>`).join('')}</article>`).join('')
+        ).join('');
+      window.print();
+    }
+
+    function switchAppSection(section) {
+      const notesMode = section === 'notes';
+      document.querySelector('.layout').hidden = notesMode;
+      document.getElementById('notesWorkspace').hidden = !notesMode;
+      document.getElementById('btnWrongSection').classList.toggle('active', !notesMode);
+      document.getElementById('btnNotesSection').classList.toggle('active', notesMode);
+      if (notesMode) renderNotesWorkspace();
+    }
+
+    // =========================================================
+    // 11. BAŞLATMA & OLAYLAR
+    // =========================================================
+    async function init() {
+      initTheme();
+      await openDB();
+      await seedInitialTaxonomy();
+      await ensureFullTaxonomy();
+      await loadAllData();
+      renderAll();
+      setupEditorCanvasEvents();
+      setupSlicerEvents();
+
+      document.getElementById('btnWrongSection').addEventListener('click', () => switchAppSection('wrong'));
+      document.getElementById('btnNotesSection').addEventListener('click', () => switchAppSection('notes'));
+      document.getElementById('btnSaveNote').addEventListener('click', () => saveCurrentNote(true));
+      document.getElementById('btnNotesPdf').addEventListener('click', createNotesPdf);
+      document.getElementById('btnAddNoteImages').addEventListener('click', () => document.getElementById('noteImageInput').click());
+      document.getElementById('noteImageInput').addEventListener('change', e => addNoteImages(e.target.files));
+      document.getElementById('noteContent').addEventListener('input', () => {
+        noteDirty = true;
+        document.getElementById('noteSaveStatus').textContent = 'Kaydediliyor…';
+        clearTimeout(noteSaveTimer);
+        noteSaveTimer = setTimeout(() => saveCurrentNote(false), 800);
+      });
+
+      document.getElementById('btnThemeToggle').addEventListener('click', () => {
+        applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      });
+
+      document.getElementById('navAll').addEventListener('click', () => {
+        state.filterSubjectId = null; state.filterTopicId = null; renderAll();
+      });
+
+      // Akıllı filtreler
+      document.getElementById('filterChipAll').addEventListener('click', () => { state.quickFilter = 'all'; renderAll(); });
+      document.getElementById('filterChipDue').addEventListener('click', () => { state.quickFilter = 'due'; renderAll(); });
+      document.getElementById('filterChipStar').addEventListener('click', () => { state.quickFilter = 'star'; renderAll(); });
+      document.getElementById('filterChipUnsolved').addEventListener('click', () => { state.quickFilter = 'unsolved'; renderAll(); });
+      document.getElementById('filterReasonSelect').addEventListener('change', (e) => {
+        state.reasonFilter = e.target.value; renderQuestions();
+      });
+
+      document.getElementById('btnAddSubject').addEventListener('click', async () => {
+        const inp = document.getElementById('newSubjectInput');
+        const name = inp.value.trim();
+        if (!name) return;
+        const color = SUBJECT_COLORS[state.subjects.length % SUBJECT_COLORS.length];
+        const subId = uid(), now = Date.now();
+        await dbPut('subjects', { id: subId, name, color, updatedAt: now });
+        await dbPut('topics', { id: uid(), subjectId: subId, name: 'Genel', updatedAt: now });
+        inp.value = ''; await loadAllData(); renderAll();
+        showToast(`"${name}" dersi eklendi.`);
+      });
+
+      document.getElementById('uploadSubject').addEventListener('change', (e) => {
+        populateTopicSelect(e.target.value, document.getElementById('uploadTopic'));
+      });
+
+      document.getElementById('btnQuickTopic').addEventListener('click', async () => {
+        const subId = document.getElementById('uploadSubject').value;
+        const inp = document.getElementById('quickTopicInput');
+        const name = inp.value.trim();
+        if (!subId || !name) return;
+        const id = uid();
+        await dbPut('topics', { id, subjectId: subId, name, updatedAt: Date.now() });
+        inp.value = ''; await loadAllData(); renderAll();
+        document.getElementById('uploadTopic').value = id;
+        showToast(`"${name}" konusu eklendi.`);
+      });
+
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('fileInput');
+      dropzone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => { processFiles(e.target.files); e.target.value = ''; });
+      dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+      dropzone.addEventListener('drop', (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); processFiles(e.dataTransfer.files); });
+
+      // Sayfa Doğrama Modu
+      document.getElementById('btnPageSlicer').addEventListener('click', openSlicerModal);
+      document.getElementById('btnCloseSlicer').addEventListener('click', () => document.getElementById('slicerModal').classList.remove('open'));
+      document.getElementById('btnFinishSlicer').addEventListener('click', () => document.getElementById('slicerModal').classList.remove('open'));
+      document.getElementById('slicerSubject').addEventListener('change', (e) => {
+        populateTopicSelect(e.target.value, document.getElementById('slicerTopic'));
+      });
+      document.getElementById('btnSlicerPick').addEventListener('click', () => document.getElementById('slicerFileInput').click());
+      document.getElementById('slicerFileInput').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const rawUrl = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(file); });
+        const img = await loadImage(rawUrl);
+        state.slicerImg = resizeToMaxCanvas(img, 1800);
+        state.slicerSavedRects = [];
+        state.slicerRect = null;
+        document.getElementById('btnAddSlice').disabled = true;
+        drawSlicerPreview();
+        e.target.value = '';
+      });
+      document.getElementById('slicerRotate').addEventListener('click', () => {
+        if (!state.slicerImg) return;
+        state.slicerImg = rotateCanvas90(state.slicerImg);
+        state.slicerSavedRects = [];
+        state.slicerRect = null;
+        document.getElementById('btnAddSlice').disabled = true;
+        drawSlicerPreview();
+      });
+      document.getElementById('btnAddSlice').addEventListener('click', async () => {
+        if (!state.slicerImg || !state.slicerRect) return;
+        const subId = document.getElementById('slicerSubject').value;
+        const topId = document.getElementById('slicerTopic').value;
+        const filterMode = document.getElementById('slicerFilter').value;
+        if (!subId || !topId) { showToast('Ders ve konu seçmelisin!'); return; }
+
+        const { x, y, w, h } = state.slicerRect;
+        const cut = document.createElement('canvas');
+        cut.width = Math.round(w); cut.height = Math.round(h);
+        cut.getContext('2d').drawImage(state.slicerImg, x, y, w, h, 0, 0, cut.width, cut.height);
+
+        await saveNewQuestionFromCanvas(cut, { subjectId: subId, topicId: topId, filterMode });
+        state.slicerSavedRects.push({ ...state.slicerRect });
+        state.slicerRect = null;
+        state.slicerCount++;
+        document.getElementById('slicerCountBadge').textContent = `${state.slicerCount} soru kesildi`;
+        document.getElementById('btnAddSlice').disabled = true;
+        drawSlicerPreview();
+        await loadAllData(); renderAll();
+        showToast(`Soru #${state.slicerCount} eklendi!`);
+      });
+
+      // Düzenleme Modalı
+      document.getElementById('toolCrop').addEventListener('click', () => setEditorTool('crop'));
+      document.getElementById('toolErase').addEventListener('click', () => setEditorTool('erase'));
+      document.getElementById('btnApplyCrop').addEventListener('click', () => {
+        if (!state.cropRect || state.cropRect.w < 15 || state.cropRect.h < 15) return;
+        pushUndoState();
+        const { x, y, w, h } = state.cropRect;
+        const cropped = document.createElement('canvas');
+        cropped.width = Math.round(w); cropped.height = Math.round(h);
+        cropped.getContext('2d').drawImage(state.workingImg, x, y, w, h, 0, 0, cropped.width, cropped.height);
+        state.workingImg = cropped; state.cropRect = null;
+        document.getElementById('btnApplyCrop').style.display = 'none';
+        drawEditPreview(); showToast('Alan kırpıldı!');
+      });
+      document.getElementById('btnUndo').addEventListener('click', () => {
+        if (state.undoStack.length === 0) return;
+        state.workingImg = state.undoStack.pop();
+        state.cropRect = null;
+        document.getElementById('btnApplyCrop').style.display = 'none';
+        document.getElementById('btnUndo').disabled = state.undoStack.length === 0;
+        drawEditPreview();
+      });
+      document.getElementById('btnRotate').addEventListener('click', () => {
+        if (!state.workingImg) return;
+        pushUndoState();
+        state.workingImg = rotateCanvas90(state.workingImg);
+        state.cropRect = null;
+        document.getElementById('btnApplyCrop').style.display = 'none';
+        drawEditPreview();
+      });
+      ['editFilterMode', 'editCleanStrength', 'editRemoveHighlighter'].forEach(id => {
+        document.getElementById(id).addEventListener('input', drawEditPreview);
+        document.getElementById(id).addEventListener('change', drawEditPreview);
+      });
+      document.getElementById('editSubject').addEventListener('change', (e) => {
+        populateTopicSelect(e.target.value, document.getElementById('editTopic'));
+      });
+      document.getElementById('btnAiSolve').addEventListener('click', solveWithGeminiAI);
+
+      const closeEdit = () => document.getElementById('editModal').classList.remove('open');
+      document.getElementById('btnCloseEdit').addEventListener('click', closeEdit);
+      document.getElementById('btnCancelEdit').addEventListener('click', closeEdit);
+
+      document.getElementById('btnSaveEdit').addEventListener('click', async () => {
+        const q = state.editingQuestion;
+        if (!q || !state.workingImg) return;
+        let finalBase = state.workingImg;
+        if (state.editorTool === 'crop' && state.cropRect && state.cropRect.w > 15 && state.cropRect.h > 15) {
+          const { x, y, w, h } = state.cropRect;
+          const cropped = document.createElement('canvas');
+          cropped.width = Math.round(w); cropped.height = Math.round(h);
+          cropped.getContext('2d').drawImage(state.workingImg, x, y, w, h, 0, 0, cropped.width, cropped.height);
+          finalBase = cropped;
+        }
+        const mode = document.getElementById('editFilterMode').value;
+        const strength = Number(document.getElementById('editCleanStrength').value);
+        const remHl = document.getElementById('editRemoveHighlighter').checked;
+        const proc = applyPaperFilter(finalBase, mode, strength, remHl);
+
+        q.originalDataUrl = finalBase.toDataURL('image/jpeg', 0.85);
+        q.processedDataUrl = proc.toDataURL('image/jpeg', 0.85);
+        q.width = proc.width; q.height = proc.height;
+        q.filterMode = mode; q.cleanStrength = strength; q.removeHighlighter = remHl;
+        q.subjectId = document.getElementById('editSubject').value;
+        q.topicId = document.getElementById('editTopic').value;
+        q.answer = document.getElementById('editAnswer').value.trim();
+        q.reason = document.getElementById('editReason').value;
+        q.starred = document.getElementById('editStar').checked;
+        q.fullWidth = document.getElementById('editFullWidth').checked;
+        q.note = document.getElementById('editNote').value.trim();
+        q.updatedAt = Date.now();
+
+        await dbPut('questions', q); closeEdit(); await loadAllData(); renderAll();
+        showToast('Soru güncellendi!');
+      });
+
+      // PDF Modal
+      document.getElementById('btnOpenPdf').addEventListener('click', () => {
+        const sel = document.getElementById('pdfScope');
+        let html = `<option value="all">Tüm Dersler ve Konular</option>`;
+        for (const sub of state.subjects) {
+          html += `<option value="sub:${sub.id}">Ders Kitabı: ${escapeHtml(sub.name)}</option>`;
+          for (const top of state.topics.filter(t => t.subjectId === sub.id)) {
+            html += `<option value="top:${top.id}">↳ ${escapeHtml(sub.name)} — ${escapeHtml(top.name)}</option>`;
+          }
+        }
+        sel.innerHTML = html;
+        if (state.filterTopicId) sel.value = 'top:' + state.filterTopicId;
+        else if (state.filterSubjectId) sel.value = 'sub:' + state.filterSubjectId;
+        updatePdfPreviewStats();
+        document.getElementById('pdfModal').classList.add('open');
+      });
+
+      ['pdfScope', 'pdfFilterMode', 'pdfSpacing', 'pdfIncludeCover', 'pdfNewPagePerTopic', 'pdfExcludeSolved'].forEach(id => {
+        document.getElementById(id).addEventListener('change', updatePdfPreviewStats);
+      });
+
+      const closePdf = () => document.getElementById('pdfModal').classList.remove('open');
+      document.getElementById('btnClosePdf').addEventListener('click', closePdf);
+      document.getElementById('btnCancelPdf').addEventListener('click', closePdf);
+      document.getElementById('btnGeneratePdf').addEventListener('click', generatePdfBook);
+
+      // Ayarlar & Yedekleme & Bulut
+      document.getElementById('btnSettings').addEventListener('click', () => {
+        const s = getSettings();
+        document.getElementById('geminiKeyInput').value = s.geminiKey;
+        document.getElementById('geminiModelSelect').value = s.geminiModel;
+        document.getElementById('supaUrlInput').value = s.supaUrl;
+        document.getElementById('supaKeyInput').value = s.supaKey;
+        document.getElementById('settingsModal').classList.add('open');
+      });
+      document.getElementById('btnCloseSettings').addEventListener('click', () => document.getElementById('settingsModal').classList.remove('open'));
+      document.getElementById('btnSaveSettings').addEventListener('click', () => {
+        localStorage.setItem('yk_gemini_key', document.getElementById('geminiKeyInput').value.trim());
+        localStorage.setItem('yk_gemini_model', document.getElementById('geminiModelSelect').value);
+        localStorage.setItem('yk_supa_url', document.getElementById('supaUrlInput').value.trim());
+        localStorage.setItem('yk_supa_key', document.getElementById('supaKeyInput').value.trim());
+        document.getElementById('settingsModal').classList.remove('open');
+        showToast('Ayarlar kaydedildi!');
+      });
+      document.getElementById('btnCopySql').addEventListener('click', async () => {
+        await navigator.clipboard.writeText(SUPABASE_SQL);
+        showToast('Supabase SQL kodu panoya kopyalandı!');
+      });
+      document.getElementById('btnExportBackup').addEventListener('click', exportBackupJson);
+      document.getElementById('btnImportBackup').addEventListener('click', () => document.getElementById('importBackupInput').click());
+      document.getElementById('importBackupInput').addEventListener('change', (e) => {
+        importBackupJson(e.target.files[0]); e.target.value = '';
+      });
+      document.getElementById('btnSyncNow').addEventListener('click', syncWithSupabase);
+      document.getElementById('btnSyncFromSettings').addEventListener('click', () => {
+        document.getElementById('btnSaveSettings').click();
+        syncWithSupabase();
+      });
+
+      document.getElementById('btnCloseZoom').addEventListener('click', () => document.getElementById('zoomModal').classList.remove('open'));
+      document.getElementById('zoomModal').addEventListener('click', (e) => {
+        if (e.target.id === 'zoomModal') document.getElementById('zoomModal').classList.remove('open');
+      });
+      document.getElementById('btnDemo').addEventListener('click', loadDemoQuestions);
+    }
+
+    init();
+  </script>
+
+
+```
+</body></html>
