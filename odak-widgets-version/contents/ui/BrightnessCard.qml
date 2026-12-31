@@ -47,7 +47,7 @@ Item {
         }
     }
 
-    readonly property bool forceDdc: Plasmoid.configuration.powerForceDdc !== false
+    readonly property bool forceDdc: Boolean(Plasmoid.configuration.powerEnableDdcFallback)
     readonly property int stepPct: Math.max(1, Number(Plasmoid.configuration.powerStep) || 5)
     readonly property string osdFlag: Boolean(Plasmoid.configuration.powerSilentOsd) ? "1" : "0"
     readonly property string darkScheme: String(Plasmoid.configuration.powerDarkScheme || "BreezeDark")

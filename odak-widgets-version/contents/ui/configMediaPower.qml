@@ -15,7 +15,7 @@ KCM.SimpleKCM {
     property alias cfg_audioShowAppsTab: appsTabBox.checked
 
     property int cfg_powerPollMs
-    property alias cfg_powerForceDdc: forceDdcBox.checked
+    property alias cfg_powerEnableDdcFallback: forceDdcBox.checked
     property int cfg_powerStep
     property alias cfg_powerSilentOsd: silentOsdBox.checked
     property alias cfg_powerShowNightLight: nlBox.checked
@@ -117,7 +117,15 @@ KCM.SimpleKCM {
 
         QQC2.CheckBox {
             id: forceDdcBox
-            Kirigami.FormData.label: i18n("Harici Monitörleri Zorla Tara (ddcutil):")
+            Kirigami.FormData.label: i18n("Eski DDC/CI Yedeği (ddcutil):")
+        }
+
+        QQC2.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            font.pointSize: Kirigami.Theme.smallFont.pointSize
+            opacity: 0.72
+            text: i18n("Kapalı tutun: KDE Plasma 6.2+ tüm monitörleri otomatik yönetir. Açık olursa harici monitörde açılıp kapanma veya çift kayıt (BOE vb.) oluşabilir.")
         }
 
         QQC2.ComboBox {

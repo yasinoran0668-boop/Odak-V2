@@ -17,7 +17,9 @@ Provides safe JSON endpoints for Dashboard cards:
   launch <key>                  -> Launch whitelisted KDE tool
 """
 
+import base64
 import glob
+import hashlib
 import json
 import os
 import re
@@ -25,8 +27,11 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
+import urllib.request
 
 PREV_FILE = "/tmp/odak-hud-sys-prev.json"
+ART_CACHE_DIR = "/tmp/odak-hud-art"
 
 
 def run_cmd(args, timeout=2.5):
@@ -275,133 +280,595 @@ def cmd_stats():
     }
 
 
+def _unwrap_busctl_val(val):
+    if isinstance(val, dict) and "type" in val and "data" in val:
+        return _unwrap_busctl_val(val["data"])
+    if isinstance(val, list):
+        return [_unwrap_busctl_val(x) for x in val]
+    if isinstance(val, dict):
+        return {k: _unwrap_busctl_val(v) for k, v in val.items()}
+    return val
+
+
 def list_mpris_services():
-    rc, out = run_cmd(["busctl", "--user", "--list"], timeout=1.5)
     services = []
-    if rc == 0:
+    seen = set()
+    rc, out = run_cmd(["busctl", "--user", "--list"], timeout=1.5)
+    if rc == 0 and out:
         for line in out.splitlines():
             name = line.split()[0] if line.strip() else ""
-            if name.startswith("org.mpris.MediaPlayer2."):
+            if not name.startswith("org.mpris.MediaPlayer2."):
+                continue
+            # Skip playerctld meta-proxy to avoid duplicating the last-clicked player
+            if name == "org.mpris.MediaPlayer2.playerctld":
+                continue
+            if name not in seen:
+                seen.add(name)
                 services.append(name)
+    services.sort()
     return services
 
 
-def cmd_media():
-    # Prefer playerctl when installed (richer metadata)
-    if shutil.which("playerctl"):
-        fmt = "{{status}}\t{{playerName}}\t{{title}}\t{{artist}}\t{{album}}\t{{mpris:artUrl}}"
-        rc, out = run_cmd(["playerctl", "metadata", "--format", fmt], timeout=1.5)
-        if rc == 0 and out:
-            parts = out.split("\t")
-            while len(parts) < 6:
-                parts.append("")
-            _, shuf = run_cmd(["playerctl", "shuffle"], timeout=1.0)
-            _, loop = run_cmd(["playerctl", "loop"], timeout=1.0)
-            return {
-                "ok": True,
-                "active": True,
-                "status": parts[0] or "Stopped",
-                "player": parts[1],
-                "title": parts[2],
-                "artist": parts[3],
-                "album": parts[4],
-                "artUrl": parts[5],
-                "shuffle": shuf.strip().lower() == "on",
-                "loop": loop.strip() or "None",
-            }
-        return {"ok": True, "active": False, "status": "Stopped", "title": "", "artist": "", "artUrl": ""}
+def _extract_yt_id(url_str):
+    if not url_str:
+        return ""
+    u = str(url_str)
+    patterns = [
+        r"(?:youtube\.com/watch\?.*?v=|youtu\.be/|youtube\.com/shorts/|youtube\.com/embed/)([A-Za-z0-9_-]{11})",
+    ]
+    for pat in patterns:
+        m = re.search(pat, u)
+        if m:
+            return m.group(1)
+    return ""
 
-    # Native KDE/systemd fallback via qdbus6 or busctl
-    qdbus = find_dbus_tool()
-    services = list_mpris_services()
-    if not services or not qdbus:
-        return {"ok": True, "active": False, "status": "Stopped", "title": "", "artist": "", "artUrl": ""}
 
-    chosen = services[0]
-    best_status = "Stopped"
-    for svc in services:
-        rc, st = run_cmd([qdbus, svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlaybackStatus"], timeout=1.0)
-        if rc == 0 and st.strip() == "Playing":
-            chosen = svc
-            best_status = "Playing"
-            break
-        if rc == 0 and st.strip():
-            best_status = st.strip()
-            chosen = svc
+def _cleanup_art_cache():
+    try:
+        if not os.path.isdir(ART_CACHE_DIR):
+            return
+        now = time.time()
+        for fn in os.listdir(ART_CACHE_DIR):
+            fp = os.path.join(ART_CACHE_DIR, fn)
+            try:
+                if now - os.path.getmtime(fp) > 7200:
+                    os.remove(fp)
+            except Exception:
+                pass
+    except Exception:
+        pass
 
-    rc, meta_raw = run_cmd([qdbus, chosen, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Metadata"], timeout=1.5)
-    title = artist = album = art = ""
-    if rc == 0 and meta_raw:
-        for line in meta_raw.splitlines():
-            if line.startswith("xesam:title:"):
-                title = line.split(":", 2)[2].strip()
-            elif line.startswith("xesam:artist:"):
-                artist = line.split(":", 2)[2].strip()
-            elif line.startswith("xesam:album:"):
-                album = line.split(":", 2)[2].strip()
-            elif line.startswith("mpris:artUrl:"):
-                art = line.split(":", 2)[2].strip()
 
-    _, shuf_raw = run_cmd([qdbus, chosen, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Shuffle"], timeout=1.0)
-    _, loop_raw = run_cmd([qdbus, chosen, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.LoopStatus"], timeout=1.0)
-    player_name = chosen.replace("org.mpris.MediaPlayer2.", "").split(".")[0].capitalize()
+def _resolve_art_url(raw_art, media_url=""):
+    art = str(raw_art or "").strip()
+    yt_id = _extract_yt_id(media_url)
+    if not art and yt_id:
+        art = f"https://i.ytimg.com/vi/{yt_id}/hqdefault.jpg"
+    if not art:
+        return ""
+
+    # Already a local file URL
+    if art.startswith("file://"):
+        local_path = urllib.parse.unquote(art[7:])
+        if os.path.isfile(local_path) and os.path.getsize(local_path) > 0:
+            return art
+        if yt_id:
+            art = f"https://i.ytimg.com/vi/{yt_id}/hqdefault.jpg"
+        else:
+            return ""
+
+    # Data URI (Chromium/Firefox sometimes sends huge inline base64 images)
+    if art.startswith("data:image/"):
+        try:
+            header, b64data = art.split(",", 1)
+            if ";base64" not in header:
+                return art
+            ext = ".png" if "png" in header else (".webp" if "webp" in header else ".jpg")
+            os.makedirs(ART_CACHE_DIR, exist_ok=True)
+            digest = hashlib.sha1(art[:256].encode("utf-8", errors="ignore")).hexdigest()[:16]
+            dest = os.path.join(ART_CACHE_DIR, f"data_{digest}{ext}")
+            if not (os.path.isfile(dest) and os.path.getsize(dest) > 0):
+                raw = base64.b64decode(b64data, validate=False)
+                if 0 < len(raw) <= 3 * 1024 * 1024:
+                    with open(dest, "wb") as f:
+                        f.write(raw)
+                else:
+                    return ""
+            return "file://" + urllib.parse.quote(dest)
+        except Exception:
+            return ""
+
+    # Remote HTTP/HTTPS art (cache locally so Qt Quick never fails TLS/CORS/referrer)
+    if art.startswith("https://") or art.startswith("http://"):
+        try:
+            os.makedirs(ART_CACHE_DIR, exist_ok=True)
+            digest = hashlib.sha1(art.encode("utf-8", errors="ignore")).hexdigest()[:16]
+            base_path = os.path.join(ART_CACHE_DIR, f"net_{digest}")
+            fail_marker = base_path + ".fail"
+            for ext in (".jpg", ".png", ".webp"):
+                cand = base_path + ext
+                if os.path.isfile(cand) and os.path.getsize(cand) > 0:
+                    if time.time() - os.path.getmtime(cand) < 3600:
+                        return "file://" + urllib.parse.quote(cand)
+            if os.path.isfile(fail_marker) and time.time() - os.path.getmtime(fail_marker) < 30:
+                return art
+            req = urllib.request.Request(
+                art,
+                headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) OdakHUD/2.5"},
+            )
+            with urllib.request.urlopen(req, timeout=2.2) as resp:
+                ctype = str(resp.headers.get("Content-Type", "")).lower()
+                if "image/" not in ctype and not any(art.lower().split("?")[0].endswith(e) for e in (".jpg", ".jpeg", ".png", ".webp")):
+                    raise ValueError("not an image")
+                data = resp.read(3 * 1024 * 1024 + 1)
+                if not data or len(data) > 3 * 1024 * 1024:
+                    raise ValueError("bad size")
+                ext = ".png" if "png" in ctype else (".webp" if "webp" in ctype else ".jpg")
+                dest = base_path + ext
+                with open(dest, "wb") as f:
+                    f.write(data)
+                if os.path.isfile(fail_marker):
+                    try:
+                        os.remove(fail_marker)
+                    except Exception:
+                        pass
+                _cleanup_art_cache()
+                return "file://" + urllib.parse.quote(dest)
+        except Exception:
+            try:
+                with open(os.path.join(ART_CACHE_DIR, f"net_{hashlib.sha1(art.encode('utf-8', errors='ignore')).hexdigest()[:16]}.fail"), "w", encoding="utf-8") as f:
+                    f.write("1")
+            except Exception:
+                pass
+            return art
+
+    return ""
+
+
+def _friendly_mpris_name(svc, identity=""):
+    ident = str(identity or "").strip()
+    if ident:
+        return ident
+    short = svc.replace("org.mpris.MediaPlayer2.", "")
+    short = short.split(".instance")[0].split(".")[0]
+    mapping = {
+        "chromium": "Chromium",
+        "brave": "Brave",
+        "firefox": "Firefox",
+        "chrome": "Chrome",
+        "vlc": "VLC",
+        "spotify": "Spotify",
+        "mpv": "MPV",
+        "plasma-browser-integration": "Tarayıcı",
+    }
+    return mapping.get(short.lower(), short.capitalize() if short else "Medya")
+
+
+def _valid_mpris_service(svc):
+    return bool(svc) and bool(re.match(r"^org\.mpris\.MediaPlayer2\.[A-Za-z0-9_.-]+$", str(svc)))
+
+
+def _read_mpris_player(svc, qdbus="", fetch_art=True):
+    root_iface = "org.mpris.MediaPlayer2"
+    player_iface = "org.mpris.MediaPlayer2.Player"
+    path = "/org/mpris/MediaPlayer2"
+
+    use_busctl = bool(shutil.which("busctl"))
+    status = "Stopped"
+    meta = {}
+    identity = ""
+    shuf = False
+    loop = "None"
+    can_next = False
+    can_prev = False
+    can_play = True
+    can_pause = True
+    can_seek = False
+    pos_us = 0
+
+    if use_busctl:
+        st_raw = _busctl_get_prop(svc, path, player_iface, "PlaybackStatus")
+        if st_raw is None:
+            return None
+        status = str(st_raw or "Stopped")
+        m_raw = _busctl_get_prop(svc, path, player_iface, "Metadata")
+        if isinstance(m_raw, dict):
+            meta = _unwrap_busctl_val(m_raw)
+        id_raw = _busctl_get_prop(svc, path, root_iface, "Identity")
+        if isinstance(id_raw, str):
+            identity = id_raw
+        sh_raw = _busctl_get_prop(svc, path, player_iface, "Shuffle")
+        if isinstance(sh_raw, bool):
+            shuf = sh_raw
+        lp_raw = _busctl_get_prop(svc, path, player_iface, "LoopStatus")
+        if isinstance(lp_raw, str) and lp_raw:
+            loop = lp_raw
+        cn = _busctl_get_prop(svc, path, player_iface, "CanGoNext")
+        if isinstance(cn, bool):
+            can_next = cn
+        cp = _busctl_get_prop(svc, path, player_iface, "CanGoPrevious")
+        if isinstance(cp, bool):
+            can_prev = cp
+        cpl = _busctl_get_prop(svc, path, player_iface, "CanPlay")
+        if isinstance(cpl, bool):
+            can_play = cpl
+        cpa = _busctl_get_prop(svc, path, player_iface, "CanPause")
+        if isinstance(cpa, bool):
+            can_pause = cpa
+        cs = _busctl_get_prop(svc, path, player_iface, "CanSeek")
+        if isinstance(cs, bool):
+            can_seek = cs
+        pr = _busctl_get_prop(svc, path, player_iface, "Position")
+        if isinstance(pr, (int, float)):
+            pos_us = max(0, int(pr))
+    elif qdbus:
+        rc, st = run_cmd([qdbus, svc, path, f"{player_iface}.PlaybackStatus"], timeout=1.0)
+        if rc != 0 or not st.strip():
+            return None
+        status = st.strip()
+        _, ident_out = run_cmd([qdbus, svc, path, f"{root_iface}.Identity"], timeout=0.8)
+        identity = ident_out.strip()
+        rc, meta_raw = run_cmd([qdbus, svc, path, f"{player_iface}.Metadata"], timeout=1.5)
+        if rc == 0 and meta_raw:
+            for line in meta_raw.splitlines():
+                if ": " in line:
+                    k, v = line.split(": ", 1)
+                    meta[k.strip()] = v.strip()
+        _, shuf_raw = run_cmd([qdbus, svc, path, f"{player_iface}.Shuffle"], timeout=0.8)
+        shuf = shuf_raw.strip().lower() == "true"
+        _, loop_raw = run_cmd([qdbus, svc, path, f"{player_iface}.LoopStatus"], timeout=0.8)
+        loop = loop_raw.strip() or "None"
+        _, cn_raw = run_cmd([qdbus, svc, path, f"{player_iface}.CanGoNext"], timeout=0.8)
+        can_next = cn_raw.strip().lower() == "true"
+        _, cp_raw = run_cmd([qdbus, svc, path, f"{player_iface}.CanGoPrevious"], timeout=0.8)
+        can_prev = cp_raw.strip().lower() == "true"
+        _, cs_raw = run_cmd([qdbus, svc, path, f"{player_iface}.CanSeek"], timeout=0.8)
+        can_seek = cs_raw.strip().lower() == "true"
+        _, p_raw = run_cmd([qdbus, svc, path, f"{player_iface}.Position"], timeout=0.8)
+        try:
+            pos_us = max(0, int(p_raw.strip()))
+        except Exception:
+            pos_us = 0
+    else:
+        return None
+
+    title = str(meta.get("xesam:title") or "").strip()
+    artist_val = meta.get("xesam:artist")
+    if isinstance(artist_val, list):
+        artist = ", ".join(str(a).strip() for a in artist_val if str(a).strip())
+    else:
+        artist = str(artist_val or "").strip()
+    album = str(meta.get("xesam:album") or "").strip()
+    media_url = str(meta.get("xesam:url") or "").strip()
+    raw_art = str(meta.get("mpris:artUrl") or "").strip()
+    track_id = str(meta.get("mpris:trackid") or "").strip()
+
+    length_us = 0
+    len_raw = meta.get("mpris:length")
+    if isinstance(len_raw, (int, float)):
+        length_us = max(0, int(len_raw))
+    elif isinstance(len_raw, str):
+        try:
+            length_us = max(0, int(float(len_raw)))
+        except Exception:
+            length_us = 0
+
+    art_url = _resolve_art_url(raw_art, media_url) if fetch_art else raw_art
     return {
-        "ok": True,
-        "active": True,
-        "status": best_status,
-        "player": player_name,
+        "id": svc,
+        "player": _friendly_mpris_name(svc, identity),
+        "status": status,
         "title": title,
         "artist": artist,
         "album": album,
-        "artUrl": art,
-        "shuffle": shuf_raw.strip().lower() == "true",
-        "loop": loop_raw.strip() or "None",
+        "artUrl": art_url,
+        "shuffle": bool(shuf),
+        "loop": loop or "None",
+        "canGoNext": bool(can_next),
+        "canGoPrevious": bool(can_prev),
+        "canPlay": bool(can_play),
+        "canPause": bool(can_pause),
+        "canSeek": bool(can_seek),
+        "positionSec": round(pos_us / 1_000_000.0, 1),
+        "lengthSec": round(length_us / 1_000_000.0, 1),
+        "trackId": track_id,
     }
 
 
-def cmd_media_action(action):
-    allowed = {"playpause", "next", "prev", "shuffle", "loop"}
-    if action not in allowed:
-        return {"ok": False, "error": "invalid action"}
-    if shutil.which("playerctl"):
-        if action == "playpause":
-            run_cmd(["playerctl", "play-pause"], timeout=1.5)
-        elif action == "next":
-            run_cmd(["playerctl", "next"], timeout=1.5)
-        elif action == "prev":
-            run_cmd(["playerctl", "previous"], timeout=1.5)
-        elif action == "shuffle":
-            run_cmd(["playerctl", "shuffle", "Toggle"], timeout=1.5)
-        elif action == "loop":
-            _, cur = run_cmd(["playerctl", "loop"], timeout=1.0)
-            nxt = "Playlist" if cur == "None" else ("Track" if cur == "Playlist" else "None")
-            run_cmd(["playerctl", "loop", nxt], timeout=1.5)
-        return cmd_media()
+def _playerctl_fallback():
+    if not shutil.which("playerctl"):
+        return []
+    rc, plist = run_cmd(["playerctl", "-l"], timeout=1.2)
+    if rc != 0 or not plist:
+        return []
+    out = []
+    for pname in [ln.strip() for ln in plist.splitlines() if ln.strip()]:
+        if pname == "playerctld":
+            continue
+        fmt = "{{status}}\t{{playerName}}\t{{title}}\t{{artist}}\t{{album}}\t{{mpris:artUrl}}\t{{xesam:url}}\t{{mpris:length}}\t{{position}}"
+        rc2, meta_out = run_cmd(["playerctl", "-p", pname, "metadata", "--format", fmt], timeout=1.5)
+        if rc2 != 0 or not meta_out:
+            continue
+        parts = meta_out.splitlines()[0].split("\t")
+        while len(parts) < 9:
+            parts.append("")
+        _, shuf = run_cmd(["playerctl", "-p", pname, "shuffle"], timeout=0.8)
+        _, loop = run_cmd(["playerctl", "-p", pname, "loop"], timeout=0.8)
+        try:
+            len_s = round(int(float(parts[7])) / 1_000_000.0, 1) if parts[7] else 0.0
+        except Exception:
+            len_s = 0.0
+        try:
+            pos_s = round(int(float(parts[8])) / 1_000_000.0, 1) if parts[8] else 0.0
+        except Exception:
+            pos_s = 0.0
+        out.append({
+            "id": f"pctl:{pname}",
+            "player": parts[1].capitalize() if parts[1] else pname.capitalize(),
+            "status": parts[0] or "Stopped",
+            "title": parts[2],
+            "artist": parts[3],
+            "album": parts[4],
+            "artUrl": _resolve_art_url(parts[5], parts[6]),
+            "shuffle": shuf.strip().lower() == "on",
+            "loop": loop.strip() or "None",
+            "canGoNext": True,
+            "canGoPrevious": True,
+            "canPlay": True,
+            "canPause": True,
+            "canSeek": len_s > 0,
+            "positionSec": pos_s,
+            "lengthSec": len_s,
+            "trackId": "",
+        })
+    return out
 
+
+def cmd_media(selected_id=""):
     qdbus = find_dbus_tool()
     services = list_mpris_services()
-    if services and qdbus:
-        svc = services[0]
-        for s in services:
-            rc, st = run_cmd([qdbus, s, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlaybackStatus"], timeout=1.0)
-            if rc == 0 and st.strip() == "Playing":
-                svc = s
+    players = []
+    for svc in services:
+        # Read lightweight properties first; fetch/cache art only for selected/active player to stay fast
+        info = _read_mpris_player(svc, qdbus=qdbus, fetch_art=False)
+        if info is not None:
+            players.append(info)
+
+    if not players:
+        players = _playerctl_fallback()
+
+    if not players:
+        return {
+            "ok": True,
+            "active": False,
+            "selectedId": "",
+            "players": [],
+            "status": "Stopped",
+            "player": "",
+            "title": "",
+            "artist": "",
+            "album": "",
+            "artUrl": "",
+            "shuffle": False,
+            "loop": "None",
+            "canGoNext": False,
+            "canGoPrevious": False,
+            "canSeek": False,
+            "positionSec": 0,
+            "lengthSec": 0,
+        }
+
+    chosen = None
+    if selected_id:
+        for p in players:
+            if p["id"] == selected_id:
+                chosen = p
                 break
-        if action == "playpause":
-            run_cmd([qdbus, svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause"], timeout=1.5)
-        elif action == "next":
-            run_cmd([qdbus, svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Next"], timeout=1.5)
-        elif action == "prev":
-            run_cmd([qdbus, svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Previous"], timeout=1.5)
-        elif action == "shuffle":
-            _, cur = run_cmd([qdbus, svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Shuffle"], timeout=1.0)
-            nxt = "false" if cur.strip().lower() == "true" else "true"
-            run_cmd(["busctl", "--user", "set-property", svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Shuffle", "b", nxt], timeout=1.5)
-        elif action == "loop":
-            _, cur = run_cmd([qdbus, svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.LoopStatus"], timeout=1.0)
-            nxt = "Playlist" if cur == "None" else ("Track" if cur == "Playlist" else "None")
-            run_cmd(["busctl", "--user", "set-property", svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "LoopStatus", "s", nxt], timeout=1.5)
-    return cmd_media()
+    if chosen is None:
+        for p in players:
+            if p["status"] == "Playing":
+                chosen = p
+                break
+    if chosen is None:
+        for p in players:
+            if p["status"] == "Paused":
+                chosen = p
+                break
+    if chosen is None:
+        chosen = players[0]
+
+    # Resolve & cache cover art / YouTube thumbnail for the chosen player
+    if not str(chosen["id"]).startswith("pctl:"):
+        refreshed = _read_mpris_player(chosen["id"], qdbus=qdbus, fetch_art=True)
+        if refreshed is not None:
+            chosen = refreshed
+            for i, p in enumerate(players):
+                if p["id"] == chosen["id"]:
+                    players[i] = chosen
+                    break
+
+    compact_players = [
+        {
+            "id": p["id"],
+            "player": p["player"],
+            "status": p["status"],
+            "title": p["title"],
+        }
+        for p in players
+    ]
+
+    return {
+        "ok": True,
+        "active": bool(chosen.get("title") or chosen.get("artist") or chosen.get("status") != "Stopped"),
+        "selectedId": chosen["id"],
+        "players": compact_players,
+        "status": chosen["status"],
+        "player": chosen["player"],
+        "title": chosen["title"],
+        "artist": chosen["artist"],
+        "album": chosen["album"],
+        "artUrl": chosen["artUrl"],
+        "shuffle": chosen["shuffle"],
+        "loop": chosen["loop"],
+        "canGoNext": chosen["canGoNext"],
+        "canGoPrevious": chosen["canGoPrevious"],
+        "canSeek": chosen["canSeek"],
+        "positionSec": chosen["positionSec"],
+        "lengthSec": chosen["lengthSec"],
+    }
+
+
+def _resolve_target_player(player_id=""):
+    services = list_mpris_services()
+    if player_id:
+        if player_id.startswith("pctl:"):
+            return player_id
+        if player_id in services:
+            return player_id
+    qdbus = find_dbus_tool()
+    if services:
+        for svc in services:
+            if shutil.which("busctl"):
+                st = _busctl_get_prop(svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "PlaybackStatus")
+                if st == "Playing":
+                    return svc
+            elif qdbus:
+                rc, st = run_cmd([qdbus, svc, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlaybackStatus"], timeout=0.8)
+                if rc == 0 and st.strip() == "Playing":
+                    return svc
+        return services[0]
+    if shutil.which("playerctl"):
+        rc, plist = run_cmd(["playerctl", "-l"], timeout=1.0)
+        if rc == 0 and plist:
+            for ln in plist.splitlines():
+                p = ln.strip()
+                if p and p != "playerctld":
+                    return f"pctl:{p}"
+    return ""
+
+
+def cmd_media_action(action, player_id=""):
+    allowed = {"playpause", "play", "pause", "next", "prev", "shuffle", "loop", "seek-back", "seek-fwd", "raise"}
+    if action not in allowed:
+        return {"ok": False, "error": "invalid action"}
+    svc = _resolve_target_player(player_id)
+    if not svc:
+        return cmd_media("")
+
+    if svc.startswith("pctl:") and shutil.which("playerctl"):
+        pname = svc[5:]
+        if re.match(r"^[A-Za-z0-9_.-]+$", pname):
+            if action == "playpause":
+                run_cmd(["playerctl", "-p", pname, "play-pause"], timeout=1.5)
+            elif action == "play":
+                run_cmd(["playerctl", "-p", pname, "play"], timeout=1.5)
+            elif action == "pause":
+                run_cmd(["playerctl", "-p", pname, "pause"], timeout=1.5)
+            elif action == "next":
+                run_cmd(["playerctl", "-p", pname, "next"], timeout=1.5)
+            elif action == "prev":
+                run_cmd(["playerctl", "-p", pname, "previous"], timeout=1.5)
+            elif action == "shuffle":
+                run_cmd(["playerctl", "-p", pname, "shuffle", "Toggle"], timeout=1.5)
+            elif action == "loop":
+                _, cur = run_cmd(["playerctl", "-p", pname, "loop"], timeout=1.0)
+                nxt = "Playlist" if cur == "None" else ("Track" if cur == "Playlist" else "None")
+                run_cmd(["playerctl", "-p", pname, "loop", nxt], timeout=1.5)
+            elif action == "seek-back":
+                run_cmd(["playerctl", "-p", pname, "position", "10-"], timeout=1.5)
+            elif action == "seek-fwd":
+                run_cmd(["playerctl", "-p", pname, "position", "10+"], timeout=1.5)
+        time.sleep(0.08)
+        return cmd_media(selected_id=svc)
+
+    if not _valid_mpris_service(svc):
+        return cmd_media("")
+
+    path = "/org/mpris/MediaPlayer2"
+    root_iface = "org.mpris.MediaPlayer2"
+    player_iface = "org.mpris.MediaPlayer2.Player"
+    qdbus = find_dbus_tool()
+    has_busctl = bool(shutil.which("busctl"))
+
+    def _call_player(method, sig=None, *args):
+        if has_busctl:
+            cmd = ["busctl", "--user", "call", svc, path, player_iface, method]
+            if sig:
+                cmd.append(sig)
+                cmd.extend(str(a) for a in args)
+            rc, _ = run_cmd(cmd, timeout=1.5)
+            if rc == 0:
+                return True
+        if qdbus:
+            cmd = [qdbus, svc, path, f"{player_iface}.{method}"] + [str(a) for a in args]
+            rc, _ = run_cmd(cmd, timeout=1.5)
+            return rc == 0
+        return False
+
+    if action == "playpause":
+        _call_player("PlayPause")
+    elif action == "play":
+        _call_player("Play")
+    elif action == "pause":
+        _call_player("Pause")
+    elif action == "next":
+        _call_player("Next")
+    elif action == "prev":
+        _call_player("Previous")
+    elif action == "seek-back":
+        _call_player("Seek", "x", "-10000000")
+    elif action == "seek-fwd":
+        _call_player("Seek", "x", "10000000")
+    elif action == "shuffle" and has_busctl:
+        cur = _busctl_get_prop(svc, path, player_iface, "Shuffle")
+        nxt = "false" if bool(cur) else "true"
+        run_cmd(["busctl", "--user", "set-property", svc, path, player_iface, "Shuffle", "b", nxt], timeout=1.5)
+    elif action == "loop" and has_busctl:
+        cur = str(_busctl_get_prop(svc, path, player_iface, "LoopStatus") or "None")
+        nxt = "Playlist" if cur == "None" else ("Track" if cur == "Playlist" else "None")
+        run_cmd(["busctl", "--user", "set-property", svc, path, player_iface, "LoopStatus", "s", nxt], timeout=1.5)
+    elif action == "raise":
+        if has_busctl:
+            run_cmd(["busctl", "--user", "call", svc, path, root_iface, "Raise"], timeout=1.5)
+        elif qdbus:
+            run_cmd([qdbus, svc, path, f"{root_iface}.Raise"], timeout=1.5)
+
+    time.sleep(0.08)
+    return cmd_media(selected_id=svc)
+
+
+def cmd_media_pos(player_id, sec_str):
+    try:
+        target_sec = max(0.0, float(sec_str))
+    except Exception:
+        return cmd_media(selected_id=player_id)
+    svc = _resolve_target_player(player_id)
+    if not svc:
+        return cmd_media("")
+    if svc.startswith("pctl:") and shutil.which("playerctl"):
+        pname = svc[5:]
+        if re.match(r"^[A-Za-z0-9_.-]+$", pname):
+            run_cmd(["playerctl", "-p", pname, "position", f"{target_sec:.1f}"], timeout=1.5)
+        time.sleep(0.08)
+        return cmd_media(selected_id=svc)
+    if not _valid_mpris_service(svc):
+        return cmd_media("")
+    path = "/org/mpris/MediaPlayer2"
+    player_iface = "org.mpris.MediaPlayer2.Player"
+    target_us = int(round(target_sec * 1_000_000))
+    info = _read_mpris_player(svc, qdbus=find_dbus_tool(), fetch_art=False)
+    if info and shutil.which("busctl"):
+        tid = str(info.get("trackId") or "")
+        done = False
+        if tid and tid.startswith("/"):
+            rc, _ = run_cmd(["busctl", "--user", "call", svc, path, player_iface, "SetPosition", "ox", tid, str(target_us)], timeout=1.5)
+            done = (rc == 0)
+        if not done:
+            cur_us = int(round(float(info.get("positionSec", 0)) * 1_000_000))
+            delta = target_us - cur_us
+            run_cmd(["busctl", "--user", "call", svc, path, player_iface, "Seek", "x", str(delta)], timeout=1.5)
+    time.sleep(0.08)
+    return cmd_media(selected_id=svc)
 
 
 def parse_pactl_pct(vol_obj):
@@ -602,10 +1069,12 @@ def _screenbrightness_displays():
         return []
 
     out = []
+    seen_names = set()
     for name in names:
         dname = str(name or "").strip()
-        if not re.match(r"^[A-Za-z0-9_]+$", dname):
+        if not re.match(r"^[A-Za-z0-9_]+$", dname) or dname in seen_names:
             continue
+        seen_names.add(dname)
         path = f"/org/kde/ScreenBrightness/{dname}"
         iface = "org.kde.ScreenBrightness.Display"
 
@@ -655,60 +1124,76 @@ def _screenbrightness_displays():
     return out
 
 
-def _ddc_displays():
-    """Fallback external DDC/CI display enumeration via ddcutil (cached 120s)."""
+INTERNAL_PANEL_TOKENS = ("boe", "auo", "lgd", "cmn", "ivo", "sdc", "edp", "built-in")
+
+
+def _ddc_displays(allow_probe=False):
+    """Opt-in fallback external DDC/CI display enumeration via ddcutil (heavily cached to prevent monitor blinking)."""
     if not shutil.which("ddcutil"):
         return []
     now = time.time()
-    cached = None
+    cache = {}
     try:
         with open(DDC_CACHE_FILE, "r", encoding="utf-8") as f:
             obj = json.load(f)
-            if now - obj.get("ts", 0) < 120 and isinstance(obj.get("buses"), list):
-                cached = obj["buses"]
+            if isinstance(obj, dict):
+                cache = obj
     except Exception:
-        cached = None
+        cache = {}
+
+    cached = cache.get("buses") if isinstance(cache.get("buses"), list) and (now - cache.get("ts", 0) < 300) else None
     if cached is None:
-        cached = []
-        rc, out = run_cmd(["ddcutil", "detect", "--brief"], timeout=5.0)
-        if rc == 0 and out:
-            cur_bus = None
-            cur_model = ""
-            for line in out.splitlines():
-                ls = line.strip()
-                mb = re.search(r"/dev/i2c-(\d+)", ls)
-                if mb:
-                    cur_bus = mb.group(1)
-                if ls.lower().startswith("monitor:") or ls.lower().startswith("model:"):
-                    parts = ls.split(":", 1)[1].strip()
-                    if parts:
-                        # format often "MFG:Model:Serial" -> take non-empty parts
-                        toks = [t.strip() for t in parts.split(":") if t.strip()]
-                        cur_model = toks[1] if len(toks) >= 2 else (toks[0] if toks else parts)
-                if ls == "" and cur_bus:
-                    cached.append({"bus": cur_bus, "label": cur_model or f"Harici Ekran (i2c-{cur_bus})"})
-                    cur_bus = None
-                    cur_model = ""
-            if cur_bus:
-                cached.append({"bus": cur_bus, "label": cur_model or f"Harici Ekran (i2c-{cur_bus})"})
-        try:
-            with open(DDC_CACHE_FILE, "w", encoding="utf-8") as f:
-                json.dump({"ts": now, "buses": cached}, f)
-        except Exception:
-            pass
+        if not allow_probe and isinstance(cache.get("buses"), list):
+            cached = cache["buses"]
+        else:
+            cached = []
+            rc, out = run_cmd(["ddcutil", "detect", "--brief"], timeout=5.0)
+            if rc == 0 and out:
+                cur_bus = None
+                cur_model = ""
+                for line in out.splitlines():
+                    ls = line.strip()
+                    mb = re.search(r"/dev/i2c-(\d+)", ls)
+                    if mb:
+                        cur_bus = mb.group(1)
+                    if ls.lower().startswith("monitor:") or ls.lower().startswith("model:"):
+                        parts = ls.split(":", 1)[1].strip()
+                        if parts:
+                            toks = [t.strip() for t in parts.split(":") if t.strip()]
+                            cur_model = toks[1] if len(toks) >= 2 else (toks[0] if toks else parts)
+                    if ls == "" and cur_bus:
+                        cached.append({"bus": cur_bus, "label": cur_model or f"Harici Ekran (i2c-{cur_bus})", "pct": 100, "vcpTs": 0})
+                        cur_bus = None
+                        cur_model = ""
+                if cur_bus:
+                    cached.append({"bus": cur_bus, "label": cur_model or f"Harici Ekran (i2c-{cur_bus})", "pct": 100, "vcpTs": 0})
+            cache = {"ts": now, "buses": cached}
+            try:
+                with open(DDC_CACHE_FILE, "w", encoding="utf-8") as f:
+                    json.dump(cache, f)
+            except Exception:
+                pass
+
+    dirty = False
     out_list = []
     for entry in cached:
         bus = str(entry.get("bus", ""))
         if not bus.isdigit():
             continue
-        rc, vout = run_cmd(["ddcutil", "--bus", bus, "getvcp", "10", "--brief"], timeout=2.5)
-        pct = 100
-        if rc == 0 and vout:
-            m = re.search(r"VCP\s+10\s+C\s+(\d+)\s+(\d+)", vout)
-            if m:
-                c, mx = int(m.group(1)), int(m.group(2))
-                if mx > 0:
-                    pct = max(0, min(100, round(c / mx * 100)))
+        pct = int(entry.get("pct", 100)) if isinstance(entry.get("pct"), (int, float)) else 100
+        vcp_ts = float(entry.get("vcpTs", 0) or 0)
+        # Never poll DDC/CI getvcp every few seconds — I2C polling causes monitor blanking/flicker!
+        if allow_probe or (now - vcp_ts >= 60):
+            rc, vout = run_cmd(["ddcutil", "--bus", bus, "getvcp", "10", "--brief"], timeout=2.5)
+            if rc == 0 and vout:
+                m = re.search(r"VCP\s+10\s+C\s+(\d+)\s+(\d+)", vout)
+                if m:
+                    c, mx = int(m.group(1)), int(m.group(2))
+                    if mx > 0:
+                        pct = max(0, min(100, round(c / mx * 100)))
+            entry["pct"] = pct
+            entry["vcpTs"] = now
+            dirty = True
         out_list.append({
             "id": f"ddc:{bus}",
             "label": str(entry.get("label") or f"Ekran {bus}"),
@@ -716,6 +1201,12 @@ def _ddc_displays():
             "kind": "ddc",
             "isInternal": False,
         })
+    if dirty:
+        try:
+            with open(DDC_CACHE_FILE, "w", encoding="utf-8") as f:
+                json.dump({"ts": cache.get("ts", now), "buses": cached}, f)
+        except Exception:
+            pass
     return out_list
 
 
@@ -726,7 +1217,7 @@ def cmd_power(force_ddc=False, refresh_cache=False):
         except Exception:
             pass
 
-    # 1. Preferred: Plasma 6.2+ PowerDevil per-display D-Bus (all monitors independently!)
+    # 1. Preferred: Plasma 6.2+ PowerDevil per-display D-Bus (all monitors independently, zero I2C contention!)
     displays = _screenbrightness_displays()
 
     # 2. Add sysfs backlights if D-Bus returned nothing
@@ -744,13 +1235,19 @@ def cmd_power(force_ddc=False, refresh_cache=False):
                     "isInternal": True,
                 })
 
-    # 3. Run ddcutil external monitor scan if no external monitor yet or forced in settings
-    has_external = any(not d.get("isInternal", False) for d in displays)
-    if force_ddc or not has_external:
-        existing_labels = {str(d.get("label", "")).lower() for d in displays}
-        for dd in _ddc_displays():
-            if dd["label"].lower() not in existing_labels:
-                displays.append(dd)
+    # 3. Strictly opt-in ddcutil fallback ONLY when PowerDevil exposes no external monitors
+    #    (Running ddcutil alongside PowerDevil causes duplicate monitors like BOE/serial AND monitor flickering!)
+    has_internal = any(bool(d.get("isInternal", False)) for d in displays)
+    has_external = any(not bool(d.get("isInternal", False)) for d in displays)
+    if force_ddc and not has_external:
+        existing_labels = [str(d.get("label", "")).strip().lower() for d in displays]
+        for dd in _ddc_displays(allow_probe=refresh_cache):
+            lbl_low = dd["label"].strip().lower()
+            if has_internal and any(tok in lbl_low for tok in INTERNAL_PANEL_TOKENS):
+                continue
+            if any(lbl_low == ex or (len(lbl_low) >= 4 and (lbl_low in ex or ex in lbl_low)) for ex in existing_labels):
+                continue
+            displays.append(dd)
 
     # 4. Last-resort fallback: legacy single PowerDevil BrightnessControl
     qdbus = find_dbus_tool()
@@ -841,7 +1338,20 @@ def cmd_power_bright(disp_id, pct_str, osd_mode="0", force_ddc=False):
     elif disp_id.startswith("ddc:") and shutil.which("ddcutil"):
         bus = disp_id[4:]
         if bus.isdigit():
-            run_cmd(["ddcutil", "--bus", bus, "setvcp", "10", str(pct)], timeout=3.0)
+            rc, _ = run_cmd(["ddcutil", "--bus", bus, "setvcp", "10", str(pct)], timeout=3.0)
+            if rc == 0:
+                try:
+                    with open(DDC_CACHE_FILE, "r", encoding="utf-8") as f:
+                        cache = json.load(f)
+                    if isinstance(cache, dict) and isinstance(cache.get("buses"), list):
+                        for entry in cache["buses"]:
+                            if str(entry.get("bus", "")) == bus:
+                                entry["pct"] = pct
+                                entry["vcpTs"] = time.time()
+                        with open(DDC_CACHE_FILE, "w", encoding="utf-8") as f:
+                            json.dump(cache, f)
+                except Exception:
+                    pass
     elif disp_id.startswith("bl:") and shutil.which("brightnessctl"):
         dev = disp_id[3:]
         if re.match(r"^[A-Za-z0-9_.:-]+$", dev):
@@ -941,9 +1451,13 @@ def main():
     if c == "stats":
         out = cmd_stats()
     elif c == "media":
-        out = cmd_media()
+        sel = argv[1] if len(argv) >= 2 else ""
+        out = cmd_media(selected_id=sel)
     elif c == "media-cmd" and len(argv) >= 2:
-        out = cmd_media_action(argv[1])
+        sel = argv[2] if len(argv) >= 3 else ""
+        out = cmd_media_action(argv[1], player_id=sel)
+    elif c == "media-pos" and len(argv) >= 3:
+        out = cmd_media_pos(argv[1], argv[2])
     elif c == "audio":
         out = cmd_audio()
     elif c == "audio-vol" and len(argv) >= 4:
