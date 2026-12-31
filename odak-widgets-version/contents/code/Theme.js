@@ -31,13 +31,63 @@ function contrastText(hex) {
     return lum > 0.55 ? "#0A0A0A" : "#FFFFFF";
 }
 
+var THEME_PRESETS = [
+    {
+        id: "obsidian",
+        name: "Obsidian (Koyu)",
+        accent: "#00E599",
+        swatches: ["#08080A", "#111114", "#1E1E22", "#00E599"]
+    },
+    {
+        id: "emerald",
+        name: "Emerald Neo Focus",
+        accent: "#00F08B",
+        swatches: ["#061224", "#0B1C28", "#0B4F3F", "#00F08B"]
+    },
+    {
+        id: "cyanblue",
+        name: "Cyan-Blue Night",
+        accent: "#00C8FF",
+        swatches: ["#050C22", "#0A193B", "#0B3B9E", "#00C8FF"]
+    },
+    {
+        id: "violet",
+        name: "Violet-Indigo Study",
+        accent: "#8B4DFF",
+        swatches: ["#0B0718", "#171033", "#3D1D80", "#8B4DFF"]
+    },
+    {
+        id: "amberteal",
+        name: "Amber-Teal Balanced",
+        accent: "#EE962E",
+        swatches: ["#07181A", "#0B2C2E", "#0D5C5C", "#EE962E"]
+    },
+    {
+        id: "ocean",
+        name: "Ocean (Derin Mavi)",
+        accent: "#38BDF8",
+        swatches: ["#0B1330", "#142147", "#1D3566", "#38BDF8"]
+    },
+    {
+        id: "system",
+        name: "Açık (Sistem)",
+        accent: "#0070F3",
+        swatches: ["#F8FAFC", "#EFF3F8", "#E2E8F0", "#0070F3"]
+    }
+];
+
+function defaultAccentForTheme(mode) {
+    for (var i = 0; i < THEME_PRESETS.length; i++) {
+        if (THEME_PRESETS[i].id === mode) return THEME_PRESETS[i].accent;
+    }
+    return "#00E599";
+}
+
 function buildPalette(mode, accentInput, opacityInput) {
     var accent = safeHex(accentInput);
     var alpha = Math.max(0.35, Math.min(1.0, Number(opacityInput) || 0.90));
-    var isLight = (mode === "system");
-    var isOcean = (mode === "ocean");
 
-    if (isLight) {
+    if (mode === "system") {
         return {
             mode: "system",
             isLight: true,
@@ -55,12 +105,119 @@ function buildPalette(mode, accentInput, opacityInput) {
             textMuted: "#64748B",
             dangerBg: "#DC2626",
             onDanger: "#FFFFFF",
+            successBg: "#059669",
+            warningBg: "#D97706",
             flipBg: "#1E293B",
-            flipText: "#F8FAFC"
+            flipText: "#F8FAFC",
+            zenBg: Qt.rgba(0.96, 0.97, 0.99, 0.98)
         };
     }
 
-    if (isOcean) {
+    if (mode === "emerald") {
+        return {
+            mode: "emerald",
+            isLight: false,
+            isOcean: false,
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: Qt.rgba(0.024, 0.068, 0.135, alpha),
+            subCardBg: Qt.rgba(0.043, 0.105, 0.155, 0.90),
+            cardBorder: rgba(accent, 0.22),
+            buttonBg: Qt.rgba(0.045, 0.30, 0.24, 0.42),
+            buttonHover: Qt.rgba(0.055, 0.38, 0.30, 0.58),
+            rowAlt: Qt.rgba(0.04, 0.26, 0.22, 0.26),
+            textPrimary: "#ECFFF6",
+            textSecondary: "#9ED4BE",
+            textMuted: "#5C8D7B",
+            dangerBg: "#EF4444",
+            onDanger: "#FFFFFF",
+            successBg: "#00B871",
+            warningBg: "#F59E0B",
+            flipBg: "#0C2229",
+            flipText: "#ECFFF6",
+            zenBg: Qt.rgba(0.020, 0.055, 0.110, 0.98)
+        };
+    }
+
+    if (mode === "cyanblue") {
+        return {
+            mode: "cyanblue",
+            isLight: false,
+            isOcean: true,
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: Qt.rgba(0.020, 0.047, 0.133, alpha),
+            subCardBg: Qt.rgba(0.039, 0.098, 0.231, 0.88),
+            cardBorder: rgba(accent, 0.24),
+            buttonBg: Qt.rgba(0.045, 0.23, 0.62, 0.36),
+            buttonHover: Qt.rgba(0.060, 0.31, 0.78, 0.52),
+            rowAlt: Qt.rgba(0.06, 0.24, 0.58, 0.24),
+            textPrimary: "#E8F5FF",
+            textSecondary: "#9AC4F8",
+            textMuted: "#5C82B8",
+            dangerBg: "#EF4444",
+            onDanger: "#FFFFFF",
+            successBg: "#0EA5E9",
+            warningBg: "#3B82F6",
+            flipBg: "#0C214D",
+            flipText: "#E8F5FF",
+            zenBg: Qt.rgba(0.016, 0.038, 0.110, 0.98)
+        };
+    }
+
+    if (mode === "violet") {
+        return {
+            mode: "violet",
+            isLight: false,
+            isOcean: false,
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: Qt.rgba(0.043, 0.027, 0.094, alpha),
+            subCardBg: Qt.rgba(0.090, 0.063, 0.200, 0.88),
+            cardBorder: rgba(accent, 0.25),
+            buttonBg: Qt.rgba(0.24, 0.11, 0.50, 0.40),
+            buttonHover: Qt.rgba(0.32, 0.16, 0.65, 0.56),
+            rowAlt: Qt.rgba(0.36, 0.18, 0.72, 0.20),
+            textPrimary: "#F3EEFF",
+            textSecondary: "#BEB0E8",
+            textMuted: "#7C6CA8",
+            dangerBg: "#F43F5E",
+            onDanger: "#FFFFFF",
+            successBg: "#8B5CF6",
+            warningBg: "#A855F7",
+            flipBg: "#1D1340",
+            flipText: "#F3EEFF",
+            zenBg: Qt.rgba(0.035, 0.022, 0.080, 0.98)
+        };
+    }
+
+    if (mode === "amberteal") {
+        return {
+            mode: "amberteal",
+            isLight: false,
+            isOcean: false,
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: Qt.rgba(0.027, 0.094, 0.102, alpha),
+            subCardBg: Qt.rgba(0.043, 0.173, 0.180, 0.88),
+            cardBorder: rgba(accent, 0.24),
+            buttonBg: Qt.rgba(0.05, 0.36, 0.36, 0.44),
+            buttonHover: Qt.rgba(0.07, 0.46, 0.46, 0.60),
+            rowAlt: Qt.rgba(0.05, 0.35, 0.35, 0.24),
+            textPrimary: "#EDF7F6",
+            textSecondary: "#94C7C3",
+            textMuted: "#5C8D8A",
+            dangerBg: "#E11D48",
+            onDanger: "#FFFFFF",
+            successBg: "#14B8A6",
+            warningBg: "#F59E0B",
+            flipBg: "#0E3335",
+            flipText: "#EDF7F6",
+            zenBg: Qt.rgba(0.022, 0.078, 0.085, 0.98)
+        };
+    }
+
+    if (mode === "ocean") {
         return {
             mode: "ocean",
             isLight: false,
@@ -78,8 +235,11 @@ function buildPalette(mode, accentInput, opacityInput) {
             textMuted: "#6F82A8",
             dangerBg: "#CC3333",
             onDanger: "#FFFFFF",
+            successBg: "#10B981",
+            warningBg: "#F59E0B",
             flipBg: "#101E44",
-            flipText: "#EAF1FF"
+            flipText: "#EAF1FF",
+            zenBg: Qt.rgba(0.032, 0.058, 0.150, 0.98)
         };
     }
 
@@ -101,17 +261,21 @@ function buildPalette(mode, accentInput, opacityInput) {
         textMuted: "#71717A",
         dangerBg: "#CC3333",
         onDanger: "#FFFFFF",
+        successBg: "#00C484",
+        warningBg: "#F5A623",
         flipBg: "#1E1E24",
-        flipText: "#FFFFFF"
+        flipText: "#FFFFFF",
+        zenBg: Qt.rgba(0.02, 0.02, 0.028, 0.98)
     };
 }
 
 var ACCENT_PRESETS = [
     { name: "Zümrüt", hex: "#00E599" },
-    { name: "Camgöbeği", hex: "#50E3C2" },
+    { name: "Neo Zümrüt", hex: "#00F08B" },
+    { name: "Camgöbeği", hex: "#00C8FF" },
     { name: "Mavi", hex: "#0070F3" },
-    { name: "Mor", hex: "#7928CA" },
-    { name: "Kehribar", hex: "#F5A623" },
+    { name: "Mor", hex: "#8B4DFF" },
+    { name: "Kehribar", hex: "#EE962E" },
     { name: "Kızıl", hex: "#FF0080" },
     { name: "Beyaz", hex: "#FFFFFF" }
 ];
@@ -139,4 +303,3 @@ function atmosphericTintColor(hour, isLight) {
     if (h >= 17 && h < 20) return Qt.rgba(0.96, 0.40, 0.18, 0.10); // Gün batımı kehribar
     return Qt.rgba(0.22, 0.32, 0.72, 0.10);                        // Gece derin lacivert
 }
-

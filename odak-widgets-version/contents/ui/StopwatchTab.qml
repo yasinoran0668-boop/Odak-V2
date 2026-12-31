@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import org.kde.plasma.plasmoid
 import "../code/Theme.js" as Theme
 
 Item {
@@ -14,26 +15,84 @@ Item {
         onTriggered: view.resetArmed = false
     }
 
+    readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
     readonly property int displayPx: Math.max(46, Math.min(96, Math.round(Math.min(width / 10, height / 3.8))))
+    readonly property int flipSz: Math.max(44, Math.min(104, Math.round(Math.min(width / 10.5, height / 3.2))))
     readonly property int maxBlockW: Math.max(480, Math.min(820, Math.round(width * 0.72)))
+    readonly property var swMainParts: {
+        var base = String(hud.swDisplay || "00:00.00").split(".")[0];
+        return base.split(":");
+    }
+    readonly property string swCentis: {
+        var arr = String(hud.swDisplay || "00:00.00").split(".");
+        return arr.length > 1 ? arr[1] : "00";
+    }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 12
 
-        // Big stopwatch display
+        // Big stopwatch display (Flip or Plain based on digitStyle)
         Rectangle {
             Layout.fillWidth: true
             Layout.maximumWidth: view.maxBlockW
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredHeight: Math.max(108, Math.round(view.displayPx * 1.9))
+            Layout.preferredHeight: view.useFlip
+                ? Math.max(120, Math.round(view.flipSz * 1.45))
+                : Math.max(108, Math.round(view.displayPx * 1.9))
             radius: 12
             color: hud.palette.subCardBg
             border.width: 1
             border.color: hud.swRunning ? hud.palette.accent : hud.palette.cardBorder
 
+            RowLayout {
+                anchors.centerIn: parent
+                visible: view.useFlip
+                spacing: Math.max(8, Math.round(view.flipSz * 0.14))
+
+                FlipTimeRow {
+                    id: swFlipRow
+                    hud: view.hud
+                    parts: view.swMainParts
+                    highlightIndex: view.swMainParts.length - 1
+                    useFlip: true
+                    targetCardSize: view.flipSz
+                    availableWidth: Math.max(220, view.maxBlockW - 110)
+                    showColons: true
+                }
+
+                RowLayout {
+                    spacing: 3
+                    Layout.alignment: Qt.AlignBottom
+                    Layout.bottomMargin: 4
+                    Text {
+                        text: "."
+                        color: hud.palette.accent
+                        font.pixelSize: Math.max(20, Math.round(swFlipRow.effectiveSize * 0.5))
+                        font.bold: true
+                    }
+                    FlipDigit {
+                        digit: view.swCentis[0] || "0"
+                        cardSize: Math.max(28, Math.round(swFlipRow.effectiveSize * 0.62))
+                        cardBg: hud.palette.flipBg
+                        textColor: hud.palette.accent
+                        accentBorder: Theme.rgba(hud.palette.accent, 0.45)
+                        fastMode: true
+                    }
+                    FlipDigit {
+                        digit: view.swCentis[1] || "0"
+                        cardSize: Math.max(28, Math.round(swFlipRow.effectiveSize * 0.62))
+                        cardBg: hud.palette.flipBg
+                        textColor: hud.palette.accent
+                        accentBorder: Theme.rgba(hud.palette.accent, 0.45)
+                        fastMode: true
+                    }
+                }
+            }
+
             Text {
                 anchors.centerIn: parent
+                visible: !view.useFlip
                 text: hud.swDisplay
                 color: hud.swRunning ? hud.palette.accent : hud.palette.textPrimary
                 font.pixelSize: view.displayPx

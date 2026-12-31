@@ -10,12 +10,13 @@ Rectangle {
 
     anchors.fill: parent
     radius: 16
-    color: Qt.rgba(0.02, 0.02, 0.028, 0.98)
+    color: hud.palette.zenBg || Qt.rgba(0.02, 0.02, 0.028, 0.98)
     border.width: 1
     border.color: Theme.rgba(hud.palette.accent, 0.30)
     z: 99
     focus: visible
 
+    readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
     readonly property bool isIdle: hud.wbActive === "idle"
     readonly property bool isWorking: hud.wbActive === "work"
     readonly property bool isPomo: Boolean(Plasmoid.configuration.pomodoroEnabled)
@@ -103,11 +104,25 @@ Rectangle {
             font.letterSpacing: 2
         }
 
-        // Giant timer
+        // Giant timer (Flip or Plain)
+        FlipTimeRow {
+            visible: zen.useFlip
+            Layout.alignment: Qt.AlignHCenter
+            hud: zen.hud
+            parts: String(zen.mainTimeText || "00:00").split(":")
+            highlightIndex: String(zen.mainTimeText || "00:00").split(":").length - 1
+            accentAll: zen.isWorking
+            useFlip: true
+            targetCardSize: Math.max(60, Math.min(110, Math.round(zen.width / 8.5)))
+            availableWidth: Math.max(240, zen.width - 72)
+            showColons: true
+        }
+
         Text {
+            visible: !zen.useFlip
             Layout.alignment: Qt.AlignHCenter
             text: zen.mainTimeText
-            color: zen.isWorking ? hud.palette.accent : "#FFFFFF"
+            color: zen.isWorking ? hud.palette.accent : hud.palette.textPrimary
             font.pixelSize: 78
             font.bold: true
             font.family: "monospace"

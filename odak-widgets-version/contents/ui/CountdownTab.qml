@@ -60,6 +60,7 @@ Item {
                                 cardBg: hud.palette.flipBg
                                 textColor: modelData.hi ? hud.palette.accent : hud.palette.flipText
                                 accentBorder: modelData.hi ? Theme.rgba(hud.palette.accent, 0.45) : "transparent"
+                                fastMode: modelData.label === "MS" || modelData.label === "SALİSE"
                             }
                         }
                     }

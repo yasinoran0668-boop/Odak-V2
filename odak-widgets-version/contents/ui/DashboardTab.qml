@@ -954,21 +954,20 @@ Item {
         Item {
             id: clockCardRoot
             anchors.fill: parent
-            readonly property int digitSz: Math.max(32, Math.min(62, Math.round(Math.min(width / 8.8, height / 2.6))))
+            readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
+            readonly property int digitSz: Math.max(32, Math.min(64, Math.round(Math.min(width / 8.8, height / 2.5))))
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 6
-                RowLayout {
+                FlipTimeRow {
                     Layout.alignment: Qt.AlignHCenter
-                    spacing: 4
-                    FlipDigit { digit: hud.clockHours[0]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
-                    FlipDigit { digit: hud.clockHours[1]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
-                    Text { text: ":"; color: hud.palette.textMuted; font.pixelSize: Math.max(22, Math.round(clockCardRoot.digitSz * 0.6)); font.bold: true }
-                    FlipDigit { digit: hud.clockMinutes[0]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
-                    FlipDigit { digit: hud.clockMinutes[1]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
-                    Text { text: ":"; color: hud.palette.textMuted; font.pixelSize: Math.max(22, Math.round(clockCardRoot.digitSz * 0.6)); font.bold: true }
-                    FlipDigit { digit: hud.clockSeconds[0]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.accent; accentBorder: Theme.rgba(hud.palette.accent, 0.45) }
-                    FlipDigit { digit: hud.clockSeconds[1]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.accent; accentBorder: Theme.rgba(hud.palette.accent, 0.45) }
+                    hud: view.hud
+                    parts: [hud.clockHours, hud.clockMinutes, hud.clockSeconds]
+                    highlightIndex: 2
+                    useFlip: clockCardRoot.useFlip
+                    targetCardSize: clockCardRoot.digitSz
+                    availableWidth: Math.max(160, clockCardRoot.width - 24)
+                    showColons: true
                 }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
@@ -985,10 +984,23 @@ Item {
     Component {
         id: compCountdown
         Item {
+            id: cdCardRoot
             anchors.fill: parent
+            readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
+            readonly property bool showMs: Boolean(Plasmoid.configuration.showMilliseconds)
+            readonly property var cdParts: {
+                var arr = [hud.countdown.days, hud.countdown.hours, hud.countdown.minutes, hud.countdown.seconds];
+                if (showMs) arr.push(hud.countdown.centis);
+                return arr;
+            }
+            readonly property var cdLabels: {
+                var arr = [hud.tr("DAYS"), hud.tr("HOURS"), hud.tr("MINUTES"), hud.tr("SECONDS")];
+                if (showMs) arr.push(hud.uiLang === "en" ? "MS" : "SAL");
+                return arr;
+            }
             ColumnLayout {
                 anchors.centerIn: parent
-                width: parent.width - 28
+                width: parent.width - 24
                 spacing: 8
 
                 Text {
@@ -999,43 +1011,20 @@ Item {
                     font.bold: true
                     font.letterSpacing: 1.4
                 }
-                RowLayout {
+
+                FlipTimeRow {
                     Layout.alignment: Qt.AlignHCenter
-                    spacing: 10
-                    Repeater {
-                        model: [
-                            { l: hud.tr("DAYS"), v: hud.countdown.days, hi: false },
-                            { l: hud.tr("HOURS"), v: hud.countdown.hours, hi: false },
-                            { l: hud.tr("MINUTES"), v: hud.countdown.minutes, hi: false },
-                            { l: hud.tr("SECONDS"), v: hud.countdown.seconds, hi: true }
-                        ]
-                        delegate: ColumnLayout {
-                            required property var modelData
-                            spacing: 2
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: modelData.v
-                                color: modelData.hi ? hud.palette.accent : hud.palette.textPrimary
-                                font.pixelSize: hud.fs(28)
-                                font.bold: true
-                                font.family: "monospace"
-                            }
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: modelData.l
-                                color: modelData.hi ? hud.palette.accent : hud.palette.textMuted
-                                font.pixelSize: hud.fs(11)
-                                font.bold: true
-                            }
-                        }
-                    }
-                    ColumnLayout {
-                        visible: Boolean(Plasmoid.configuration.showMilliseconds)
-                        spacing: 2
-                        Text { Layout.alignment: Qt.AlignHCenter; text: hud.countdown.centis; color: hud.palette.accent; font.pixelSize: hud.fs(24); font.bold: true; font.family: "monospace" }
-                        Text { Layout.alignment: Qt.AlignHCenter; text: hud.uiLang === "en" ? "MS" : "SAL"; color: hud.palette.textMuted; font.pixelSize: hud.fs(11) }
-                    }
+                    hud: view.hud
+                    parts: cdCardRoot.cdParts
+                    labels: cdCardRoot.cdLabels
+                    highlightIndex: cdCardRoot.cdParts.length - 1
+                    fastFromIndex: cdCardRoot.showMs ? 4 : -1
+                    useFlip: cdCardRoot.useFlip
+                    showColons: false
+                    targetCardSize: Math.max(24, Math.min(54, Math.round(cdCardRoot.height / 3.4)))
+                    availableWidth: Math.max(160, cdCardRoot.width - 24)
                 }
+
                 Rectangle {
                     Layout.fillWidth: true
                     height: 6; radius: 3; color: hud.palette.rowAlt
@@ -1107,9 +1096,14 @@ Item {
     Component {
         id: compFocus
         ColumnLayout {
+            id: focusCardRoot
             anchors.fill: parent
             anchors.margins: 12
             spacing: 8
+            readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
+            readonly property string rawTime: Plasmoid.configuration.pomodoroEnabled
+                ? hud.wbPhaseRemaining
+                : Format.formatHms(hud.wbActive === "break" ? hud.wbBreakMs : hud.wbWorkMs)
             RowLayout {
                 Layout.fillWidth: true
                 Text { text: hud.tr("FOCUS") + " · " + (Plasmoid.configuration.activeSubject || "-"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
@@ -1125,9 +1119,23 @@ Item {
                 }
             }
 
-            Text {
+            FlipTimeRow {
+                visible: focusCardRoot.useFlip
                 Layout.alignment: Qt.AlignHCenter
-                text: Plasmoid.configuration.pomodoroEnabled ? hud.wbPhaseRemaining : Format.formatHms(hud.wbActive === "break" ? hud.wbBreakMs : hud.wbWorkMs)
+                hud: view.hud
+                parts: String(focusCardRoot.rawTime || "00:00").split(":")
+                highlightIndex: String(focusCardRoot.rawTime || "00:00").split(":").length - 1
+                accentAll: hud.wbActive === "work"
+                useFlip: true
+                targetCardSize: Math.max(28, Math.min(54, Math.round(focusCardRoot.height / 4.5)))
+                availableWidth: Math.max(150, focusCardRoot.width - 24)
+                showColons: true
+            }
+
+            Text {
+                visible: !focusCardRoot.useFlip
+                Layout.alignment: Qt.AlignHCenter
+                text: focusCardRoot.rawTime
                 color: hud.wbActive === "work" ? hud.palette.accent : hud.palette.textPrimary
                 font.pixelSize: hud.fs(42)
                 font.bold: true
@@ -1452,11 +1460,58 @@ Item {
     Component {
         id: compStopwatch
         ColumnLayout {
+            id: swCardRoot
             anchors.fill: parent
             anchors.margins: 12
             spacing: 6
+            readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
+            readonly property var swParts: String(hud.swDisplay || "00:00.00").split(".")[0].split(":")
+            readonly property string swCentis: {
+                var arr = String(hud.swDisplay || "00:00.00").split(".");
+                return arr.length > 1 ? arr[1] : "00";
+            }
             Text { text: hud.tr("STOPWATCH"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
+            RowLayout {
+                visible: swCardRoot.useFlip
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 4
+                FlipTimeRow {
+                    id: swMiniFlip
+                    hud: view.hud
+                    parts: swCardRoot.swParts
+                    highlightIndex: swCardRoot.swParts.length - 1
+                    accentAll: hud.swRunning
+                    useFlip: true
+                    targetCardSize: Math.max(26, Math.min(46, Math.round(swCardRoot.height / 5.0)))
+                    availableWidth: Math.max(120, swCardRoot.width - 78)
+                    showColons: true
+                }
+                Text {
+                    text: "."
+                    color: hud.palette.accent
+                    font.pixelSize: Math.max(14, Math.round(swMiniFlip.effectiveSize * 0.48))
+                    font.bold: true
+                    Layout.alignment: Qt.AlignBottom
+                }
+                FlipDigit {
+                    digit: swCardRoot.swCentis[0] || "0"
+                    cardSize: Math.max(20, Math.round(swMiniFlip.effectiveSize * 0.65))
+                    cardBg: hud.palette.flipBg
+                    textColor: hud.palette.accent
+                    accentBorder: Theme.rgba(hud.palette.accent, 0.45)
+                    fastMode: true
+                }
+                FlipDigit {
+                    digit: swCardRoot.swCentis[1] || "0"
+                    cardSize: Math.max(20, Math.round(swMiniFlip.effectiveSize * 0.65))
+                    cardBg: hud.palette.flipBg
+                    textColor: hud.palette.accent
+                    accentBorder: Theme.rgba(hud.palette.accent, 0.45)
+                    fastMode: true
+                }
+            }
             Text {
+                visible: !swCardRoot.useFlip
                 Layout.alignment: Qt.AlignHCenter
                 text: hud.swDisplay
                 color: hud.swRunning ? hud.palette.accent : hud.palette.textPrimary

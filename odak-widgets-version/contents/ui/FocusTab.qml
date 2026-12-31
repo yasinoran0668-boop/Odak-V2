@@ -28,9 +28,12 @@ Item {
         onTriggered: view.resetArmed = false
     }
 
+    readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
     readonly property int blockMaxW: Math.max(480, Math.min(920, Math.round(width * 0.78)))
     readonly property int pomoPx: Math.max(52, Math.min(112, Math.round(Math.min(width / 10, height / 3.4))))
     readonly property int freePx: Math.max(36, Math.min(78, Math.round(Math.min(width / 14, height / 4.2))))
+    readonly property int pomoFlipSz: Math.max(56, Math.min(118, Math.round(Math.min(width / 9.0, height / 3.1))))
+    readonly property int freeFlipSz: Math.max(40, Math.min(82, Math.round(Math.min(width / 14.5, height / 3.8))))
 
     ColumnLayout {
         anchors.fill: parent
@@ -193,7 +196,21 @@ Item {
                     font.letterSpacing: 1.4
                 }
 
+                FlipTimeRow {
+                    visible: view.useFlip
+                    Layout.alignment: Qt.AlignHCenter
+                    hud: view.hud
+                    parts: String(hud.wbPhaseRemaining || "25:00").split(":")
+                    highlightIndex: view.isIdle ? 1 : -1
+                    accentAll: !view.isIdle
+                    useFlip: true
+                    targetCardSize: view.pomoFlipSz
+                    availableWidth: Math.max(220, view.blockMaxW - 60)
+                    showColons: true
+                }
+
                 Text {
+                    visible: !view.useFlip
                     Layout.alignment: Qt.AlignHCenter
                     text: hud.wbPhaseRemaining
                     color: !view.isIdle ? hud.palette.accent : hud.palette.textPrimary
@@ -270,7 +287,20 @@ Item {
                             font.bold: true
                             font.letterSpacing: 1.6
                         }
+                        FlipTimeRow {
+                            visible: view.useFlip
+                            Layout.alignment: Qt.AlignHCenter
+                            hud: view.hud
+                            parts: Format.formatHms(modelData.ms).split(":")
+                            highlightIndex: 2
+                            accentAll: modelData.act
+                            useFlip: true
+                            targetCardSize: view.freeFlipSz
+                            availableWidth: Math.max(160, Math.round(view.blockMaxW / 2) - 36)
+                            showColons: true
+                        }
                         Text {
+                            visible: !view.useFlip
                             Layout.alignment: Qt.AlignHCenter
                             text: Format.formatHms(modelData.ms)
                             color: modelData.act ? hud.palette.accent : hud.palette.textPrimary
