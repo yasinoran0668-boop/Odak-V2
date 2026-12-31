@@ -3,6 +3,7 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import "../code/Theme.js" as Theme
 import "../code/Format.js" as Format
+import "../code/QuoteLibrary.js" as QuoteLib
 
 PlasmoidItem {
     id: root
@@ -15,20 +16,24 @@ PlasmoidItem {
         Plasmoid.configuration.cardOpacity
     )
 
-    // Preferred sizing (desktop floating HUD vs panel popup)
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Horizontal ||
                              Plasmoid.formFactor === PlasmaCore.Types.Vertical
                              ? compactRepresentation : fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    // Zen mode overlay flag
+    // Overlays & toast notification banner
     property bool zenOpen: false
+    property bool shortcutsOpen: false
+    property string toastText: ""
+    property bool toastVisible: false
+    property string lastPrayerAlertKey: ""
 
     // Live ticker state
     property var countdown: Format.computeCountdown(
         Plasmoid.configuration.startTimestamp,
         Plasmoid.configuration.targetTimestamp
     )
+    property int currentHour: (new Date()).getHours()
     property string clockHours: "00"
     property string clockMinutes: "00"
     property string clockSeconds: "00"
@@ -40,7 +45,7 @@ PlasmoidItem {
     property int clockWeekOfYear: 1
     property string clockTimeZone: "UTC+03:00"
 
-    // Stopwatch in-memory state (persisted to Plasmoid.configuration)
+    // Stopwatch in-memory state (persisted)
     property bool swRunning: Boolean(Plasmoid.configuration.swRunning)
     property double swElapsedMs: Number(Plasmoid.configuration.swElapsedMs) || 0
     property double swLastTs: swRunning && Plasmoid.configuration.swStartTs > 0
@@ -59,9 +64,23 @@ PlasmoidItem {
     property bool pomoBreakIsLong: Boolean(Plasmoid.configuration.pomoBreakIsLong)
     property string pomoResumePhase: Plasmoid.configuration.pomoResumePhase === "break" ? "break" : "work"
 
-    // Quote rotation
-    property int quoteIdx: 0
-    readonly property var currentQuote: Format.getQuote(uiLang, quoteIdx)
+    // Curated Quote Library (500+ TR archive + stoic/builder/cosmic/intensity/adaptive)
+    property var currentQuote: Format.getQuote(uiLang, 0)
+
+    function refreshQuote() {
+        var arch = String(Plasmoid.configuration.quoteArchetype || "adaptive");
+        var prevTxt = currentQuote ? String(currentQuote.text || "") : "";
+        var picked = QuoteLib.getCuratedQuote(arch, countdown.expired ? 1.0 : countdown.ratio, prevTxt, uiLang);
+        if (picked && picked.text) {
+            currentQuote = picked;
+        } else {
+            currentQuote = Format.getQuote(uiLang, Math.floor(Math.random() * 6));
+        }
+    }
+
+    function nextQuote() {
+        refreshQuote();
+    }
 
     // Derived Focus / Pomodoro display metrics
     readonly property string wbPhase: wbActive === "idle" ? pomoResumePhase : wbActive
@@ -73,7 +92,7 @@ PlasmoidItem {
     readonly property string wbPhaseRemaining: Format.formatCountdownMs(wbTargetMs - pomoPhaseMs)
     readonly property double wbPhaseProgress: Math.max(0, Math.min(1, pomoPhaseMs / Math.max(1, wbTargetMs)))
 
-    // Live subjects, logs & v2.1.0 stores
+    // Live subjects, logs & v2.2.0 stores
     property var subjectsList: Format.safeJsonParse(
         Plasmoid.configuration.subjectsJson,
         ["Matematik", "Fizik", "Türkçe", "Kimya", "Biyoloji", "Tarih", "Coğrafya", "İngilizce"]
@@ -97,17 +116,78 @@ PlasmoidItem {
     property bool prayerLoading: false
     property int prayerTick: 0
 
-    // Customizable Dashboard layout (order, visibility, half/full width)
+    // Toast notification banner (crash-proof on all Plasma 6 installs)
+    function showToast(msg) {
+        toastText = String(msg || "");
+        toastVisible = toastText.length > 0;
+        if (toastVisible) toastTimer.restart();
+    }
+
+    // Complete 16-widget Dashboard registry matching Odak Web
     readonly property var defaultDashboardLayout: [
-        { id: "today", visible: true, full: false },
-        { id: "questions", visible: true, full: false },
-        { id: "weather", visible: true, full: false },
-        { id: "prayer", visible: true, full: false },
-        { id: "intentions", visible: true, full: false },
-        { id: "calculator", visible: true, full: false },
-        { id: "topics", visible: true, full: false },
-        { id: "goals", visible: true, full: false }
+        { id: "clock", visible: true, full: false, h: "s" },
+        { id: "countdown", visible: true, full: false, h: "s" },
+        { id: "today", visible: true, full: false, h: "m" },
+        { id: "focus", visible: true, full: false, h: "m" },
+        { id: "calendar", visible: false, full: false, h: "m" },
+        { id: "tasks", visible: false, full: false, h: "m" },
+        { id: "stopwatch", visible: false, full: false, h: "m" },
+        { id: "progress", visible: false, full: false, h: "m" },
+        { id: "weather", visible: false, full: false, h: "s" },
+        { id: "prayer", visible: false, full: false, h: "s" },
+        { id: "calculator", visible: false, full: false, h: "l" },
+        { id: "goals", visible: false, full: false, h: "m" },
+        { id: "intentions", visible: false, full: false, h: "m" },
+        { id: "topics", visible: false, full: false, h: "m" },
+        { id: "questions", visible: false, full: false, h: "s" },
+        { id: "ambient", visible: false, full: false, h: "s" }
     ]
+
+    function buildPreset(ids, overrides) {
+        var ov = overrides || {};
+        var visMap = {};
+        var out = [];
+        var i;
+        for (i = 0; i < ids.length; i++) {
+            var id = ids[i];
+            visMap[id] = true;
+            var cfg = ov[id] || {};
+            out.push({
+                id: id,
+                visible: true,
+                full: Boolean(cfg.full),
+                h: cfg.h || defaultHeightFor(id)
+            });
+        }
+        for (i = 0; i < defaultDashboardLayout.length; i++) {
+            var def = defaultDashboardLayout[i];
+            if (!visMap[def.id]) {
+                out.push({ id: def.id, visible: false, full: false, h: def.h });
+            }
+        }
+        return out;
+    }
+
+    function defaultHeightFor(id) {
+        for (var i = 0; i < defaultDashboardLayout.length; i++) {
+            if (defaultDashboardLayout[i].id === id) return defaultDashboardLayout[i].h;
+        }
+        return "m";
+    }
+
+    readonly property var builtinDashboardPresets: [
+        { id: "preset_default", name: uiLang === "en" ? "Default" : "Varsayılan", builtin: true, layout: defaultDashboardLayout },
+        { id: "preset_library", name: uiLang === "en" ? "Library" : "Kütüphane", builtin: true,
+          layout: buildPreset(["focus", "today", "intentions", "questions", "ambient"], { focus: { h: "m" }, today: { h: "m" } }) },
+        { id: "preset_exam", name: uiLang === "en" ? "Mock Exam" : "Deneme Sınavı", builtin: true,
+          layout: buildPreset(["stopwatch", "calculator", "questions", "topics", "progress"], { calculator: { h: "l" } }) },
+        { id: "preset_morning", name: uiLang === "en" ? "Morning" : "Sabah Rutini", builtin: true,
+          layout: buildPreset(["clock", "weather", "prayer", "intentions", "goals", "topics"], { clock: { h: "s" }, weather: { h: "s" }, prayer: { h: "s" } }) },
+        { id: "preset_weather_prayer", name: uiLang === "en" ? "Weather & Prayer" : "Hava & Ezan", builtin: true,
+          layout: buildPreset(["weather", "prayer"], { weather: { h: "m" }, prayer: { h: "m" } }) }
+    ]
+
+    property var customDashboardProfiles: Format.safeJsonParse(Plasmoid.configuration.dashboardProfilesJson, [])
     property var dashboardLayout: normalizeDashboardLayout(
         Format.safeJsonParse(Plasmoid.configuration.dashboardLayoutJson, defaultDashboardLayout)
     )
@@ -122,21 +202,24 @@ PlasmoidItem {
                 var item = raw[i];
                 if (!item || !item.id || seen[item.id]) continue;
                 var valid = false;
+                var defH = "m";
                 for (var j = 0; j < defs.length; j++) {
-                    if (defs[j].id === item.id) { valid = true; break; }
+                    if (defs[j].id === item.id) { valid = true; defH = defs[j].h; break; }
                 }
                 if (!valid) continue;
                 seen[item.id] = true;
+                var hh = (item.h === "s" || item.h === "m" || item.h === "l") ? item.h : defH;
                 out.push({
                     id: String(item.id),
                     visible: item.visible !== false,
-                    full: Boolean(item.full)
+                    full: Boolean(item.full),
+                    h: hh
                 });
             }
         }
         for (i = 0; i < defs.length; i++) {
             if (!seen[defs[i].id]) {
-                out.push({ id: defs[i].id, visible: true, full: false });
+                out.push({ id: defs[i].id, visible: defs[i].visible, full: false, h: defs[i].h });
             }
         }
         return out;
@@ -151,11 +234,7 @@ PlasmoidItem {
         var next = [];
         for (var i = 0; i < dashboardLayout.length; i++) {
             var w = dashboardLayout[i];
-            next.push({
-                id: w.id,
-                visible: w.id === id ? Boolean(vis) : w.visible,
-                full: w.full
-            });
+            next.push({ id: w.id, visible: w.id === id ? Boolean(vis) : w.visible, full: w.full, h: w.h });
         }
         saveDashboardLayout(next);
     }
@@ -164,11 +243,17 @@ PlasmoidItem {
         var next = [];
         for (var i = 0; i < dashboardLayout.length; i++) {
             var w = dashboardLayout[i];
-            next.push({
-                id: w.id,
-                visible: w.visible,
-                full: w.id === id ? !w.full : w.full
-            });
+            next.push({ id: w.id, visible: w.visible, full: w.id === id ? !w.full : w.full, h: w.h });
+        }
+        saveDashboardLayout(next);
+    }
+
+    function cycleDashboardWidgetHeight(id) {
+        var order = { s: "m", m: "l", l: "s" };
+        var next = [];
+        for (var i = 0; i < dashboardLayout.length; i++) {
+            var w = dashboardLayout[i];
+            next.push({ id: w.id, visible: w.visible, full: w.full, h: w.id === id ? (order[w.h] || "m") : w.h });
         }
         saveDashboardLayout(next);
     }
@@ -197,15 +282,41 @@ PlasmoidItem {
     }
 
     function resetDashboardLayout() {
-        var next = [];
-        for (var i = 0; i < defaultDashboardLayout.length; i++) {
-            next.push({
-                id: defaultDashboardLayout[i].id,
-                visible: true,
-                full: false
-            });
+        saveDashboardLayout(normalizeDashboardLayout(defaultDashboardLayout));
+    }
+
+    function applyDashboardProfile(layoutArr) {
+        saveDashboardLayout(normalizeDashboardLayout(layoutArr));
+    }
+
+    function saveDashboardProfile(name) {
+        var clean = String(name || "").trim().slice(0, 28);
+        if (!clean) return false;
+        var existing = Array.isArray(customDashboardProfiles) ? customDashboardProfiles.slice() : [];
+        var next = [{
+            id: "cp_" + Date.now().toString(36),
+            name: clean,
+            builtin: false,
+            layout: dashboardLayout.slice()
+        }];
+        for (var i = 0; i < existing.length && next.length < 6; i++) {
+            if (String(existing[i].name || "").toLowerCase() !== clean.toLowerCase()) {
+                next.push(existing[i]);
+            }
         }
-        saveDashboardLayout(next);
+        customDashboardProfiles = next;
+        Plasmoid.configuration.dashboardProfilesJson = JSON.stringify(next);
+        return true;
+    }
+
+    function deleteDashboardProfile(id) {
+        var next = [];
+        var list = Array.isArray(customDashboardProfiles) ? customDashboardProfiles : [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id !== id) next.push(list[i]);
+        }
+        customDashboardProfiles = next;
+        Plasmoid.configuration.dashboardProfilesJson = JSON.stringify(next);
     }
 
     // Helper for translation
@@ -226,6 +337,7 @@ PlasmoidItem {
     function refreshClock() {
         var now = new Date();
         var h24 = now.getHours();
+        currentHour = h24;
         var h12 = (h24 % 12 === 0) ? 12 : (h24 % 12);
         var use24 = Plasmoid.configuration.hourFormat24 !== false;
         clockHours = Format.pad2(use24 ? h24 : h12);
@@ -242,7 +354,36 @@ PlasmoidItem {
         var oH = Math.floor(Math.abs(offsetMin) / 60);
         var oM = Math.abs(offsetMin) % 60;
         clockTimeZone = "UTC" + sign + Format.pad2(oH) + ":" + Format.pad2(oM);
-        if (now.getSeconds() === 0) prayerTick += 1;
+        if (now.getSeconds() === 0) {
+            prayerTick += 1;
+            checkPrayerAlert(now);
+        }
+    }
+
+    function checkPrayerAlert(now) {
+        if (!Boolean(Plasmoid.configuration.prayerNotifyEnabled)) return;
+        if (!prayerData || !prayerData.timings) return;
+        var order = [
+            { k: "Fajr", l: uiLang === "en" ? "Fajr" : "İmsak" },
+            { k: "Dhuhr", l: uiLang === "en" ? "Dhuhr" : "Öğle" },
+            { k: "Asr", l: uiLang === "en" ? "Asr" : "İkindi" },
+            { k: "Maghrib", l: uiLang === "en" ? "Maghrib" : "Akşam" },
+            { k: "Isha", l: uiLang === "en" ? "Isha" : "Yatsı" }
+        ];
+        var nowMin = now.getHours() * 60 + now.getMinutes();
+        var todayK = Format.dayKey(now);
+        for (var i = 0; i < order.length; i++) {
+            var raw = String(prayerData.timings[order[i].k] || "").slice(0, 5);
+            var p = raw.split(":");
+            if (p.length !== 2) continue;
+            var pm = parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
+            var diff = pm - nowMin;
+            var alertKey = todayK + "_" + order[i].k;
+            if (diff === 5 && lastPrayerAlertKey !== alertKey) {
+                lastPrayerAlertKey = alertKey;
+                showToast((uiLang === "en" ? "5 min until " : "Ezan vaktine 5 dk: ") + order[i].l + " (" + raw + ")");
+            }
+        }
     }
 
     function persistTimers() {
@@ -278,7 +419,6 @@ PlasmoidItem {
         Plasmoid.configuration.activeSubject = clean;
     }
 
-    // Multi-goal countdowns
     function addGoal(title, targetDate) {
         var t = String(title || "").trim();
         var d = String(targetDate || "").trim();
@@ -299,7 +439,6 @@ PlasmoidItem {
         Plasmoid.configuration.goalsJson = JSON.stringify(next);
     }
 
-    // Mock exams
     function addExam(name, netVal, dateStr) {
         var n = String(name || "").trim();
         var net = parseFloat(String(netVal || "").replace(",", "."));
@@ -321,17 +460,11 @@ PlasmoidItem {
         Plasmoid.configuration.examsJson = JSON.stringify(next);
     }
 
-    // Calendar custom events
     function addEvent(dateKey, title, yearly) {
         var t = String(title || "").trim();
         if (!t || !Format.parseDate(dateKey)) return false;
         var next = eventsList.slice();
-        next.push({
-            id: "ev_" + Date.now().toString(36),
-            date: dateKey,
-            title: t,
-            yearly: Boolean(yearly)
-        });
+        next.push({ id: "ev_" + Date.now().toString(36), date: dateKey, title: t, yearly: Boolean(yearly) });
         eventsList = next;
         Plasmoid.configuration.eventsJson = JSON.stringify(next);
         return true;
@@ -346,7 +479,6 @@ PlasmoidItem {
         Plasmoid.configuration.eventsJson = JSON.stringify(next);
     }
 
-    // Daily intentions & priority checklist (auto-resets per day)
     function ensureTodayIntentions() {
         var todayK = Format.dayKey(new Date());
         if (!intentionsObj || intentionsObj.date !== todayK) {
@@ -379,11 +511,7 @@ PlasmoidItem {
         var obj = ensureTodayIntentions();
         for (var i = 0; i < obj.priorities.length; i++) {
             if (obj.priorities[i].id === id) {
-                obj.priorities[i] = {
-                    id: obj.priorities[i].id,
-                    text: obj.priorities[i].text,
-                    done: !obj.priorities[i].done
-                };
+                obj.priorities[i] = { id: obj.priorities[i].id, text: obj.priorities[i].text, done: !obj.priorities[i].done };
             }
         }
         intentionsObj = obj;
@@ -401,34 +529,20 @@ PlasmoidItem {
         Plasmoid.configuration.intentionsJson = JSON.stringify(obj);
     }
 
-    // Question counter
     function addQuestionDelta(delta) {
         var todayK = Format.dayKey(new Date());
         var copy = {};
         for (var k in questionLogMap) copy[k] = Number(questionLogMap[k]) || 0;
-        var cur = copy[todayK] || 0;
-        copy[todayK] = Math.max(0, cur + (Number(delta) || 0));
+        copy[todayK] = Math.max(0, (copy[todayK] || 0) + (Number(delta) || 0));
         questionLogMap = copy;
         Plasmoid.configuration.questionLogJson = JSON.stringify(copy);
     }
 
-    function todayQuestions() {
-        var todayK = Format.dayKey(new Date());
-        return Number(questionLogMap[todayK]) || 0;
-    }
-
-    // Spaced repetition topics (1-3-7-14-30 days)
     function addTopic(name, subject) {
         var n = String(name || "").trim();
         if (!n) return false;
         var s = String(subject || Plasmoid.configuration.activeSubject || "Genel").trim();
-        var next = [{
-            id: "t_" + Date.now().toString(36),
-            name: n,
-            subject: s,
-            stage: 0,
-            nextReview: Format.nextReviewDate(0)
-        }];
+        var next = [{ id: "t_" + Date.now().toString(36), name: n, subject: s, stage: 0, nextReview: Format.nextReviewDate(0) }];
         for (var i = 0; i < topicsList.length; i++) next.push(topicsList[i]);
         topicsList = next;
         Plasmoid.configuration.topicsJson = JSON.stringify(next);
@@ -442,11 +556,8 @@ PlasmoidItem {
             if (item.id === id) {
                 var nextStage = Math.min(4, (Number(item.stage) || 0) + 1);
                 next.push({
-                    id: item.id,
-                    name: item.name,
-                    subject: item.subject,
-                    stage: nextStage,
-                    nextReview: Format.nextReviewDate(nextStage)
+                    id: item.id, name: item.name, subject: item.subject,
+                    stage: nextStage, nextReview: Format.nextReviewDate(nextStage)
                 });
             } else {
                 next.push(item);
@@ -454,6 +565,14 @@ PlasmoidItem {
         }
         topicsList = next;
         Plasmoid.configuration.topicsJson = JSON.stringify(next);
+    }
+
+    function addTopicToCalendar(topicItem) {
+        if (!topicItem || !topicItem.nextReview) return;
+        var title = (uiLang === "en" ? "Review: " : "Tekrar: ") + String(topicItem.name || "");
+        if (addEvent(topicItem.nextReview, title, false)) {
+            showToast((uiLang === "en" ? "Added to Calendar: " : "Takvime eklendi: ") + topicItem.nextReview);
+        }
     }
 
     function deleteTopic(id) {
@@ -488,9 +607,7 @@ PlasmoidItem {
                     var parsed = Format.safeJsonParse(xhr.responseText, null);
                     if (parsed && parsed.current) {
                         var data = {
-                            ts: Date.now(),
-                            lat: lat,
-                            lon: lon,
+                            ts: Date.now(), lat: lat, lon: lon,
                             city: Plasmoid.configuration.cityName || "İstanbul",
                             temp: Math.round(Number(parsed.current.temperature_2m)),
                             feels: Math.round(Number(parsed.current.apparent_temperature)),
@@ -520,9 +637,7 @@ PlasmoidItem {
         prayerLoading = true;
         var dStr = Format.pad2(today.getDate()) + "-" + Format.pad2(today.getMonth() + 1) + "-" + today.getFullYear();
         var url = "https://api.aladhan.com/v1/timings/" + dStr
-            + "?latitude=" + lat.toFixed(4)
-            + "&longitude=" + lon.toFixed(4)
-            + "&method=13";
+            + "?latitude=" + lat.toFixed(4) + "&longitude=" + lon.toFixed(4) + "&method=13";
         var xhr = new XMLHttpRequest();
         xhr.open("GET", url);
         xhr.onreadystatechange = function() {
@@ -533,9 +648,7 @@ PlasmoidItem {
                     if (parsed && parsed.data && parsed.data.timings) {
                         var t = parsed.data.timings;
                         var data = {
-                            date: todayK,
-                            lat: lat,
-                            lon: lon,
+                            date: todayK, lat: lat, lon: lon,
                             city: Plasmoid.configuration.cityName || "İstanbul",
                             timings: {
                                 Fajr: String(t.Fajr || "").slice(0, 5),
@@ -593,10 +706,16 @@ PlasmoidItem {
                         var perSet = Math.max(2, Number(Plasmoid.configuration.pomodoroSessionsPerSet) || 4);
                         pomoBreakIsLong = (pomoCompleted % perSet === 0);
                         wbActive = "break";
+                        if (Boolean(Plasmoid.configuration.pomodoroNotify)) {
+                            showToast(uiLang === "en" ? "Work session done — take a break!" : "Çalışma bitti — mola zamanı!");
+                        }
                     } else {
                         wbBreakMs += rem;
                         dailyLogsJsonLive = Format.addDailySeconds(dailyLogsJsonLive, key, "break", rem / 1000, false);
                         wbActive = "work";
+                        if (Boolean(Plasmoid.configuration.pomodoroNotify)) {
+                            showToast(uiLang === "en" ? "Break finished — back to focus!" : "Mola bitti — odağa dön!");
+                        }
                     }
                     delta -= rem;
                     pomoPhaseMs = 0;
@@ -638,19 +757,11 @@ PlasmoidItem {
         }
     }
 
-    function pauseFocus() {
-        switchFocus("idle");
-    }
+    function pauseFocus() { switchFocus("idle"); }
 
     function resetFocus() {
-        wbWorkMs = 0;
-        wbBreakMs = 0;
-        wbActive = "idle";
-        wbLastTs = 0;
-        pomoPhaseMs = 0;
-        pomoCompleted = 0;
-        pomoBreakIsLong = false;
-        pomoResumePhase = "work";
+        wbWorkMs = 0; wbBreakMs = 0; wbActive = "idle"; wbLastTs = 0;
+        pomoPhaseMs = 0; pomoCompleted = 0; pomoBreakIsLong = false; pomoResumePhase = "work";
         persistTimers();
     }
 
@@ -663,78 +774,49 @@ PlasmoidItem {
         persistTimers();
     }
 
-    function startStopwatch() {
-        swRunning = true;
-        swLastTs = Date.now();
-        persistTimers();
-    }
+    function startStopwatch() { swRunning = true; swLastTs = Date.now(); persistTimers(); }
 
     function pauseStopwatch() {
         if (swRunning) {
             var now = Date.now();
             swElapsedMs += Math.max(0, now - (swLastTs || now));
         }
-        swRunning = false;
-        swLastTs = 0;
-        swDisplay = Format.formatSplit(swElapsedMs);
-        persistTimers();
+        swRunning = false; swLastTs = 0; swDisplay = Format.formatSplit(swElapsedMs); persistTimers();
     }
 
     function resetStopwatch() {
-        swRunning = false;
-        swElapsedMs = 0;
-        swLastTs = 0;
-        swLaps = [];
-        swDisplay = Format.formatSplit(0);
-        persistTimers();
+        swRunning = false; swElapsedMs = 0; swLastTs = 0; swLaps = []; swDisplay = Format.formatSplit(0); persistTimers();
     }
 
     function lapStopwatch() {
         if (!swRunning) return;
         var prevTotal = swLaps.length > 0 ? (Number(swLaps[0].rawTotal) || 0) : 0;
         var split = Math.max(0, swElapsedMs - prevTotal);
-        var next = [{
-            lap: swLaps.length + 1,
-            split: Format.formatSplit(split),
-            total: Format.formatSplit(swElapsedMs),
-            rawTotal: swElapsedMs
-        }];
-        for (var i = 0; i < swLaps.length && i < 49; i++) {
-            next.push(swLaps[i]);
-        }
+        var next = [{ lap: swLaps.length + 1, split: Format.formatSplit(split), total: Format.formatSplit(swElapsedMs), rawTotal: swElapsedMs }];
+        for (var i = 0; i < swLaps.length && i < 49; i++) next.push(swLaps[i]);
         swLaps = next;
         persistTimers();
     }
 
-    function nextQuote() {
-        quoteIdx += 1;
-    }
-
     Component.onCompleted: {
         refreshClock();
+        refreshQuote();
         if (swRunning && swLastTs > 0) {
             var swNow = Date.now();
             swElapsedMs += Math.min(86400000, Math.max(0, swNow - swLastTs));
             swLastTs = swNow;
             swDisplay = Format.formatSplit(swElapsedMs);
         }
-        if (wbActive !== "idle" && wbLastTs > 0) {
-            tickFocus();
-        }
+        if (wbActive !== "idle" && wbLastTs > 0) tickFocus();
         fetchWeather(false);
         fetchPrayerTimes(false);
     }
 
     Connections {
         target: Plasmoid.configuration
-        function onLatitudeChanged() {
-            root.fetchWeather(true);
-            root.fetchPrayerTimes(true);
-        }
-        function onLongitudeChanged() {
-            root.fetchWeather(true);
-            root.fetchPrayerTimes(true);
-        }
+        function onLatitudeChanged() { root.fetchWeather(true); root.fetchPrayerTimes(true); }
+        function onLongitudeChanged() { root.fetchWeather(true); root.fetchPrayerTimes(true); }
+        function onQuoteArchetypeChanged() { root.refreshQuote(); }
     }
 
     // 1-second main ticker
@@ -743,16 +825,23 @@ PlasmoidItem {
         running: true
         repeat: true
         onTriggered: {
-            root.countdown = Format.computeCountdown(
-                Plasmoid.configuration.startTimestamp,
-                Plasmoid.configuration.targetTimestamp
-            );
+            root.countdown = Format.computeCountdown(Plasmoid.configuration.startTimestamp, Plasmoid.configuration.targetTimestamp);
             root.refreshClock();
             root.tickFocus();
         }
     }
 
-    // Fast stopwatch ticker when running
+    // Fast countdown ticker when Salise (milliseconds) enabled
+    Timer {
+        interval: 60
+        running: Boolean(Plasmoid.configuration.showMilliseconds) && !root.countdown.expired
+        repeat: true
+        onTriggered: {
+            root.countdown = Format.computeCountdown(Plasmoid.configuration.startTimestamp, Plasmoid.configuration.targetTimestamp);
+        }
+    }
+
+    // Fast stopwatch ticker
     Timer {
         interval: 50
         running: root.swRunning
@@ -763,6 +852,14 @@ PlasmoidItem {
             root.swLastTs = now;
             root.swDisplay = Format.formatSplit(root.swElapsedMs);
         }
+    }
+
+    // Auto quote rotation
+    Timer {
+        interval: Math.max(60000, (Number(Plasmoid.configuration.quoteIntervalMinutes) || 30) * 60000)
+        running: Boolean(Plasmoid.configuration.showQuoteBar)
+        repeat: true
+        onTriggered: root.refreshQuote()
     }
 
     // Periodic autosave (every 10 seconds) while active
@@ -778,17 +875,16 @@ PlasmoidItem {
         interval: 1800000
         running: true
         repeat: true
-        onTriggered: {
-            root.fetchWeather(false);
-            root.fetchPrayerTimes(false);
-        }
+        onTriggered: { root.fetchWeather(false); root.fetchPrayerTimes(false); }
     }
 
-    compactRepresentation: CompactRepresentation {
-        hud: root
+    Timer {
+        id: toastTimer
+        interval: 5000
+        repeat: false
+        onTriggered: root.toastVisible = false
     }
 
-    fullRepresentation: FullRepresentation {
-        hud: root
-    }
+    compactRepresentation: CompactRepresentation { hud: root }
+    fullRepresentation: FullRepresentation { hud: root }
 }

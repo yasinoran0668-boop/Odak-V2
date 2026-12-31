@@ -12,7 +12,15 @@ Item {
     Layout.preferredWidth: 800
     Layout.preferredHeight: 520
 
+    focus: true
+
     property int activeTab: Math.max(0, Math.min(7, Number(Plasmoid.configuration.activeTab) || 0))
+    readonly property string menuPos: {
+        var p = String(Plasmoid.configuration.menuPosition || "top");
+        if (p === "bottom" || p === "left" || p === "right") return p;
+        return "top";
+    }
+    readonly property bool isSideMenu: menuPos === "left" || menuPos === "right"
     readonly property var tabs: [
         { key: "COUNTDOWN", idx: 0 },
         { key: "CLOCK", idx: 1 },
@@ -24,6 +32,151 @@ Item {
         { key: "PROGRESS", idx: 7 }
     ]
 
+    function selectTab(idx) {
+        var clamped = Math.max(0, Math.min(7, Number(idx) || 0));
+        activeTab = clamped;
+        Plasmoid.configuration.activeTab = clamped;
+    }
+
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Escape) {
+            if (hud.shortcutsOpen) {
+                hud.shortcutsOpen = false;
+                event.accepted = true;
+                return;
+            }
+            if (hud.zenOpen) {
+                hud.zenOpen = false;
+                event.accepted = true;
+                return;
+            }
+            return;
+        }
+        // Ignore shortcuts with Ctrl/Alt/Meta modifiers
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return;
+
+        if (event.key >= Qt.Key_1 && event.key <= Qt.Key_8 && !hud.zenOpen && !hud.shortcutsOpen) {
+            selectTab(event.key - Qt.Key_1);
+            event.accepted = true;
+            return;
+        }
+        if (event.key === Qt.Key_Z && !hud.shortcutsOpen) {
+            hud.zenOpen = !hud.zenOpen;
+            event.accepted = true;
+            return;
+        }
+        if (event.text === "?") {
+            hud.shortcutsOpen = !hud.shortcutsOpen;
+            event.accepted = true;
+            return;
+        }
+        if (event.key === Qt.Key_Space && (hud.zenOpen || activeTab === 3) && !hud.shortcutsOpen) {
+            hud.toggleFocus();
+            event.accepted = true;
+            return;
+        }
+    }
+
+    Component {
+        id: horizTabsComp
+        RowLayout {
+            spacing: 4
+
+            Repeater {
+                model: full.tabs
+                delegate: Rectangle {
+                    required property var modelData
+                    readonly property bool selected: full.activeTab === modelData.idx
+
+                    Layout.fillWidth: true
+                    height: 30
+                    radius: 7
+                    color: selected ? Theme.rgba(hud.palette.accent, 0.16)
+                         : tabMouseH.containsMouse ? hud.palette.buttonHover : "transparent"
+                    border.width: 1
+                    border.color: selected ? Theme.rgba(hud.palette.accent, 0.45) : "transparent"
+
+                    Text {
+                        anchors.centerIn: parent
+                        width: parent.width - 4
+                        horizontalAlignment: Text.AlignHCenter
+                        text: hud.tr(modelData.key)
+                        color: selected ? hud.palette.accent : hud.palette.textSecondary
+                        font.pixelSize: 11
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+
+                    MouseArea {
+                        id: tabMouseH
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: full.selectTab(modelData.idx)
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: vertTabsComp
+        Rectangle {
+            Layout.fillHeight: true
+            Layout.preferredWidth: 116
+            Layout.minimumWidth: 96
+            radius: 10
+            color: hud.palette.subCardBg
+            border.width: 1
+            border.color: hud.palette.cardBorder
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 6
+                spacing: 4
+
+                Repeater {
+                    model: full.tabs
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool selected: full.activeTab === modelData.idx
+
+                        Layout.fillWidth: true
+                        height: 32
+                        radius: 7
+                        color: selected ? Theme.rgba(hud.palette.accent, 0.16)
+                             : tabMouseV.containsMouse ? hud.palette.buttonHover : "transparent"
+                        border.width: 1
+                        border.color: selected ? Theme.rgba(hud.palette.accent, 0.45) : "transparent"
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 6
+                            text: hud.tr(modelData.key)
+                            color: selected ? hud.palette.accent : hud.palette.textSecondary
+                            font.pixelSize: 11
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+
+                        MouseArea {
+                            id: tabMouseV
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: full.selectTab(modelData.idx)
+                        }
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+            }
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         radius: 16
@@ -31,6 +184,14 @@ Item {
         border.width: 1
         border.color: hud.palette.cardBorder
         clip: true
+
+        // Subtle time-of-day atmospheric tint overlay
+        Rectangle {
+            anchors.fill: parent
+            radius: 16
+            visible: Boolean(Plasmoid.configuration.atmosphericTint)
+            color: Theme.atmosphericTintColor(hud.currentHour, hud.palette.isLight)
+        }
 
         // Top subtle specular accent line
         Rectangle {
@@ -159,6 +320,32 @@ Item {
                     }
                 }
 
+                // Keyboard shortcuts button
+                Rectangle {
+                    width: 24
+                    height: 24
+                    radius: 6
+                    color: hud.shortcutsOpen || helpMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.20) : hud.palette.buttonBg
+                    border.width: 1
+                    border.color: hud.shortcutsOpen ? hud.palette.accent : hud.palette.cardBorder
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "?"
+                        color: hud.shortcutsOpen ? hud.palette.accent : hud.palette.textSecondary
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+
+                    MouseArea {
+                        id: helpMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: hud.shortcutsOpen = !hud.shortcutsOpen
+                    }
+                }
+
                 // Settings button
                 Rectangle {
                     width: 24
@@ -185,64 +372,56 @@ Item {
                 }
             }
 
-            // 8-tab switcher matching Odak Web
+            // Top tab strip
+            Loader {
+                Layout.fillWidth: true
+                active: full.menuPos === "top"
+                visible: active
+                sourceComponent: horizTabsComp
+            }
+
+            // Middle body (optional left/right vertical tab strip + main active view)
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 4
+                Layout.fillHeight: true
+                spacing: 10
 
-                Repeater {
-                    model: full.tabs
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property bool selected: full.activeTab === modelData.idx
+                Loader {
+                    Layout.fillHeight: true
+                    active: full.menuPos === "left"
+                    visible: active
+                    sourceComponent: vertTabsComp
+                }
 
-                        Layout.fillWidth: true
-                        height: 30
-                        radius: 7
-                        color: selected ? Theme.rgba(hud.palette.accent, 0.16)
-                             : tabMouse.containsMouse ? hud.palette.buttonHover : "transparent"
-                        border.width: 1
-                        border.color: selected ? Theme.rgba(hud.palette.accent, 0.45) : "transparent"
+                StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: full.activeTab
 
-                        Text {
-                            anchors.centerIn: parent
-                            width: parent.width - 4
-                            horizontalAlignment: Text.AlignHCenter
-                            text: hud.tr(modelData.key)
-                            color: selected ? hud.palette.accent : hud.palette.textSecondary
-                            font.pixelSize: 11
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
+                    CountdownTab { hud: full.hud }
+                    ClockTab { hud: full.hud }
+                    StopwatchTab { hud: full.hud }
+                    FocusTab { hud: full.hud }
+                    CalendarTab { hud: full.hud }
+                    NotesTab { hud: full.hud }
+                    DashboardTab { hud: full.hud }
+                    ProgressTab { hud: full.hud }
+                }
 
-                        MouseArea {
-                            id: tabMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                full.activeTab = modelData.idx;
-                                Plasmoid.configuration.activeTab = modelData.idx;
-                            }
-                        }
-                    }
+                Loader {
+                    Layout.fillHeight: true
+                    active: full.menuPos === "right"
+                    visible: active
+                    sourceComponent: vertTabsComp
                 }
             }
 
-            // Main active view
-            StackLayout {
+            // Bottom tab strip
+            Loader {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                currentIndex: full.activeTab
-
-                CountdownTab { hud: full.hud }
-                ClockTab { hud: full.hud }
-                StopwatchTab { hud: full.hud }
-                FocusTab { hud: full.hud }
-                CalendarTab { hud: full.hud }
-                NotesTab { hud: full.hud }
-                DashboardTab { hud: full.hud }
-                ProgressTab { hud: full.hud }
+                active: full.menuPos === "bottom"
+                visible: active
+                sourceComponent: horizTabsComp
             }
 
             // Quote footer bar
@@ -286,9 +465,59 @@ Item {
             }
         }
 
+        // Toast alert banner (Pomodoro completion & 5-minute prayer alert)
+        Rectangle {
+            id: toastBanner
+            visible: hud.toastVisible
+            z: 90
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Boolean(Plasmoid.configuration.showQuoteBar) ? 48 : 18
+            height: 36
+            width: Math.min(parent.width - 40, toastRow.implicitWidth + 28)
+            radius: 10
+            color: hud.palette.cardBg
+            border.width: 1
+            border.color: hud.palette.accent
+
+            RowLayout {
+                id: toastRow
+                anchors.centerIn: parent
+                spacing: 8
+
+                Rectangle {
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: hud.palette.accent
+                }
+
+                Text {
+                    text: hud.toastText
+                    color: hud.palette.textPrimary
+                    font.pixelSize: 12
+                    font.bold: true
+                    elide: Text.ElideRight
+                    Layout.maximumWidth: toastBanner.parent.width - 96
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: hud.toastVisible = false
+            }
+        }
+
         // Distraction-free Zen overlay
         ZenOverlay {
             visible: hud.zenOpen
+            hud: full.hud
+        }
+
+        // Keyboard shortcuts guide overlay
+        ShortcutsOverlay {
+            visible: hud.shortcutsOpen
             hud: full.hud
         }
     }

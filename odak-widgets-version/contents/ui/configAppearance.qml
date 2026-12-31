@@ -10,6 +10,9 @@ KCM.SimpleKCM {
     property string cfg_accentColor
     property alias cfg_cardOpacity: opacitySlider.value
     property string cfg_digitStyle
+    property string cfg_menuPosition
+    property alias cfg_showMilliseconds: msBox.checked
+    property alias cfg_atmosphericTint: atmosBox.checked
     property alias cfg_showProgress: progressBox.checked
     property alias cfg_calendarShowOfficial: calOffBox.checked
     property alias cfg_calendarShowSpecial: calSpecBox.checked
@@ -76,6 +79,35 @@ KCM.SimpleKCM {
             model: ["Flip Saat", "Sade Rakam"]
             currentIndex: cfg_digitStyle === "plain" ? 1 : 0
             onActivated: cfg_digitStyle = (currentIndex === 1 ? "plain" : "flip")
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: i18n("Menü Konumu:")
+            readonly property var positions: [
+                { text: "Üst", val: "top" },
+                { text: "Alt", val: "bottom" },
+                { text: "Sol", val: "left" },
+                { text: "Sağ", val: "right" }
+            ]
+            model: positions
+            textRole: "text"
+            currentIndex: {
+                for (var i = 0; i < positions.length; i++) {
+                    if (positions[i].val === cfg_menuPosition) return i;
+                }
+                return 0;
+            }
+            onActivated: cfg_menuPosition = positions[currentIndex].val
+        }
+
+        QQC2.CheckBox {
+            id: msBox
+            Kirigami.FormData.label: i18n("Geri Sayımda Salise Göster:")
+        }
+
+        QQC2.CheckBox {
+            id: atmosBox
+            Kirigami.FormData.label: i18n("Atmosferik Işıklandırma:")
         }
 
         QQC2.CheckBox {

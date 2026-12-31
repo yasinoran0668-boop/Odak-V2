@@ -88,28 +88,39 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 64
+                    height: 76
                     radius: 10
                     color: hud.palette.subCardBg
                     border.width: 1
                     border.color: hud.palette.cardBorder
 
-                    ColumnLayout {
+                    RowLayout {
                         anchors.fill: parent
                         anchors.margins: 9
-                        spacing: 3
-                        Text { text: hud.tr("TODAY"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true }
-                        Text { text: Format.formatDurationShort(view.todaySec, hud.uiLang); color: hud.palette.accent; font.pixelSize: 15; font.bold: true }
-                        Rectangle {
-                            Layout.fillWidth: true; height: 4; radius: 2; color: hud.palette.rowAlt
-                            Rectangle { height: parent.height; width: parent.width * view.dailyRatio; radius: 2; color: hud.palette.accent }
+                        spacing: 10
+
+                        GoalRing {
+                            ratio: view.dailyRatio
+                            size: 56
+                            strokeWidth: 5
+                            trackColor: hud.palette.rowAlt
+                            fillColor: hud.palette.accent
+                            textColor: hud.palette.textPrimary
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text { text: hud.tr("TODAY"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true }
+                            Text { text: Format.formatDurationShort(view.todaySec, hud.uiLang); color: hud.palette.accent; font.pixelSize: 15; font.bold: true }
+                            Text { text: hud.tr("GOAL") + " " + Plasmoid.configuration.dailyGoalHours + " sa"; color: hud.palette.textMuted; font.pixelSize: 10 }
                         }
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 64
+                    height: 76
                     radius: 10
                     color: hud.palette.subCardBg
                     border.width: 1
@@ -127,7 +138,7 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 64
+                    height: 76
                     radius: 10
                     color: hud.palette.subCardBg
                     border.width: 1
@@ -153,7 +164,7 @@ Item {
 
                 Rectangle {
                     Layout.preferredWidth: 105
-                    height: 64
+                    height: 76
                     radius: 10
                     color: hud.palette.subCardBg
                     border.width: 1

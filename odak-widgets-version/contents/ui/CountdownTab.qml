@@ -9,10 +9,24 @@ Item {
     id: view
     required property var hud
     readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
+    readonly property bool showMs: Boolean(Plasmoid.configuration.showMilliseconds)
     property bool showAddGoal: false
-    readonly property int flipSize: Math.max(58, Math.min(132, Math.round(Math.min(width / 10.5, height / 3.0))))
-    readonly property int plainSize: Math.max(44, Math.min(108, Math.round(Math.min(width / 11, height / 3.2))))
+    readonly property int flipSize: Math.max(48, Math.min(132, Math.round(Math.min(width / (showMs ? 13.0 : 10.5), height / 3.0))))
+    readonly property int plainSize: Math.max(38, Math.min(108, Math.round(Math.min(width / (showMs ? 13.5 : 11.0), height / 3.2))))
     readonly property int barMaxW: Math.max(480, Math.min(920, Math.round(width * 0.72)))
+
+    readonly property var countdownColumns: {
+        var cols = [
+            { label: hud.tr("DAYS"), val: hud.countdown.days, hi: false },
+            { label: hud.tr("HOURS"), val: hud.countdown.hours, hi: false },
+            { label: hud.tr("MINUTES"), val: hud.countdown.minutes, hi: false },
+            { label: hud.tr("SECONDS"), val: hud.countdown.seconds, hi: !showMs }
+        ];
+        if (showMs) {
+            cols.push({ label: hud.uiLang === "en" ? "MS" : "SALİSE", val: hud.countdown.centis, hi: true });
+        }
+        return cols;
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -23,15 +37,10 @@ Item {
         // Main Flip / Plain countdown
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: Math.max(12, Math.round(view.flipSize * 0.22))
+            spacing: Math.max(10, Math.round(view.flipSize * 0.22))
 
             Repeater {
-                model: [
-                    { key: "DAYS", val: hud.countdown.days, hi: false },
-                    { key: "HOURS", val: hud.countdown.hours, hi: false },
-                    { key: "MINUTES", val: hud.countdown.minutes, hi: false },
-                    { key: "SECONDS", val: hud.countdown.seconds, hi: true }
-                ]
+                model: view.countdownColumns
                 delegate: ColumnLayout {
                     required property var modelData
                     spacing: 8
@@ -66,7 +75,7 @@ Item {
                     }
 
                     Text {
-                        text: hud.tr(modelData.key)
+                        text: modelData.label
                         color: modelData.hi ? hud.palette.accent : hud.palette.textMuted
                         font.pixelSize: view.flipSize >= 96 ? 12 : 10
                         font.bold: true

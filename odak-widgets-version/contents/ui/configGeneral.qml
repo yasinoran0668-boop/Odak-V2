@@ -15,6 +15,8 @@ KCM.SimpleKCM {
     property alias cfg_webAppUrl: webUrlField.text
     property alias cfg_bookUrl: bookUrlField.text
     property string cfg_language
+    property string cfg_quoteArchetype
+    property int cfg_quoteIntervalMinutes
 
     readonly property string defaultBookUrl: "https://ais-pre-jzl6u2nsumbwphhklaxjn4-435401433926.europe-west2.run.app/book/index.html"
 
@@ -67,6 +69,50 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: quoteBarBox
             Kirigami.FormData.label: i18n("Günün Sözü Çubuğu:")
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: i18n("Söz Kategorisi:")
+            readonly property var items: [
+                { text: "Uyarlanabilir (İlerlemeye Göre)", val: "adaptive" },
+                { text: "Stoacı", val: "stoic" },
+                { text: "Üretken / İnşa Eden", val: "builder" },
+                { text: "Kozmik / Perspektif", val: "cosmic" },
+                { text: "Yoğunluk / Disiplin", val: "intensity" },
+                { text: "Tüm Türkçe Arşiv (500+)", val: "archive" }
+            ]
+            model: items
+            textRole: "text"
+            currentIndex: {
+                for (var i = 0; i < items.length; i++) {
+                    if (items[i].val === cfg_quoteArchetype) return i;
+                }
+                return 0;
+            }
+            onActivated: cfg_quoteArchetype = items[currentIndex].val
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: i18n("Söz Yenileme Aralığı:")
+            readonly property var intervals: [
+                { text: "1 dakika", val: 1 },
+                { text: "5 dakika", val: 5 },
+                { text: "10 dakika", val: 10 },
+                { text: "15 dakika", val: 15 },
+                { text: "30 dakika", val: 30 },
+                { text: "1 saat", val: 60 },
+                { text: "3 saat", val: 180 },
+                { text: "6 saat", val: 360 }
+            ]
+            model: intervals
+            textRole: "text"
+            currentIndex: {
+                for (var i = 0; i < intervals.length; i++) {
+                    if (intervals[i].val === cfg_quoteIntervalMinutes) return i;
+                }
+                return 4;
+            }
+            onActivated: cfg_quoteIntervalMinutes = intervals[currentIndex].val
         }
 
         QQC2.TextField {

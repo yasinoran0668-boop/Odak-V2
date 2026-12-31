@@ -1,0 +1,99 @@
+import QtQuick
+import QtQuick.Layouts
+import "../code/Theme.js" as Theme
+
+Rectangle {
+    id: overlay
+    required property var hud
+
+    anchors.fill: parent
+    radius: 16
+    color: Qt.rgba(0.015, 0.015, 0.022, 0.88)
+    z: 95
+    focus: visible
+
+    Keys.onEscapePressed: hud.shortcutsOpen = false
+
+    MouseArea {
+        anchors.fill: parent
+        onClicked: hud.shortcutsOpen = false
+    }
+
+    Rectangle {
+        anchors.centerIn: parent
+        width: Math.min(460, parent.width - 40)
+        height: col.implicitHeight + 28
+        radius: 14
+        color: hud.palette.cardBg
+        border.width: 1
+        border.color: Theme.rgba(hud.palette.accent, 0.40)
+
+        MouseArea { anchors.fill: parent }
+
+        ColumnLayout {
+            id: col
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: hud.uiLang === "en" ? "KEYBOARD SHORTCUTS" : "KLAVYE KISAYOLLARI"
+                    color: hud.palette.accent
+                    font.pixelSize: 12
+                    font.bold: true
+                    font.letterSpacing: 1.4
+                    Layout.fillWidth: true
+                }
+                Rectangle {
+                    width: 26; height: 26; radius: 7
+                    color: hud.palette.buttonBg
+                    border.width: 1; border.color: hud.palette.cardBorder
+                    Text { anchors.centerIn: parent; text: "×"; color: hud.palette.textPrimary; font.pixelSize: 14 }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.shortcutsOpen = false }
+                }
+            }
+
+            Repeater {
+                model: [
+                    { k: "1 – 8", d: hud.uiLang === "en" ? "Switch between main tabs" : "Ana sekmeler arasında geçiş yap" },
+                    { k: "Z", d: hud.uiLang === "en" ? "Toggle Zen Focus mode" : "Zen Odak modunu aç/kapat" },
+                    { k: "Space", d: hud.uiLang === "en" ? "Start / pause focus timer (Focus or Zen)" : "Odak sayacını başlat / duraklat (Odak veya Zen)" },
+                    { k: "?", d: hud.uiLang === "en" ? "Show keyboard shortcuts" : "Kısayol rehberini aç/kapat" },
+                    { k: "Esc", d: hud.uiLang === "en" ? "Close Zen mode or Shortcuts" : "Zen modunu veya kısayolları kapat" }
+                ]
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    height: 32
+                    radius: 8
+                    color: hud.palette.rowAlt
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        Text { text: modelData.d; color: hud.palette.textSecondary; font.pixelSize: 11; Layout.fillWidth: true }
+                        Rectangle {
+                            height: 20
+                            width: kLbl.implicitWidth + 14
+                            radius: 5
+                            color: hud.palette.buttonBg
+                            border.width: 1
+                            border.color: hud.palette.cardBorder
+                            Text {
+                                id: kLbl
+                                anchors.centerIn: parent
+                                text: modelData.k
+                                color: hud.palette.accent
+                                font.pixelSize: 10
+                                font.bold: true
+                                font.family: "monospace"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

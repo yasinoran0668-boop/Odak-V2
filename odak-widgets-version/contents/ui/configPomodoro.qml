@@ -9,6 +9,8 @@ KCM.SimpleKCM {
     property alias cfg_pomodoroBreakMin: breakSpin.value
     property alias cfg_pomodoroLongBreakMin: longSpin.value
     property alias cfg_pomodoroSessionsPerSet: setSpin.value
+    property alias cfg_pomodoroNotify: pomoNotifyBox.checked
+    property alias cfg_prayerNotifyEnabled: prayerNotifyBox.checked
     property alias cfg_dailyGoalHours: dailyGoalSpin.value
     property alias cfg_weeklyGoalHours: weeklyGoalSpin.value
     property alias cfg_dailyQuestionGoal: qGoalSpin.value
@@ -78,6 +80,16 @@ KCM.SimpleKCM {
                 var v = parseFloat(text.replace(",", "."));
                 if (!isNaN(v) && v >= 0 && v <= 200) cfg_examTargetNet = v;
             }
+        }
+
+        QQC2.CheckBox {
+            id: pomoNotifyBox
+            Kirigami.FormData.label: i18n("Pomodoro Bitiş Bildirimi (Toast):")
+        }
+
+        QQC2.CheckBox {
+            id: prayerNotifyBox
+            Kirigami.FormData.label: i18n("Ezan Vaktine 5 dk Kala Uyarı:")
         }
     }
 }

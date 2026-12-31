@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import "../code/Theme.js" as Theme
 import "../code/Format.js" as Format
+import "../code/MarkdownUtil.js" as MarkdownUtil
 
 Item {
     id: view
@@ -13,6 +14,7 @@ Item {
     property string selectedId: notes.length > 0 ? String(notes[0].id || "") : ""
     property string searchQuery: ""
     property bool showArchived: false
+    property bool previewMode: false
 
     readonly property var filteredNotes: {
         var q = String(searchQuery || "").trim().toLowerCase();
@@ -243,6 +245,31 @@ Item {
                         onTextEdited: view.updateSelected("title", text)
                     }
 
+                    // Markdown Preview toggle
+                    Rectangle {
+                        height: 26
+                        width: mdLbl.implicitWidth + 14
+                        radius: 6
+                        color: view.previewMode ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
+                        border.width: 1
+                        border.color: view.previewMode ? hud.palette.accent : hud.palette.cardBorder
+                        Text {
+                            id: mdLbl
+                            anchors.centerIn: parent
+                            text: view.previewMode
+                                ? (hud.uiLang === "en" ? "Edit" : "Düzenle")
+                                : (hud.uiLang === "en" ? "Preview" : "Önizle")
+                            color: view.previewMode ? hud.palette.accent : hud.palette.textSecondary
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: view.previewMode = !view.previewMode
+                        }
+                    }
+
                     // Pin
                     Rectangle {
                         width: 26
@@ -332,6 +359,7 @@ Item {
                 }
 
                 QQC2.ScrollView {
+                    visible: !view.previewMode
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
@@ -347,6 +375,42 @@ Item {
                         }
                         onTextChanged: {
                             if (activeFocus) view.updateSelected("body", text);
+                        }
+                    }
+                }
+
+                QQC2.ScrollView {
+                    visible: view.previewMode
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
+                    Rectangle {
+                        width: Math.max(100, parent.width)
+                        implicitHeight: Math.max(120, mdText.implicitHeight + 20)
+                        radius: 6
+                        color: hud.palette.rowAlt
+
+                        Text {
+                            id: mdText
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 10
+                            textFormat: Text.RichText
+                            wrapMode: Text.Wrap
+                            color: hud.palette.textPrimary
+                            font.pixelSize: 12
+                            text: {
+                                var body = view.currentNote ? String(view.currentNote.body || "") : "";
+                                if (!body.trim()) {
+                                    return "<span style='color:#888888;'>"
+                                         + (hud.uiLang === "en" ? "Empty note — switch to Edit to write Markdown." : "Boş not — Markdown yazmak için Düzenle moduna geçin.")
+                                         + "</span>";
+                                }
+                                return MarkdownUtil.toRichText(body, hud.palette.accent);
+                            }
                         }
                     }
                 }

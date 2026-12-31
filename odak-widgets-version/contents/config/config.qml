@@ -9,17 +9,22 @@ ConfigModel {
     }
     ConfigCategory {
         name: i18n("Görünüm")
-        icon: "preferences-desktop-color"
+        icon: "preferences-desktop-theme"
         source: "configAppearance.qml"
     }
     ConfigCategory {
         name: i18n("Pomodoro ve Hedefler")
-        icon: "chronometer"
+        icon: "appointment-soon"
         source: "configPomodoro.qml"
     }
     ConfigCategory {
         name: i18n("Konum (Hava & Ezan)")
         icon: "mark-location"
         source: "configLocation.qml"
+    }
+    ConfigCategory {
+        name: i18n("Yedekleme (JSON)")
+        icon: "document-save"
+        source: "configBackup.qml"
     }
 }

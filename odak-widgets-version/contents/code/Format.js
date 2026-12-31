@@ -78,12 +78,13 @@ function computeCountdown(startStr, targetStr) {
     var start = parseDate(startStr) || new Date(2026, 8, 1);
     var diff = target.getTime() - nowMs;
     var expired = diff <= 0;
-    var d = 0, h = 0, m = 0, s = 0;
+    var d = 0, h = 0, m = 0, s = 0, cs = 0;
     if (!expired) {
         d = Math.floor(diff / 86400000);
         h = Math.floor((diff % 86400000) / 3600000);
         m = Math.floor((diff % 3600000) / 60000);
         s = Math.floor((diff % 60000) / 1000);
+        cs = Math.floor((diff % 1000) / 10);
     }
     var span = target.getTime() - start.getTime();
     var ratio = 0;
@@ -94,8 +95,9 @@ function computeCountdown(startStr, targetStr) {
         hours: pad2(h),
         minutes: pad2(m),
         seconds: pad2(s),
+        centis: pad2(cs),
         ratio: ratio,
-        percent: (ratio * 100).toFixed(2) + "%",
+        percent: (ratio * 100).toFixed(3) + "%",
         expired: expired
     };
 }

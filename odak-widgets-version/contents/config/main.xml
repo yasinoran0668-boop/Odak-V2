@@ -33,6 +33,12 @@
     <entry name="showQuoteBar" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="quoteArchetype" type="String">
+      <default>adaptive</default>
+    </entry>
+    <entry name="quoteIntervalMinutes" type="Int">
+      <default>30</default>
+    </entry>
     <entry name="webAppUrl" type="String">
       <default>https://ais-pre-jzl6u2nsumbwphhklaxjn4-435401433926.europe-west2.run.app</default>
     </entry>
@@ -66,7 +72,16 @@
     <entry name="digitStyle" type="String">
       <default>flip</default>
     </entry>
+    <entry name="menuPosition" type="String">
+      <default>top</default>
+    </entry>
+    <entry name="showMilliseconds" type="Bool">
+      <default>false</default>
+    </entry>
     <entry name="showProgress" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="atmosphericTint" type="Bool">
       <default>true</default>
     </entry>
     <entry name="calendarShowOfficial" type="Bool">
@@ -92,6 +107,12 @@
     </entry>
     <entry name="pomodoroSessionsPerSet" type="Int">
       <default>4</default>
+    </entry>
+    <entry name="pomodoroNotify" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="prayerNotifyEnabled" type="Bool">
+      <default>true</default>
     </entry>
     <entry name="dailyGoalHours" type="Int">
       <default>6</default>
@@ -151,7 +172,7 @@
       <default>{}</default>
     </entry>
     <entry name="notesJson" type="String">
-      <default>[{"id":"welcome","title":"Odak HUD'a Hoş Geldin","body":"Masaüstünde hızlı odak, takvim, Pano, kronometre, geri sayım ve notların burada saklanır.","color":0,"pinned":true,"archived":false}]</default>
+      <default>[{"id":"welcome","title":"Odak HUD'a Hoş Geldin","body":"Masaüstünde hızlı odak, takvim, **16 widget'lı Pano**, kronometre, geri sayım ve Markdown notların burada saklanır.","color":0,"pinned":true,"archived":false}]</default>
     </entry>
     <entry name="goalsJson" type="String">
       <default>[]</default>
@@ -178,7 +199,10 @@
       <default>{}</default>
     </entry>
     <entry name="dashboardLayoutJson" type="String">
-      <default>[{"id":"today","visible":true,"full":false},{"id":"questions","visible":true,"full":false},{"id":"weather","visible":true,"full":false},{"id":"prayer","visible":true,"full":false},{"id":"intentions","visible":true,"full":false},{"id":"calculator","visible":true,"full":false},{"id":"topics","visible":true,"full":false},{"id":"goals","visible":true,"full":false}]</default>
+      <default>[{"id":"clock","visible":true,"full":false,"h":"s"},{"id":"countdown","visible":true,"full":false,"h":"s"},{"id":"today","visible":true,"full":false,"h":"m"},{"id":"focus","visible":true,"full":false,"h":"m"},{"id":"calendar","visible":false,"full":false,"h":"m"},{"id":"tasks","visible":false,"full":false,"h":"m"},{"id":"stopwatch","visible":false,"full":false,"h":"m"},{"id":"progress","visible":false,"full":false,"h":"m"},{"id":"weather","visible":false,"full":false,"h":"s"},{"id":"prayer","visible":false,"full":false,"h":"s"},{"id":"calculator","visible":false,"full":false,"h":"l"},{"id":"goals","visible":false,"full":false,"h":"m"},{"id":"intentions","visible":false,"full":false,"h":"m"},{"id":"topics","visible":false,"full":false,"h":"m"},{"id":"questions","visible":false,"full":false,"h":"s"},{"id":"ambient","visible":false,"full":false,"h":"s"}]</default>
+    </entry>
+    <entry name="dashboardProfilesJson" type="String">
+      <default>[]</default>
     </entry>
   </group>
 </kcfg>

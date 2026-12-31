@@ -124,3 +124,19 @@ var NOTE_COLORS = [
     "#3B1F3A",
     "#3B1C1C"
 ];
+
+// Subtle time-of-day ambient glow matching Odak Web atmospheric lighting
+function atmosphericTintColor(hour, isLight) {
+    var h = Number(hour);
+    if (isLight) {
+        if (h >= 5 && h < 9) return Qt.rgba(0.98, 0.72, 0.25, 0.08);
+        if (h >= 17 && h < 20) return Qt.rgba(0.96, 0.45, 0.22, 0.08);
+        if (h >= 20 || h < 5) return Qt.rgba(0.25, 0.35, 0.65, 0.08);
+        return Qt.rgba(0.20, 0.65, 0.85, 0.05);
+    }
+    if (h >= 5 && h < 9) return Qt.rgba(0.96, 0.62, 0.16, 0.09);   // Sabah altın
+    if (h >= 9 && h < 17) return Qt.rgba(0.08, 0.72, 0.65, 0.05);  // Gündüz berrak
+    if (h >= 17 && h < 20) return Qt.rgba(0.96, 0.40, 0.18, 0.10); // Gün batımı kehribar
+    return Qt.rgba(0.22, 0.32, 0.72, 0.10);                        // Gece derin lacivert
+}
+
