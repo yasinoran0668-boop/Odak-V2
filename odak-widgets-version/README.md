@@ -1,19 +1,20 @@
-# Odak HUD — KDE Plasma 6 Widget (v2.3.1)
+# Odak HUD — KDE Plasma 6 Widget (v2.4.0)
 
-CachyOS / KDE Plasma 6 için geliştirilen **Odak HUD**, web sürümündeki araçları yerel Qt 6 / QML performansıyla masaüstüne taşır.
+CachyOS / KDE Plasma 6 için geliştirilen **Odak HUD**, web sürümündeki araçları ve KDE Plasma 6 sistem widget'larını yerel performansla tek masaüstü panelinde birleştirir.
 
-## Özellikler (v2.3.1)
+## Özellikler (v2.4.0)
 
-- **Esnek & Sürükle-Bırak Pano (16 Widget)** — Web sürümüyle birebir:
-  - **Genişlik seçenekleri:** `1/4`, `1/3`, `1/2`, `2/3`, `3/4`, `Tam` ve hassas `− / +` (`±5%`)
-  - **Yükseklik seçenekleri:** `1x` (`180px`), `2x` (`280px`), `3x` (`390px`) ve hassas `↕− / ↕+` (`±25px`)
-  - **Canlı kenar & köşe boyutlandırma:** Düzenleme modunda **sağ kenar**, **alt kenar** veya sağ alt `◢` köşe tutamacından çekerek canlı `% · px` göstergesiyle boyutlandır (takılı kalma korumalı; rozet yalnızca aktif sürükleme sırasında görünür ve tıklandığında kapanır)
-  - **Sürükle-Bırak & 4 yön sıralama:** `⋮⋮` tutamacını sürükleyip başka bir kartın üzerine bırak veya `←`, `→`, `↑`, `↓` oklarıyla taşı
-  - **Uyumlu Pano Kartları:** Takvim (35/42 gün dinamik, eşit sütunlar), Hesap Makinesi (kısa yükseklikte kompakt tuşlar), Ezan Vakitleri (dar/geniş uyumlu 2/3 sütun) ve Hava Durumu duyarlı boyutlandırma
-  - **Etkileşimli Notlar & Çoklu Hedefler kartları:** Doğrudan pano üzerinden `+ Not` / `+ Hedef` ekleyip silebilir, not sabitleyebilir veya karta tıklayarak ilgili sekmede açabilirsin
-  - **Hazır profiller & özel profil kaydet/sil:** *Varsayılan*, *Kütüphane*, *Deneme Sınavı*, *Sabah Rutini*, *Hava & Ezan*
-  - **16 Widget:** Saat, Geri Sayım, Bugün (`GoalRing`), Odak/Pomodoro, Mini Takvim, Notlar, Kronometre, İlerleme, Hava Durumu, Ezan Vakitleri, Hesap Makinesi (`MathEval.js`), Çoklu Hedefler, Günlük Niyet, Konu Takibi (tek tıkla Takvime ekle), Soru Sayacı ve Ortam/Medya başlatıcı
-- **Ayarlanabilir Motivasyon Sözü & Genel Yazı Boyutu** — Ayarlar → Görünüm → **Motivasyon Sözü Boyutu** (`12–32px`, varsayılan `16px`) ve **Yazı Boyutu Ölçeği** (`%85–%140`) ile hem alt söz çubuğunu hem tüm sekmelerdeki yazıları dilediğin gibi büyütebilirsin
+- **Esnek & Sürükle-Bırak Pano (21 Widget)** — Web sürümü + KDE Plasma 6 sistem araçları:
+  - **Yeni — Sistem Monitörü:** `CPU %`, `CPU Sıcaklık`, `CPU Frekans`, `İndirme`, `GPU %`, `GPU Sıcaklık`, `GPU Frekans`, `Yükleme`, `Fiziksel Bellek`, `Takas Belleği`, `Toplam İndirilen` ve `Disk Kullanımı` canlı grafikli (4×3) kart + `plasma-systemmonitor` kısayolu
+  - **Yeni — Ortam Denetleyicisi (MPRIS):** Kapak görseli, çalınan parça/sanatçı, Oynat/Duraklat, Önceki, Sonraki, Karıştır ve Tekrarla (`playerctl` / `qdbus6`)
+  - **Yeni — Ses Düzeyi:** **Aygıtlar** ve **Uygulamalar** sekmeleri, çıkış/mikrofon kaydırıcıları, sessize alma ve **`Sesi sonuna kadar aç (%150)`** anahtarı (`pactl` / `wpctl`)
+  - **Yeni — Parlaklık ve Renk:** Ekran parlaklık kaydırıcıları, **Gece Işığı** aç/kapat + K sıcaklığı ve **Tema (Koyu Kip)** değiştirici
+  - **Yeni — KDE Connect:** Bağlı cihazlar, pil/şarj durumu, **Çaldır (Telefonumu Bul)** ve KDE Connect başlatıcı
+  - **Geliştirilmiş Hesap Makinesi:** KDE düzeniyle uyumlu `C`, `÷`, `×`, `AC`, `⌫`, 2 satırlı `=`, geniş `0` ve `,` tuşları
+  - **Yeni hazır profil:** **`Sistem`** profili ile tüm yeni KDE kartları ve hesap makinesi tek tıkla yerleşir (*Varsayılan*, *Kütüphane*, *Deneme Sınavı*, *Sabah Rutini*, *Hava & Ezan*, *Sistem*)
+  - **Genişlik / Yükseklik / Sürükle-Bırak:** `1/4`–`Tam`, `1x`–`3x`, sağ/alt kenar + sağ alt `◢` tutamaç, `⋮⋮` sürükle-bırak ve `← → ↑ ↓` sıralama
+  - **Diğer Kartlar:** Saat, Geri Sayım, Bugün (`GoalRing`), Odak/Pomodoro, Mini Takvim, Notlar, Kronometre, İlerleme, Hava Durumu, Ezan Vakitleri, Çoklu Hedefler, Günlük Niyet, Konu Takibi, Soru Sayacı ve Ortam/Medya web başlatıcı
+- **Ayarlanabilir Motivasyon Sözü & Genel Yazı Boyutu** — Ayarlar → Görünüm → **Motivasyon Sözü Boyutu** (`12–32px`, varsayılan `16px`) ve **Yazı Boyutu Ölçeği** (`%85–%140`) ile tüm yazıları ölçekleyebilirsin
 - **Geri Sayım** — Flip / sade rakam, isteğe bağlı **Salise** sütunu, ilerleme çubuğu ve **Çoklu Hedefler**
 - **Saat** — Büyük Flip saat, tarih/hafta/yılın günü, UTC saat dilimi ve alternatif `12H/24H` gösterimi
 - **Kronometre** — Salise hassasiyeti, tur kayıtları ve sıfırlama koruması

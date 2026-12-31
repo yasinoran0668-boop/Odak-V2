@@ -185,6 +185,11 @@ Item {
         if (id === "topics") return hud.tr("TOPICS");
         if (id === "questions") return hud.tr("QUESTIONS");
         if (id === "ambient") return hud.uiLang === "en" ? "AMBIENT & MEDIA" : "ORTAM & MEDYA";
+        if (id === "sysmon") return hud.uiLang === "en" ? "SYSTEM MONITOR" : "SİSTEM MONİTÖRÜ";
+        if (id === "media") return hud.uiLang === "en" ? "MEDIA" : "ORTAM DENETLEYİCİSİ";
+        if (id === "audio") return hud.uiLang === "en" ? "AUDIO VOLUME" : "SES DÜZEYİ";
+        if (id === "brightness") return hud.uiLang === "en" ? "BRIGHTNESS & COLOR" : "PARLAKLIK & RENK";
+        if (id === "kdeconnect") return "KDE CONNECT";
         return id;
     }
 
@@ -259,6 +264,11 @@ Item {
         if (id === "topics") return compTopics;
         if (id === "questions") return compQuestions;
         if (id === "ambient") return compAmbient;
+        if (id === "sysmon") return compSysMon;
+        if (id === "media") return compMedia;
+        if (id === "audio") return compAudio;
+        if (id === "brightness") return compBrightness;
+        if (id === "kdeconnect") return compKdeConnect;
         return null;
     }
 
@@ -268,9 +278,16 @@ Item {
     }
 
     function appendCalc(tok) {
-        if (tok === "C") {
+        if (tok === "AC") {
             calcExpr = "";
             calcResult = "0";
+            calcHistory = [];
+        } else if (tok === "C") {
+            calcExpr = "";
+            calcResult = "0";
+        } else if (tok === "⌫") {
+            calcExpr = calcExpr.slice(0, Math.max(0, calcExpr.length - 1));
+            evalCalc();
         } else if (tok === "=") {
             evalCalc();
             if (calcResult !== "ERR" && calcExpr.length > 0) {
@@ -1598,7 +1615,7 @@ Item {
         }
     }
 
-    // 11. CALCULATOR (with history)
+    // 11. CALCULATOR (KDE Plasma layout with C, ÷, ×, AC, ⌫, tall =, wide 0, comma & history)
     Component {
         id: compCalculator
         ColumnLayout {
@@ -1608,15 +1625,21 @@ Item {
             spacing: height < 230 ? 4 : 5
             Text { text: hud.tr("CALC"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
             Rectangle {
-                Layout.fillWidth: true; height: calcRoot.height < 230 ? 30 : 40; radius: 7; color: hud.palette.rowAlt
+                Layout.fillWidth: true; height: calcRoot.height < 230 ? 34 : 44; radius: 7; color: hud.palette.rowAlt
                 RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 6
                     Text { text: view.calcExpr || " "; color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.family: "monospace"; elide: Text.ElideLeft; Layout.fillWidth: true }
-                    Text { text: view.calcResult; color: hud.palette.accent; font.pixelSize: hud.fs(calcRoot.height < 230 ? 15 : 18); font.bold: true; font.family: "monospace" }
+                    Text { text: view.calcResult; color: hud.palette.accent; font.pixelSize: hud.fs(calcRoot.height < 230 ? 16 : 20); font.bold: true; font.family: "monospace" }
+                    Rectangle {
+                        width: 26; height: 24; radius: 5
+                        color: hud.palette.buttonBg
+                        Text { anchors.centerIn: parent; text: "⌫"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(12) }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.appendCalc("⌫") }
+                    }
                 }
             }
             RowLayout {
-                visible: view.calcHistory.length > 0 && calcRoot.height >= 235
+                visible: view.calcHistory.length > 0 && calcRoot.height >= 250
                 Layout.fillWidth: true
                 spacing: 8
                 Repeater {
@@ -1628,13 +1651,41 @@ Item {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 columns: 4; columnSpacing: 4; rowSpacing: 4
                 Repeater {
-                    model: ["7","8","9","/", "4","5","6","*", "1","2","3","-", "C","0","=","+"]
+                    model: [
+                        { t: "C",  k: "clr" }, { t: "÷", k: "op" }, { t: "×", k: "op" }, { t: "AC", k: "clr" },
+                        { t: "7",  k: "num" }, { t: "8", k: "num" }, { t: "9", k: "num" }, { t: "−",  k: "op" },
+                        { t: "4",  k: "num" }, { t: "5", k: "num" }, { t: "6", k: "num" }, { t: "+",  k: "op" },
+                        { t: "1",  k: "num" }, { t: "2", k: "num" }, { t: "3", k: "num" }, { t: "=",  k: "eq", rs: 2 },
+                        { t: "0",  k: "num", cs: 2 }, { t: ",", k: "num" }
+                    ]
                     delegate: Rectangle {
-                        required property string modelData
-                        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 20; radius: 6
-                        color: modelData === "=" ? hud.palette.accent : (modelData === "C" ? Qt.rgba(0.9, 0.25, 0.25, 0.22) : hud.palette.buttonBg)
-                        Text { anchors.centerIn: parent; text: modelData; color: modelData === "=" ? hud.palette.onAccent : hud.palette.textPrimary; font.pixelSize: hud.fs(calcRoot.height < 230 ? 13 : 15); font.bold: true; font.family: "monospace" }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.appendCalc(modelData) }
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: modelData.cs || 1
+                        Layout.preferredHeight: modelData.rs || 1
+                        Layout.minimumWidth: 0
+                        Layout.minimumHeight: 20
+                        Layout.columnSpan: modelData.cs || 1
+                        Layout.rowSpan: modelData.rs || 1
+                        radius: 6
+                        color: modelData.k === "eq" ? hud.palette.accent
+                             : modelData.k === "clr" ? Qt.rgba(0.9, 0.25, 0.25, 0.22)
+                             : modelData.k === "op" ? Theme.rgba(hud.palette.accent, 0.14)
+                             : hud.palette.buttonBg
+                        border.width: modelData.k === "op" ? 1 : 0
+                        border.color: Theme.rgba(hud.palette.accent, 0.30)
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData.t
+                            color: modelData.k === "eq" ? hud.palette.onAccent
+                                 : modelData.k === "op" ? hud.palette.accent
+                                 : hud.palette.textPrimary
+                            font.pixelSize: hud.fs(calcRoot.height < 230 ? 13 : 16)
+                            font.bold: true
+                            font.family: "monospace"
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.appendCalc(modelData.t) }
                     }
                 }
             }
@@ -1938,6 +1989,51 @@ Item {
                 }
             }
             Item { Layout.fillHeight: true }
+        }
+    }
+
+    // 17. SYSTEM MONITOR (KDE Plasma 6 sparkline grid)
+    Component {
+        id: compSysMon
+        SysMonCard {
+            anchors.fill: parent
+            hud: view.hud
+        }
+    }
+
+    // 18. MEDIA CONTROLLER (MPRIS)
+    Component {
+        id: compMedia
+        MediaCard {
+            anchors.fill: parent
+            hud: view.hud
+        }
+    }
+
+    // 19. AUDIO VOLUME (PipeWire / PulseAudio)
+    Component {
+        id: compAudio
+        AudioCard {
+            anchors.fill: parent
+            hud: view.hud
+        }
+    }
+
+    // 20. BRIGHTNESS, NIGHT LIGHT & THEME
+    Component {
+        id: compBrightness
+        BrightnessCard {
+            anchors.fill: parent
+            hud: view.hud
+        }
+    }
+
+    // 21. KDE CONNECT
+    Component {
+        id: compKdeConnect
+        KdeConnectCard {
+            anchors.fill: parent
+            hud: view.hud
         }
     }
 }

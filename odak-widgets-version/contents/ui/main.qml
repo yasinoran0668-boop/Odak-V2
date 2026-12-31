@@ -145,7 +145,7 @@ PlasmoidItem {
         if (toastVisible) toastTimer.restart();
     }
 
-    // Complete 16-widget Dashboard registry with web-parity wPct (width %) and hPx (height px)
+    // Complete 21-widget Dashboard registry with web-parity wPct (width %) and hPx (height px)
     readonly property var defaultDashboardLayout: [
         { id: "clock", visible: true, wPct: 50, hPx: 190 },
         { id: "countdown", visible: true, wPct: 50, hPx: 190 },
@@ -157,12 +157,17 @@ PlasmoidItem {
         { id: "progress", visible: false, wPct: 50, hPx: 270 },
         { id: "weather", visible: false, wPct: 50, hPx: 220 },
         { id: "prayer", visible: false, wPct: 50, hPx: 220 },
-        { id: "calculator", visible: false, wPct: 50, hPx: 380 },
+        { id: "calculator", visible: false, wPct: 25, hPx: 320 },
         { id: "goals", visible: false, wPct: 50, hPx: 270 },
         { id: "intentions", visible: false, wPct: 50, hPx: 270 },
         { id: "topics", visible: false, wPct: 50, hPx: 270 },
         { id: "questions", visible: false, wPct: 50, hPx: 190 },
-        { id: "ambient", visible: false, wPct: 50, hPx: 190 }
+        { id: "ambient", visible: false, wPct: 50, hPx: 190 },
+        { id: "sysmon", visible: false, wPct: 50, hPx: 320 },
+        { id: "media", visible: false, wPct: 25, hPx: 320 },
+        { id: "audio", visible: false, wPct: 25, hPx: 320 },
+        { id: "brightness", visible: false, wPct: 25, hPx: 320 },
+        { id: "kdeconnect", visible: false, wPct: 25, hPx: 240 }
     ]
 
     function legacyHeightToPx(hKey) {
@@ -253,7 +258,16 @@ PlasmoidItem {
               goals: { wPct: 50, hPx: 260 }, topics: { wPct: 50, hPx: 260 }
           }) },
         { id: "preset_weather_prayer", name: uiLang === "en" ? "Weather & Prayer" : "Hava & Ezan", builtin: true,
-          layout: buildPreset(["weather", "prayer"], { weather: { wPct: 50, hPx: 260 }, prayer: { wPct: 50, hPx: 260 } }) }
+          layout: buildPreset(["weather", "prayer"], { weather: { wPct: 50, hPx: 260 }, prayer: { wPct: 50, hPx: 260 } }) },
+        { id: "preset_system", name: uiLang === "en" ? "System Deck" : "Sistem", builtin: true,
+          layout: buildPreset(["calculator", "sysmon", "media", "audio", "brightness", "kdeconnect"], {
+              calculator: { wPct: 25, hPx: 340 },
+              sysmon: { wPct: 50, hPx: 340 },
+              media: { wPct: 25, hPx: 340 },
+              audio: { wPct: 33.33, hPx: 280 },
+              brightness: { wPct: 33.33, hPx: 280 },
+              kdeconnect: { wPct: 33.33, hPx: 280 }
+          }) }
     ]
 
     property var customDashboardProfiles: Format.safeJsonParse(Plasmoid.configuration.dashboardProfilesJson, [])
