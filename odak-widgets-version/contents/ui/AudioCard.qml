@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import org.kde.plasma.plasmoid
 import "../code/Theme.js" as Theme
 
 Item {
@@ -8,7 +9,7 @@ Item {
     required property var hud
 
     property int subTab: 0 // 0 = Aygıtlar, 1 = Uygulamalar
-    property bool allowBoost: false
+    property bool allowBoost: Boolean(Plasmoid.configuration.audioBoostDefault)
     property var sinks: []
     property var sources: []
     property var apps: []
@@ -37,7 +38,7 @@ Item {
     }
 
     Timer {
-        interval: 2500
+        interval: Math.max(1000, Number(Plasmoid.configuration.audioPollMs) || 2500)
         repeat: true
         running: audioRoot.visible && audioExec.available && !audioRoot.userSliding
         triggeredOnStart: true
@@ -50,8 +51,10 @@ Item {
         for (i = 0; i < sinks.length; i++) {
             out.push({ kind: "sink", id: sinks[i].id, label: sinks[i].label, volume: sinks[i].volume, muted: sinks[i].muted, icon: sinks[i].muted ? "🔇" : "🔊" });
         }
-        for (i = 0; i < sources.length; i++) {
-            out.push({ kind: "source", id: sources[i].id, label: sources[i].label, volume: sources[i].volume, muted: sources[i].muted, icon: sources[i].muted ? "🚫" : "🎤" });
+        if (Plasmoid.configuration.audioShowSources !== false) {
+            for (i = 0; i < sources.length; i++) {
+                out.push({ kind: "source", id: sources[i].id, label: sources[i].label, volume: sources[i].volume, muted: sources[i].muted, icon: sources[i].muted ? "🚫" : "🎤" });
+            }
         }
         return out;
     }
@@ -68,10 +71,12 @@ Item {
             spacing: 6
 
             Repeater {
-                model: [
-                    { idx: 0, l: hud.uiLang === "en" ? "Devices" : "Aygıtlar" },
-                    { idx: 1, l: hud.uiLang === "en" ? "Apps" : "Uygulamalar" }
-                ]
+                model: Plasmoid.configuration.audioShowAppsTab !== false
+                    ? [
+                        { idx: 0, l: hud.uiLang === "en" ? "Devices" : "Aygıtlar" },
+                        { idx: 1, l: hud.uiLang === "en" ? "Apps" : "Uygulamalar" }
+                    ]
+                    : [{ idx: 0, l: hud.uiLang === "en" ? "Devices" : "Aygıtlar" }]
                 delegate: Rectangle {
                     required property var modelData
                     height: 26

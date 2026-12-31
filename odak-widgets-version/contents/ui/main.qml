@@ -261,12 +261,12 @@ PlasmoidItem {
           layout: buildPreset(["weather", "prayer"], { weather: { wPct: 50, hPx: 260 }, prayer: { wPct: 50, hPx: 260 } }) },
         { id: "preset_system", name: uiLang === "en" ? "System Deck" : "Sistem", builtin: true,
           layout: buildPreset(["calculator", "sysmon", "media", "audio", "brightness", "kdeconnect"], {
-              calculator: { wPct: 25, hPx: 340 },
-              sysmon: { wPct: 50, hPx: 340 },
-              media: { wPct: 25, hPx: 340 },
-              audio: { wPct: 33.33, hPx: 280 },
-              brightness: { wPct: 33.33, hPx: 280 },
-              kdeconnect: { wPct: 33.33, hPx: 280 }
+              calculator: { wPct: 25, hPx: 330 },
+              sysmon: { wPct: 50, hPx: 330 },
+              media: { wPct: 25, hPx: 330 },
+              audio: { wPct: 33.33, hPx: 290 },
+              brightness: { wPct: 33.33, hPx: 290 },
+              kdeconnect: { wPct: 33.33, hPx: 290 }
           }) }
     ]
 
@@ -1062,9 +1062,9 @@ PlasmoidItem {
         onTriggered: root.persistTimers()
     }
 
-    // Refresh weather & prayer cache every 30 minutes if expired
+    // Refresh weather & prayer cache according to user interval setting
     Timer {
-        interval: 1800000
+        interval: Math.max(10, Number(Plasmoid.configuration.weatherRefreshMin) || 15) * 60000
         running: true
         repeat: true
         onTriggered: { root.fetchWeather(false); root.fetchPrayerTimes(false); }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import org.kde.plasma.plasmoid
 import "../code/Theme.js" as Theme
 
 Item {
@@ -12,16 +13,30 @@ Item {
     property int nlTempK: 3500
     property string colorScheme: "BreezeDark"
     property bool isDark: true
-    property bool userSliding: false
+    property string slidingId: ""
+    property var livePct: ({})
+    property bool inFlight: false
+    property double lastStartMs: 0
+
+    function displayPct(item) {
+        var id = String(item.id || "");
+        if (slidingId === id && livePct[id] !== undefined) {
+            return Math.round(Number(livePct[id]));
+        }
+        return Math.round(Number(item.percent || 0));
+    }
 
     SystemExec {
         id: brExec
         onFinished: function(cmd, stdout) {
-            if (!stdout || brRoot.userSliding) return;
+            brRoot.inFlight = false;
+            if (!stdout) return;
             try {
                 var d = JSON.parse(stdout);
                 if (!d || !d.ok) return;
-                brRoot.displays = Array.isArray(d.displays) ? d.displays : [];
+                if (brRoot.slidingId === "") {
+                    brRoot.displays = Array.isArray(d.displays) ? d.displays : [];
+                }
                 if (d.nightLight) {
                     brRoot.nlRunning = Boolean(d.nightLight.running);
                     brRoot.nlTempK = Number(d.nightLight.tempK) || 3500;
@@ -32,78 +47,145 @@ Item {
         }
     }
 
+    readonly property bool forceDdc: Plasmoid.configuration.powerForceDdc !== false
+    readonly property int stepPct: Math.max(1, Number(Plasmoid.configuration.powerStep) || 5)
+    readonly property string osdFlag: Boolean(Plasmoid.configuration.powerSilentOsd) ? "1" : "0"
+    readonly property string darkScheme: String(Plasmoid.configuration.powerDarkScheme || "BreezeDark")
+    readonly property string lightScheme: String(Plasmoid.configuration.powerLightScheme || "BreezeLight")
+
+    function pollPower(force) {
+        var now = Date.now();
+        if (!force && (brRoot.slidingId !== "" || (brRoot.inFlight && now - brRoot.lastStartMs < 5000))) return;
+        brRoot.inFlight = true;
+        brRoot.lastStartMs = now;
+        var args = ["power"];
+        if (forceDdc) args.push("ddc");
+        if (force) args.push("refresh");
+        brExec.run(args);
+    }
+
     Timer {
-        interval: 4000
+        interval: Math.max(2000, Number(Plasmoid.configuration.powerPollMs) || 4000)
         repeat: true
-        running: brRoot.visible && brExec.available && !brRoot.userSliding
+        running: brRoot.visible && brExec.available && brRoot.slidingId === ""
         triggeredOnStart: true
-        onTriggered: brExec.run(["power"])
+        onTriggered: brRoot.pollPower(false)
     }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 10
-        spacing: 8
+        spacing: 6
 
-        Text {
-            text: hud.uiLang === "en" ? "BRIGHTNESS & COLOR" : "PARLAKLIK VE RENK"
-            color: hud.palette.textMuted
-            font.pixelSize: hud.fs(12)
-            font.bold: true
-            font.letterSpacing: 1
-        }
-
-        // Display brightness sliders
-        Repeater {
-            model: brRoot.displays
-            delegate: ColumnLayout {
-                id: dispRow
-                required property var modelData
+        RowLayout {
+            Layout.fillWidth: true
+            Text {
+                text: (hud.uiLang === "en" ? "BRIGHTNESS & COLOR" : "PARLAKLIK VE RENK") + (brRoot.displays.length > 0 ? (" (" + brRoot.displays.length + ")") : "")
+                color: hud.palette.textMuted
+                font.pixelSize: hud.fs(12)
+                font.bold: true
+                font.letterSpacing: 1
                 Layout.fillWidth: true
-                spacing: 2
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        text: "🖥  " + dispRow.modelData.label
-                        color: hud.palette.textPrimary
-                        font.pixelSize: hud.fs(12)
-                        font.bold: true
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        text: (hud.uiLang === "en" ? "Brightness " : "Parlaklık ") + "%" + dispRow.modelData.percent
-                        color: hud.palette.textSecondary
-                        font.pixelSize: hud.fs(11)
-                        font.family: "monospace"
-                    }
-                }
-                QQC2.Slider {
-                    Layout.fillWidth: true
-                    from: 5
-                    to: 100
-                    stepSize: 5
-                    value: Number(dispRow.modelData.percent || 100)
-                    onPressedChanged: {
-                        brRoot.userSliding = pressed;
-                        if (!pressed) {
-                            brExec.run(["power-bright", String(dispRow.modelData.id), String(Math.round(value))]);
-                        }
-                    }
+                elide: Text.ElideRight
+            }
+            Text {
+                text: "↻"
+                color: hud.palette.accent
+                font.pixelSize: hud.fs(14)
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: brRoot.pollPower(true)
                 }
             }
         }
 
-        Text {
-            visible: brRoot.displays.length === 0
-            text: hud.uiLang === "en" ? "No controllable backlight detected" : "Kontrol edilebilir ekran parlaklığı bulunamadı"
-            color: hud.palette.textMuted
-            font.pixelSize: hud.fs(11)
-            wrapMode: Text.WordWrap
+        // Scrollable multi-monitor brightness list (supports 3+ monitors independently!)
+        QQC2.ScrollView {
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 60
+            clip: true
+            contentWidth: availableWidth
+            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
+            ColumnLayout {
+                width: Math.max(100, parent.width)
+                spacing: 6
+
+                Repeater {
+                    model: brRoot.displays
+                    delegate: ColumnLayout {
+                        id: dispRow
+                        required property var modelData
+                        readonly property string dispId: String(modelData.id || "")
+                        Layout.fillWidth: true
+                        spacing: 1
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text {
+                                text: (dispRow.modelData.isInternal ? "💻 " : "🖥 ") + dispRow.modelData.label
+                                color: hud.palette.textPrimary
+                                font.pixelSize: hud.fs(12)
+                                font.bold: true
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                text: "%" + brRoot.displayPct(dispRow.modelData)
+                                color: brRoot.slidingId === dispRow.dispId ? hud.palette.accent : hud.palette.textSecondary
+                                font.pixelSize: hud.fs(11)
+                                font.bold: true
+                                font.family: "monospace"
+                            }
+                        }
+                        QQC2.Slider {
+                            id: bSlider
+                            Layout.fillWidth: true
+                            implicitHeight: 22
+                            from: 5
+                            to: 100
+                            stepSize: brRoot.stepPct
+                            value: brRoot.displayPct(dispRow.modelData)
+                            onMoved: {
+                                var next = Object.assign({}, brRoot.livePct);
+                                next[dispRow.dispId] = Math.round(value);
+                                brRoot.livePct = next;
+                            }
+                            onPressedChanged: {
+                                if (pressed) {
+                                    brRoot.slidingId = dispRow.dispId;
+                                    var next = Object.assign({}, brRoot.livePct);
+                                    next[dispRow.dispId] = Math.round(value);
+                                    brRoot.livePct = next;
+                                } else {
+                                    var targetPct = Math.round(value);
+                                    brRoot.slidingId = "";
+                                    brRoot.inFlight = true;
+                                    brRoot.lastStartMs = Date.now();
+                                    var cmdArgs = ["power-bright", dispRow.dispId, String(targetPct), brRoot.osdFlag];
+                                    if (brRoot.forceDdc) cmdArgs.push("ddc");
+                                    brExec.run(cmdArgs);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    visible: brRoot.displays.length === 0
+                    text: hud.uiLang === "en" ? "No controllable backlight detected" : "Kontrol edilebilir ekran parlaklığı bulunamadı"
+                    color: hud.palette.textMuted
+                    font.pixelSize: hud.fs(11)
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+            }
         }
 
         Rectangle {
+            visible: Plasmoid.configuration.powerShowNightLight !== false || Plasmoid.configuration.powerShowTheme !== false
             Layout.fillWidth: true
             height: 1
             color: hud.palette.cardBorder
@@ -111,9 +193,10 @@ Item {
 
         // Night Light row
         RowLayout {
+            visible: Plasmoid.configuration.powerShowNightLight !== false
             Layout.fillWidth: true
             spacing: 8
-            Text { text: "◔"; color: brRoot.nlRunning ? "#F59E0B" : hud.palette.textMuted; font.pixelSize: hud.fs(20) }
+            Text { text: "◔"; color: brRoot.nlRunning ? "#F59E0B" : hud.palette.textMuted; font.pixelSize: hud.fs(18) }
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
@@ -122,7 +205,7 @@ Item {
                     Text {
                         text: hud.uiLang === "en" ? "Night Light" : "Gece Işığı"
                         color: hud.palette.textPrimary
-                        font.pixelSize: hud.fs(13)
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                         Layout.fillWidth: true
                     }
@@ -154,7 +237,7 @@ Item {
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        height: 24; width: cfgNlTxt.implicitWidth + 14; radius: 6
+                        height: 22; width: cfgNlTxt.implicitWidth + 12; radius: 6
                         color: hud.palette.buttonBg
                         border.width: 1; border.color: hud.palette.cardBorder
                         Text { id: cfgNlTxt; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Configure…" : "Yapılandır…"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(11) }
@@ -166,9 +249,10 @@ Item {
 
         // Theme dark/light row
         RowLayout {
+            visible: Plasmoid.configuration.powerShowTheme !== false
             Layout.fillWidth: true
             spacing: 8
-            Text { text: "◐"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(20) }
+            Text { text: "◐"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(18) }
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
@@ -177,7 +261,7 @@ Item {
                     Text {
                         text: hud.uiLang === "en" ? "Theme" : "Tema"
                         color: hud.palette.textPrimary
-                        font.pixelSize: hud.fs(13)
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                         Layout.fillWidth: true
                     }
@@ -204,7 +288,7 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: brExec.run(["power-theme", brRoot.isDark ? "light" : "dark"])
+                            onClicked: brExec.run(["power-theme", brRoot.isDark ? "light" : "dark", brRoot.darkScheme, brRoot.lightScheme])
                         }
                     }
                     Text {
@@ -214,7 +298,7 @@ Item {
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        height: 24; width: cfgThTxt.implicitWidth + 14; radius: 6
+                        height: 22; width: cfgThTxt.implicitWidth + 12; radius: 6
                         color: hud.palette.buttonBg
                         border.width: 1; border.color: hud.palette.cardBorder
                         Text { id: cfgThTxt; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Configure…" : "Yapılandır…"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(11) }
@@ -223,7 +307,5 @@ Item {
                 }
             }
         }
-
-        Item { Layout.fillHeight: true }
     }
 }

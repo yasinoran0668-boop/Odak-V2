@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import org.kde.plasma.plasmoid
 import "../code/Theme.js" as Theme
 
 Item {
@@ -22,7 +23,7 @@ Item {
     }
 
     Timer {
-        interval: 6000
+        interval: Math.max(5000, Number(Plasmoid.configuration.kdeConnectPollMs) || 6000)
         repeat: true
         running: kcRoot.visible && kcExec.available
         triggeredOnStart: true
@@ -98,6 +99,7 @@ Item {
                             Layout.fillWidth: true
                         }
                         Text {
+                            visible: Plasmoid.configuration.kdeConnectShowBattery !== false
                             text: Number(devCard.modelData.battery) >= 0
                                 ? ((devCard.modelData.charging ? "⚡ " : "🔋 ") + "%" + devCard.modelData.battery)
                                 : (hud.uiLang === "en" ? "Connected" : "Bağlı")

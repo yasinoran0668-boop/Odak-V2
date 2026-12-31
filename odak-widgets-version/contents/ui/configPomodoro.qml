@@ -17,6 +17,11 @@ KCM.SimpleKCM {
     property double cfg_examTargetNet
 
     Kirigami.FormLayout {
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Pomodoro Zamanlayıcısı")
+        }
+
         QQC2.CheckBox {
             id: pomoBox
             Kirigami.FormData.label: i18n("Pomodoro Modu:")
@@ -50,6 +55,11 @@ KCM.SimpleKCM {
             to: 12
         }
 
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Çalışma & Sınav Hedefleri")
+        }
+
         QQC2.SpinBox {
             id: dailyGoalSpin
             Kirigami.FormData.label: i18n("Günlük Hedef (saat):")
@@ -80,6 +90,11 @@ KCM.SimpleKCM {
                 var v = parseFloat(text.replace(",", "."));
                 if (!isNaN(v) && v >= 0 && v <= 200) cfg_examTargetNet = v;
             }
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Bildirimler")
         }
 
         QQC2.CheckBox {

@@ -418,6 +418,23 @@ def parse_pactl_pct(vol_obj):
     return round(sum(vals) / len(vals)) if vals else 0
 
 
+def friendly_audio_label(item, fallback_prefix):
+    desc = item.get("description") or item.get("name") or fallback_prefix
+    active_port = item.get("active_port") or ""
+    ports = item.get("ports") or []
+    port_desc = ""
+    if active_port and isinstance(ports, list):
+        for p in ports:
+            if isinstance(p, dict) and p.get("name") == active_port:
+                port_desc = str(p.get("description") or "")
+                break
+    if port_desc:
+        short_desc = desc.replace("Analog Stereo", "").replace("Digital Stereo", "").strip()
+        if port_desc.lower() not in short_desc.lower():
+            return f"{port_desc} · {short_desc}" if short_desc else port_desc
+    return desc
+
+
 def cmd_audio():
     if shutil.which("pactl"):
         rc1, s_out = run_cmd(["pactl", "-f", "json", "list", "sinks"], timeout=2.0)
@@ -433,7 +450,7 @@ def cmd_audio():
                     sinks.append({
                         "id": str(item.get("index", name)),
                         "name": name,
-                        "label": item.get("description") or name,
+                        "label": friendly_audio_label(item, "Çıkış"),
                         "volume": parse_pactl_pct(item.get("volume")),
                         "muted": bool(item.get("mute", False)),
                         "isDefault": name == def_sink,
@@ -449,7 +466,7 @@ def cmd_audio():
                     sources.append({
                         "id": str(item.get("index", name)),
                         "name": name,
-                        "label": item.get("description") or name,
+                        "label": friendly_audio_label(item, "Mikrofon"),
                         "volume": parse_pactl_pct(item.get("volume")),
                         "muted": bool(item.get("mute", False)),
                         "isDefault": name == def_src,
@@ -469,6 +486,11 @@ def cmd_audio():
                     })
             except Exception:
                 pass
+        # Disambiguate if a sink and source still share identical text
+        sink_labels = {s["label"] for s in sinks}
+        for src in sources:
+            if src["label"] in sink_labels:
+                src["label"] = src["label"] + " (Mikrofon)"
         return {"ok": True, "backend": "pactl", "sinks": sinks, "sources": sources, "apps": apps}
 
     # Fallback: wpctl (WirePlumber)
@@ -523,22 +545,214 @@ def cmd_audio_mute(kind, target_id):
     return cmd_audio()
 
 
-def cmd_power():
-    displays = []
-    # 1. Backlight sysfs (laptop / built-in panels)
-    for bdir in sorted(glob.glob("/sys/class/backlight/*")):
-        bname = os.path.basename(bdir)
-        cur = read_int(os.path.join(bdir, "brightness"))
-        mx = read_int(os.path.join(bdir, "max_brightness"))
-        if cur is not None and mx and mx > 0:
-            displays.append({
-                "id": "bl:" + bname,
-                "label": "Yerleşik Ekran",
-                "percent": max(0, min(100, round(cur / mx * 100))),
-                "kind": "backlight",
-            })
+DDC_CACHE_FILE = "/tmp/odak-hud-ddc-cache.json"
 
-    # 2. PowerDevil DBus brightness fallback if no sysfs display found
+
+def _busctl_get_prop(service, path, iface, prop):
+    rc, out = run_cmd(["busctl", "--user", "--json=short", "get-property", service, path, iface, prop], timeout=1.0)
+    if rc == 0 and out:
+        try:
+            obj = json.loads(out)
+            if "data" in obj:
+                return obj["data"]
+        except Exception:
+            pass
+    rc, out = run_cmd(["busctl", "--user", "get-property", service, path, iface, prop], timeout=1.0)
+    if rc == 0 and out:
+        parts = out.split(None, 1)
+        if len(parts) == 2:
+            sig, val = parts[0], parts[1].strip()
+            if sig == "b":
+                return val.lower() == "true"
+            if sig in ("i", "u", "n", "q", "x", "t"):
+                try:
+                    return int(val)
+                except Exception:
+                    return None
+            if sig == "s":
+                return val.strip('"')
+            if sig == "as":
+                return re.findall(r'"([^"]*)"', val)
+    return None
+
+
+def _screenbrightness_displays():
+    """Plasma 6.2+ PowerDevil per-display D-Bus interface (all internal & DDC/CI monitors)."""
+    qdbus = find_dbus_tool()
+    names = []
+    chosen_svc = "org.kde.ScreenBrightness"
+
+    for svc in ("org.kde.ScreenBrightness", "org.kde.Solid.PowerManagement"):
+        if shutil.which("busctl"):
+            res = _busctl_get_prop(svc, "/org/kde/ScreenBrightness", "org.kde.ScreenBrightness", "DisplaysDBusNames")
+            if isinstance(res, list) and res:
+                names = res
+                chosen_svc = svc
+                break
+        if qdbus:
+            rc, out = run_cmd([qdbus, svc, "/org/kde/ScreenBrightness", "org.kde.ScreenBrightness.DisplaysDBusNames"], timeout=1.2)
+            if rc == 0 and out:
+                parsed = [ln.strip() for ln in out.splitlines() if ln.strip() and re.match(r"^[A-Za-z0-9_]+$", ln.strip())]
+                if parsed:
+                    names = parsed
+                    chosen_svc = svc
+                    break
+
+    if not names:
+        return []
+
+    out = []
+    for name in names:
+        dname = str(name or "").strip()
+        if not re.match(r"^[A-Za-z0-9_]+$", dname):
+            continue
+        path = f"/org/kde/ScreenBrightness/{dname}"
+        iface = "org.kde.ScreenBrightness.Display"
+
+        label = _busctl_get_prop(chosen_svc, path, iface, "Label") if shutil.which("busctl") else None
+        cur = _busctl_get_prop(chosen_svc, path, iface, "Brightness") if shutil.which("busctl") else None
+        mx = _busctl_get_prop(chosen_svc, path, iface, "MaxBrightness") if shutil.which("busctl") else None
+        is_int = _busctl_get_prop(chosen_svc, path, iface, "IsInternal") if shutil.which("busctl") else None
+
+        if (cur is None or mx is None) and qdbus:
+            if label is None:
+                _, lout = run_cmd([qdbus, chosen_svc, path, f"{iface}.Label"], timeout=1.0)
+                label = lout or dname
+            if cur is None:
+                rc, cout = run_cmd([qdbus, chosen_svc, path, f"{iface}.Brightness"], timeout=1.0)
+                if rc == 0:
+                    try:
+                        cur = int(cout)
+                    except Exception:
+                        pass
+            if mx is None:
+                rc, mout = run_cmd([qdbus, chosen_svc, path, f"{iface}.MaxBrightness"], timeout=1.0)
+                if rc == 0:
+                    try:
+                        mx = int(mout)
+                    except Exception:
+                        pass
+            if is_int is None:
+                _, iout = run_cmd([qdbus, chosen_svc, path, f"{iface}.IsInternal"], timeout=1.0)
+                is_int = iout.strip().lower() == "true"
+
+        try:
+            cur_i = int(cur)
+            mx_i = int(mx)
+        except Exception:
+            continue
+        if mx_i <= 0:
+            continue
+        out.append({
+            "id": f"sb:{dname}",
+            "label": str(label or dname),
+            "percent": max(0, min(100, round(cur_i / mx_i * 100))),
+            "kind": "screenbrightness",
+            "maxRaw": mx_i,
+            "isInternal": bool(is_int),
+            "svc": chosen_svc,
+        })
+    return out
+
+
+def _ddc_displays():
+    """Fallback external DDC/CI display enumeration via ddcutil (cached 120s)."""
+    if not shutil.which("ddcutil"):
+        return []
+    now = time.time()
+    cached = None
+    try:
+        with open(DDC_CACHE_FILE, "r", encoding="utf-8") as f:
+            obj = json.load(f)
+            if now - obj.get("ts", 0) < 120 and isinstance(obj.get("buses"), list):
+                cached = obj["buses"]
+    except Exception:
+        cached = None
+    if cached is None:
+        cached = []
+        rc, out = run_cmd(["ddcutil", "detect", "--brief"], timeout=5.0)
+        if rc == 0 and out:
+            cur_bus = None
+            cur_model = ""
+            for line in out.splitlines():
+                ls = line.strip()
+                mb = re.search(r"/dev/i2c-(\d+)", ls)
+                if mb:
+                    cur_bus = mb.group(1)
+                if ls.lower().startswith("monitor:") or ls.lower().startswith("model:"):
+                    parts = ls.split(":", 1)[1].strip()
+                    if parts:
+                        # format often "MFG:Model:Serial" -> take non-empty parts
+                        toks = [t.strip() for t in parts.split(":") if t.strip()]
+                        cur_model = toks[1] if len(toks) >= 2 else (toks[0] if toks else parts)
+                if ls == "" and cur_bus:
+                    cached.append({"bus": cur_bus, "label": cur_model or f"Harici Ekran (i2c-{cur_bus})"})
+                    cur_bus = None
+                    cur_model = ""
+            if cur_bus:
+                cached.append({"bus": cur_bus, "label": cur_model or f"Harici Ekran (i2c-{cur_bus})"})
+        try:
+            with open(DDC_CACHE_FILE, "w", encoding="utf-8") as f:
+                json.dump({"ts": now, "buses": cached}, f)
+        except Exception:
+            pass
+    out_list = []
+    for entry in cached:
+        bus = str(entry.get("bus", ""))
+        if not bus.isdigit():
+            continue
+        rc, vout = run_cmd(["ddcutil", "--bus", bus, "getvcp", "10", "--brief"], timeout=2.5)
+        pct = 100
+        if rc == 0 and vout:
+            m = re.search(r"VCP\s+10\s+C\s+(\d+)\s+(\d+)", vout)
+            if m:
+                c, mx = int(m.group(1)), int(m.group(2))
+                if mx > 0:
+                    pct = max(0, min(100, round(c / mx * 100)))
+        out_list.append({
+            "id": f"ddc:{bus}",
+            "label": str(entry.get("label") or f"Ekran {bus}"),
+            "percent": pct,
+            "kind": "ddc",
+            "isInternal": False,
+        })
+    return out_list
+
+
+def cmd_power(force_ddc=False, refresh_cache=False):
+    if refresh_cache:
+        try:
+            os.remove(DDC_CACHE_FILE)
+        except Exception:
+            pass
+
+    # 1. Preferred: Plasma 6.2+ PowerDevil per-display D-Bus (all monitors independently!)
+    displays = _screenbrightness_displays()
+
+    # 2. Add sysfs backlights if D-Bus returned nothing
+    if not displays:
+        for bdir in sorted(glob.glob("/sys/class/backlight/*")):
+            bname = os.path.basename(bdir)
+            cur = read_int(os.path.join(bdir, "brightness"))
+            mx = read_int(os.path.join(bdir, "max_brightness"))
+            if cur is not None and mx and mx > 0:
+                displays.append({
+                    "id": "bl:" + bname,
+                    "label": "Yerleşik Ekran",
+                    "percent": max(0, min(100, round(cur / mx * 100))),
+                    "kind": "backlight",
+                    "isInternal": True,
+                })
+
+    # 3. Run ddcutil external monitor scan if no external monitor yet or forced in settings
+    has_external = any(not d.get("isInternal", False) for d in displays)
+    if force_ddc or not has_external:
+        existing_labels = {str(d.get("label", "")).lower() for d in displays}
+        for dd in _ddc_displays():
+            if dd["label"].lower() not in existing_labels:
+                displays.append(dd)
+
+    # 4. Last-resort fallback: legacy single PowerDevil BrightnessControl
     qdbus = find_dbus_tool()
     if not displays and qdbus:
         rc, out = run_cmd([qdbus, "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "org.kde.Solid.PowerManagement.Actions.BrightnessControl.brightness"], timeout=1.2)
@@ -553,28 +767,27 @@ def cmd_power():
                         "percent": max(0, min(100, round(cur / mx * 100))),
                         "kind": "powerdevil",
                         "maxRaw": mx,
+                        "isInternal": True,
                     })
             except Exception:
                 pass
 
-    # 3. Night Light (KWin)
+    # 5. Night Light (KWin)
     nl_running = False
     nl_inhibited = False
     nl_temp = 3500
     if shutil.which("busctl"):
-        rc, out = run_cmd(["busctl", "--user", "get-property", "org.kde.KWin.NightLight", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "running"], timeout=1.0)
-        if rc == 0:
-            nl_running = "true" in out.lower()
-        rc, out = run_cmd(["busctl", "--user", "get-property", "org.kde.KWin.NightLight", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "inhibited"], timeout=1.0)
-        if rc == 0:
-            nl_inhibited = "true" in out.lower()
-        rc, out = run_cmd(["busctl", "--user", "get-property", "org.kde.KWin.NightLight", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "currentTemperature"], timeout=1.0)
-        if rc == 0:
-            m = re.search(r"(\d+)", out)
-            if m:
-                nl_temp = int(m.group(1))
+        r = _busctl_get_prop("org.kde.KWin.NightLight", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "running")
+        if r is not None:
+            nl_running = bool(r)
+        inh = _busctl_get_prop("org.kde.KWin.NightLight", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "inhibited")
+        if inh is not None:
+            nl_inhibited = bool(inh)
+        tk = _busctl_get_prop("org.kde.KWin.NightLight", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "currentTemperature")
+        if isinstance(tk, int) and tk > 0:
+            nl_temp = tk
 
-    # 4. Color scheme (dark/light)
+    # 6. Color scheme (dark/light)
     scheme = ""
     if shutil.which("kreadconfig6"):
         _, scheme = run_cmd(["kreadconfig6", "--group", "General", "--key", "ColorScheme"], timeout=1.0)
@@ -593,13 +806,43 @@ def cmd_power():
     }
 
 
-def cmd_power_bright(disp_id, pct_str):
+def cmd_power_bright(disp_id, pct_str, osd_mode="0", force_ddc=False):
     try:
         pct = max(5, min(100, int(round(float(pct_str)))))
     except Exception:
         return {"ok": False, "error": "bad percent"}
+    flag = "1" if str(osd_mode) == "1" else "0"
     qdbus = find_dbus_tool()
-    if disp_id.startswith("bl:") and shutil.which("brightnessctl"):
+    if disp_id.startswith("sb:"):
+        dname = disp_id[3:]
+        if re.match(r"^[A-Za-z0-9_]+$", dname):
+            path = f"/org/kde/ScreenBrightness/{dname}"
+            iface = "org.kde.ScreenBrightness.Display"
+            for svc in ("org.kde.ScreenBrightness", "org.kde.Solid.PowerManagement"):
+                mx = _busctl_get_prop(svc, path, iface, "MaxBrightness") if shutil.which("busctl") else None
+                if mx is None and qdbus:
+                    rc, mout = run_cmd([qdbus, svc, path, f"{iface}.MaxBrightness"], timeout=1.0)
+                    if rc == 0:
+                        try:
+                            mx = int(mout)
+                        except Exception:
+                            pass
+                if isinstance(mx, int) and mx > 0:
+                    raw = max(0, min(mx, round(mx * pct / 100)))
+                    done = False
+                    if qdbus:
+                        rc, _ = run_cmd([qdbus, svc, path, f"{iface}.SetBrightness", str(raw), flag], timeout=1.5)
+                        done = (rc == 0)
+                    if not done and shutil.which("busctl"):
+                        rc, _ = run_cmd(["busctl", "--user", "call", svc, path, iface, "SetBrightness", "iu", str(raw), flag], timeout=1.5)
+                        if rc != 0:
+                            rc, _ = run_cmd(["busctl", "--user", "call", svc, path, iface, "SetBrightness", "uu", str(raw), flag], timeout=1.5)
+                    break
+    elif disp_id.startswith("ddc:") and shutil.which("ddcutil"):
+        bus = disp_id[4:]
+        if bus.isdigit():
+            run_cmd(["ddcutil", "--bus", bus, "setvcp", "10", str(pct)], timeout=3.0)
+    elif disp_id.startswith("bl:") and shutil.which("brightnessctl"):
         dev = disp_id[3:]
         if re.match(r"^[A-Za-z0-9_.:-]+$", dev):
             run_cmd(["brightnessctl", "-d", dev, "set", f"{pct}%"], timeout=1.5)
@@ -611,7 +854,7 @@ def cmd_power_bright(disp_id, pct_str):
                 run_cmd([qdbus, "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", "org.kde.Solid.PowerManagement.Actions.BrightnessControl.setBrightness", str(raw)], timeout=1.5)
             except Exception:
                 pass
-    return cmd_power()
+    return cmd_power(force_ddc=force_ddc)
 
 
 def cmd_power_night():
@@ -623,10 +866,11 @@ def cmd_power_night():
     return cmd_power()
 
 
-def cmd_power_theme(mode):
+def cmd_power_theme(mode, dark_scheme="BreezeDark", light_scheme="BreezeLight"):
     if shutil.which("plasma-apply-colorscheme"):
-        scheme = "BreezeLight" if mode == "light" else "BreezeDark"
-        run_cmd(["plasma-apply-colorscheme", scheme], timeout=2.0)
+        scheme = light_scheme if mode == "light" else dark_scheme
+        if re.match(r"^[A-Za-z0-9_ .()-]+$", str(scheme or "")):
+            run_cmd(["plasma-apply-colorscheme", str(scheme)], timeout=2.0)
     return cmd_power()
 
 
@@ -707,13 +951,19 @@ def main():
     elif c == "audio-mute" and len(argv) >= 3:
         out = cmd_audio_mute(argv[1], argv[2])
     elif c == "power":
-        out = cmd_power()
+        force = "ddc" in argv[1:]
+        refresh = "refresh" in argv[1:]
+        out = cmd_power(force_ddc=force, refresh_cache=refresh)
     elif c == "power-bright" and len(argv) >= 3:
-        out = cmd_power_bright(argv[1], argv[2])
+        osd_m = argv[3] if len(argv) >= 4 else "0"
+        f_ddc = len(argv) >= 5 and argv[4] == "ddc"
+        out = cmd_power_bright(argv[1], argv[2], osd_mode=osd_m, force_ddc=f_ddc)
     elif c == "power-night":
         out = cmd_power_night()
     elif c == "power-theme" and len(argv) >= 2:
-        out = cmd_power_theme(argv[1])
+        d_sc = argv[2] if len(argv) >= 3 else "BreezeDark"
+        l_sc = argv[3] if len(argv) >= 4 else "BreezeLight"
+        out = cmd_power_theme(argv[1], dark_scheme=d_sc, light_scheme=l_sc)
     elif c == "kdeconnect":
         out = cmd_kdeconnect()
     elif c == "kdeconnect-ring" and len(argv) >= 2:

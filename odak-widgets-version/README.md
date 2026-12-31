@@ -1,15 +1,24 @@
-# Odak HUD — KDE Plasma 6 Widget (v2.4.0)
+# Odak HUD — KDE Plasma 6 Widget (v2.5.0)
 
-CachyOS / KDE Plasma 6 için geliştirilen **Odak HUD**, web sürümündeki araçları ve KDE Plasma 6 sistem widget'larını yerel performansla tek masaüstü panelinde birleştirir.
+CachyOS / KDE Plasma 6 için geliştirilen **Odak HUD**, web sürümündeki araçları ve KDE Plasma 6 sistem widget'larını yerel performans ve **8 bölümlü tam ayarlar paneli** ile tek masaüstü panelinde birleştirir.
 
-## Özellikler (v2.4.0)
+## Özellikler (v2.5.0)
 
+- **8 Bölümlü Düzenli Ayarlar Paneli:**
+  1. **Genel** — Kimlik & hedef, dil, 24 saat, motivasyon sözleri, Web URL & yerel HTML kitap seçici
+  2. **Görünüm** — Tema, vurgu rengi, opaklık, genel yazı ölçeği, motivasyon sözü boyutu, rakam stili, menü konumu, atmosferik ışıklandırma
+  3. **Pomodoro ve Hedefler** — Pomodoro süreleri, günlük/haftalık/soru/net hedefleri ve bildirimler
+  4. **Konum (Hava & Ezan)** — Şehir, enlem/boylam ve hızlı şehirler
+  5. **Sistem Monitörü** — Yenileme hızı (`0.5s`–`5s`), grafik veri noktası (`20–80`), sütun sayısı, ızgara/dolgu/ölçek çizgileri ve CPU/GPU/Bellek/Ağ/Disk sensör grubu filtreleri
+  6. **Medya, Ses & Parlaklık** — MPRIS kapak/ek tuşlar, Ses yenileme/`%150` varsayılan/mikrofon/uygulamalar sekmesi, **3+ monitör `ddcutil`/PowerDevil parlaklık taraması**, parlaklık adımı, sessiz OSD, Gece Işığı & özel koyu/açık tema şemaları, KDE Connect ayarları
+  7. **Pano & Araçlar** — Kartlar arası boşluk (`4–16px`), Hesap Makinesi geçmişi, Soru Sayacı hızlı tuşları, Geri Sayım salise/ilerleme çubuğu, Takvim resmi/özel günler, Notlar Markdown önizleme ve Hava Durumu yenileme aralığı
+  8. **Yedekleme (JSON)** — Tüm ayar ve kayıtları dışa/içe aktar
 - **Esnek & Sürükle-Bırak Pano (21 Widget)** — Web sürümü + KDE Plasma 6 sistem araçları:
-  - **Yeni — Sistem Monitörü:** `CPU %`, `CPU Sıcaklık`, `CPU Frekans`, `İndirme`, `GPU %`, `GPU Sıcaklık`, `GPU Frekans`, `Yükleme`, `Fiziksel Bellek`, `Takas Belleği`, `Toplam İndirilen` ve `Disk Kullanımı` canlı grafikli (4×3) kart + `plasma-systemmonitor` kısayolu
-  - **Yeni — Ortam Denetleyicisi (MPRIS):** Kapak görseli, çalınan parça/sanatçı, Oynat/Duraklat, Önceki, Sonraki, Karıştır ve Tekrarla (`playerctl` / `qdbus6`)
-  - **Yeni — Ses Düzeyi:** **Aygıtlar** ve **Uygulamalar** sekmeleri, çıkış/mikrofon kaydırıcıları, sessize alma ve **`Sesi sonuna kadar aç (%150)`** anahtarı (`pactl` / `wpctl`)
-  - **Yeni — Parlaklık ve Renk:** Ekran parlaklık kaydırıcıları, **Gece Işığı** aç/kapat + K sıcaklığı ve **Tema (Koyu Kip)** değiştirici
-  - **Yeni — KDE Connect:** Bağlı cihazlar, pil/şarj durumu, **Çaldır (Telefonumu Bul)** ve KDE Connect başlatıcı
+  - **Sistem Monitörü (Hızlı):** Doğrudan POSIX `sh`/`awk` (`odak-stats.sh`) toplayıcısıyla gecikmesiz 4×3 canlı grafikler, seçilebilir yenileme hızı (`0.5s` / `1s` / `2s`), min/maks ölçek etiketleri ve `plasma-systemmonitor` kısayolu
+  - **Ortam Denetleyicisi (MPRIS):** Kapak görseli, çalınan parça/sanatçı, Oynat/Duraklat, Önceki, Sonraki, Karıştır ve Tekrarla (`playerctl` / `qdbus6`)
+  - **Ses Düzeyi:** **Aygıtlar** (aktif port adlarıyla net çıkış/mikrofon ayrımı) ve **Uygulamalar** sekmeleri, sessize alma ve **`Sesi sonuna kadar aç (%150)`** anahtarı (`pactl` / `wpctl`)
+  - **Parlaklık ve Renk (Çoklu Monitör):** Plasma 6.2+ **`org.kde.ScreenBrightness`** (`qdbus6` + `busctl` `iu`/`uu`) ve **`ddcutil`** harici monitör taraması ile **tüm monitörleri ayrı ayrı** algılayıp kontrol etme, **Gece Işığı** aç/kapat + K sıcaklığı ve **Tema (Koyu Kip)** değiştirici
+  - **KDE Connect:** Bağlı cihazlar, pil/şarj durumu, **Çaldır (Telefonumu Bul)** ve KDE Connect başlatıcı
   - **Geliştirilmiş Hesap Makinesi:** KDE düzeniyle uyumlu `C`, `÷`, `×`, `AC`, `⌫`, 2 satırlı `=`, geniş `0` ve `,` tuşları
   - **Yeni hazır profil:** **`Sistem`** profili ile tüm yeni KDE kartları ve hesap makinesi tek tıkla yerleşir (*Varsayılan*, *Kütüphane*, *Deneme Sınavı*, *Sabah Rutini*, *Hava & Ezan*, *Sistem*)
   - **Genişlik / Yükseklik / Sürükle-Bırak:** `1/4`–`Tam`, `1x`–`3x`, sağ/alt kenar + sağ alt `◢` tutamaç, `⋮⋮` sürükle-bırak ve `← → ↑ ↓` sıralama

@@ -23,6 +23,21 @@ ConfigModel {
         source: "configLocation.qml"
     }
     ConfigCategory {
+        name: i18n("Sistem Monitörü")
+        icon: "utilities-system-monitor"
+        source: "configSystem.qml"
+    }
+    ConfigCategory {
+        name: i18n("Medya, Ses & Parlaklık")
+        icon: "preferences-desktop-sound"
+        source: "configMediaPower.qml"
+    }
+    ConfigCategory {
+        name: i18n("Pano & Araçlar")
+        icon: "view-grid"
+        source: "configWidgets.qml"
+    }
+    ConfigCategory {
         name: i18n("Yedekleme (JSON)")
         icon: "document-save"
         source: "configBackup.qml"

@@ -197,8 +197,15 @@ Item {
         var fw = Math.max(200, Number(containerW) || 600);
         var pct = Math.max(20, Math.min(100, Number(wPct) || 50));
         if (fw < 460 || pct >= 99) return fw;
-        var gapDeduct = gap * (1 - pct / 100);
-        return Math.max(150, Math.floor(fw * (pct / 100) - gapDeduct - 1));
+        // Snap common preset percentages to exact rational fractions so rows pack 100% edge-to-edge
+        var frac = pct / 100;
+        if (Math.abs(pct - 25) < 0.8) frac = 1 / 4;
+        else if (Math.abs(pct - 33.33) < 0.8) frac = 1 / 3;
+        else if (Math.abs(pct - 50) < 0.8) frac = 1 / 2;
+        else if (Math.abs(pct - 66.67) < 0.8) frac = 2 / 3;
+        else if (Math.abs(pct - 75) < 0.8) frac = 3 / 4;
+        var w = Math.floor((fw + gap) * frac - gap);
+        return Math.max(150, Math.min(fw, w));
     }
 
     function nearPct(a, b) {
@@ -454,7 +461,9 @@ Item {
                     anchors.centerIn: parent
                     text: view.editing
                         ? (hud.uiLang === "en" ? "Done" : "Bitti")
-                        : (hud.uiLang === "en" ? "Customize (" + view.visibleWidgets.length + "/16)" : "Özelleştir (" + view.visibleWidgets.length + "/16)")
+                        : (hud.uiLang === "en"
+                            ? "Customize (" + view.visibleWidgets.length + "/" + hud.dashboardLayout.length + ")"
+                            : "Özelleştir (" + view.visibleWidgets.length + "/" + hud.dashboardLayout.length + ")")
                     color: view.editing ? hud.palette.onAccent : hud.palette.textPrimary
                     font.pixelSize: hud.fs(12)
                     font.bold: true
@@ -558,8 +567,8 @@ Item {
 
             Flow {
                 id: cardsFlow
-                width: Math.max(200, dashScroll.availableWidth - 2)
-                spacing: 8
+                width: Math.max(200, dashScroll.availableWidth)
+                spacing: Math.max(4, Math.min(16, Number(Plasmoid.configuration.dashGapPx) || 8))
 
                 Repeater {
                     id: cardsRepeater
@@ -1639,7 +1648,7 @@ Item {
                 }
             }
             RowLayout {
-                visible: view.calcHistory.length > 0 && calcRoot.height >= 250
+                visible: Plasmoid.configuration.calcShowHistory !== false && view.calcHistory.length > 0 && calcRoot.height >= 250
                 Layout.fillWidth: true
                 spacing: 8
                 Repeater {
@@ -1936,6 +1945,7 @@ Item {
                 Rectangle { height: parent.height; width: parent.width * Math.min(1, view.todayQ / Math.max(1, view.qGoal)); radius: 4; color: hud.palette.accent }
             }
             RowLayout {
+                visible: Plasmoid.configuration.questionsShowQuickButtons !== false
                 Layout.fillWidth: true; spacing: 5
                 Repeater {
                     model: [-1, 1, 5, 10, 20]

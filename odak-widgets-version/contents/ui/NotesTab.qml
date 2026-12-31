@@ -12,7 +12,7 @@ Item {
 
     property string searchQuery: ""
     property bool showArchived: false
-    property bool previewMode: false
+    property bool previewMode: Boolean(Plasmoid.configuration.notesDefaultPreview)
     property bool loadingEditor: false
 
     readonly property var notes: hud.notesList || []

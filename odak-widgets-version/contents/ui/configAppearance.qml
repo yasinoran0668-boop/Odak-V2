@@ -11,15 +11,16 @@ KCM.SimpleKCM {
     property alias cfg_cardOpacity: opacitySlider.value
     property string cfg_digitStyle
     property string cfg_menuPosition
-    property alias cfg_showMilliseconds: msBox.checked
     property alias cfg_atmosphericTint: atmosBox.checked
-    property alias cfg_showProgress: progressBox.checked
-    property alias cfg_calendarShowOfficial: calOffBox.checked
-    property alias cfg_calendarShowSpecial: calSpecBox.checked
     property alias cfg_uiFontScale: fontScaleSlider.value
     property alias cfg_quoteFontSize: quoteFontSlider.value
 
     Kirigami.FormLayout {
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Tema & Renkler")
+        }
+
         QQC2.ComboBox {
             Kirigami.FormData.label: i18n("Tema:")
             model: [
@@ -74,6 +75,11 @@ KCM.SimpleKCM {
             QQC2.Label {
                 text: Math.round(opacitySlider.value * 100) + "%"
             }
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Yazı Boyutu & Düzen")
         }
 
         RowLayout {
@@ -133,28 +139,8 @@ KCM.SimpleKCM {
         }
 
         QQC2.CheckBox {
-            id: msBox
-            Kirigami.FormData.label: i18n("Geri Sayımda Salise Göster:")
-        }
-
-        QQC2.CheckBox {
             id: atmosBox
             Kirigami.FormData.label: i18n("Atmosferik Işıklandırma:")
-        }
-
-        QQC2.CheckBox {
-            id: progressBox
-            Kirigami.FormData.label: i18n("Geri Sayım İlerleme Çubuğu:")
-        }
-
-        QQC2.CheckBox {
-            id: calOffBox
-            Kirigami.FormData.label: i18n("Takvim: Resmi & Dini Tatiller:")
-        }
-
-        QQC2.CheckBox {
-            id: calSpecBox
-            Kirigami.FormData.label: i18n("Takvim: Özel Günler:")
         }
     }
 }

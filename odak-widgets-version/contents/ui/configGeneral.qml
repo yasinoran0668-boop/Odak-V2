@@ -30,6 +30,11 @@ KCM.SimpleKCM {
     }
 
     Kirigami.FormLayout {
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Kimlik & Hedef")
+        }
+
         QQC2.TextField {
             id: titleField
             Kirigami.FormData.label: i18n("Başlık:")
@@ -64,6 +69,11 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: format24Box
             Kirigami.FormData.label: i18n("24 Saat Biçimi:")
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Motivasyon Sözleri")
         }
 
         QQC2.CheckBox {
@@ -113,6 +123,11 @@ KCM.SimpleKCM {
                 return 4;
             }
             onActivated: cfg_quoteIntervalMinutes = intervals[currentIndex].val
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Web & Yerel HTML Kitap")
         }
 
         QQC2.TextField {

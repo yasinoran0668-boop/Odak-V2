@@ -17,8 +17,27 @@ Item {
         return u;
     }
 
+    readonly property string statsScriptPath: {
+        var u = String(Qt.resolvedUrl("../code/odak-stats.sh"));
+        if (u.indexOf("file://") === 0) {
+            return decodeURIComponent(u.slice(7));
+        }
+        return u;
+    }
+
     function shellQuote(arg) {
         return "'" + String(arg).split("'").join("'\\''") + "'";
+    }
+
+    function runSh(path) {
+        if (!_source) return false;
+        var cmd = "sh " + shellQuote(path || statsScriptPath);
+        try {
+            _source.connectSource(cmd);
+            return true;
+        } catch (e) {
+            return false;
+        }
     }
 
     function run(argsList) {

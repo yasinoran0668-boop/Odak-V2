@@ -211,4 +211,112 @@
       <default>[]</default>
     </entry>
   </group>
+
+  <group name="SystemMonitor">
+    <entry name="sysmonPollMs" type="Int">
+      <default>1000</default>
+    </entry>
+    <entry name="sysmonSamples" type="Int">
+      <default>40</default>
+    </entry>
+    <entry name="sysmonColumns" type="Int">
+      <default>0</default>
+    </entry>
+    <entry name="sysmonShowGrid" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="sysmonShowFill" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="sysmonShowScale" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="sysmonShowCpu" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="sysmonShowGpu" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="sysmonShowMem" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="sysmonShowNet" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="sysmonShowDisk" type="Bool">
+      <default>true</default>
+    </entry>
+  </group>
+
+  <group name="MediaPower">
+    <entry name="mediaPollMs" type="Int">
+      <default>2500</default>
+    </entry>
+    <entry name="mediaShowArt" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="mediaShowExtraControls" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="audioPollMs" type="Int">
+      <default>2500</default>
+    </entry>
+    <entry name="audioBoostDefault" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="audioShowSources" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="audioShowAppsTab" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="powerPollMs" type="Int">
+      <default>4000</default>
+    </entry>
+    <entry name="powerForceDdc" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="powerStep" type="Int">
+      <default>5</default>
+    </entry>
+    <entry name="powerSilentOsd" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="powerShowNightLight" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="powerShowTheme" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="powerDarkScheme" type="String">
+      <default>BreezeDark</default>
+    </entry>
+    <entry name="powerLightScheme" type="String">
+      <default>BreezeLight</default>
+    </entry>
+    <entry name="kdeConnectPollMs" type="Int">
+      <default>6000</default>
+    </entry>
+    <entry name="kdeConnectShowBattery" type="Bool">
+      <default>true</default>
+    </entry>
+  </group>
+
+  <group name="Widgets">
+    <entry name="dashGapPx" type="Int">
+      <default>8</default>
+    </entry>
+    <entry name="calcShowHistory" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="questionsShowQuickButtons" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="weatherRefreshMin" type="Int">
+      <default>15</default>
+    </entry>
+    <entry name="notesDefaultPreview" type="Bool">
+      <default>false</default>
+    </entry>
+  </group>
 </kcfg>

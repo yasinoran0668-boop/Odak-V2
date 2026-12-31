@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import org.kde.plasma.plasmoid
 import "../code/Theme.js" as Theme
 
 Item {
@@ -39,7 +40,7 @@ Item {
     }
 
     Timer {
-        interval: 2500
+        interval: Math.max(1000, Number(Plasmoid.configuration.mediaPollMs) || 2500)
         repeat: true
         running: mediaRoot.visible && mediaExec.available
         triggeredOnStart: true
@@ -79,6 +80,7 @@ Item {
             Item { Layout.fillWidth: !mediaRoot.active && mediaRoot.width >= 300 }
 
             Rectangle {
+                visible: Plasmoid.configuration.mediaShowArt !== false
                 width: mediaRoot.height < 220 ? 54 : 74
                 height: mediaRoot.height < 220 ? 54 : 74
                 radius: 10
@@ -141,6 +143,7 @@ Item {
             Item { Layout.fillWidth: true }
 
             Rectangle {
+                visible: Plasmoid.configuration.mediaShowExtraControls !== false
                 width: 34; height: 34; radius: 8
                 color: mediaRoot.shuffleOn ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
                 border.width: mediaRoot.shuffleOn ? 1 : 0
@@ -174,6 +177,7 @@ Item {
             }
 
             Rectangle {
+                visible: Plasmoid.configuration.mediaShowExtraControls !== false
                 width: 34; height: 34; radius: 8
                 color: mediaRoot.loopMode !== "None" ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
                 border.width: mediaRoot.loopMode !== "None" ? 1 : 0
