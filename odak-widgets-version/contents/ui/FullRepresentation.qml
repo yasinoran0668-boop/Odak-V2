@@ -124,7 +124,7 @@ Item {
                             anchors.centerIn: parent
                             text: hud.tr(modelData.key)
                             color: selected ? hud.palette.accent : hud.palette.textSecondary
-                            font.pixelSize: 9.5
+                            font.pixelSize: 10
                             font.bold: true
                             font.letterSpacing: 0.7
                             elide: Text.ElideRight
@@ -177,7 +177,7 @@ Item {
                     Text {
                         text: "\"" + hud.currentQuote.text + "\""
                         color: hud.palette.textSecondary
-                        font.pixelSize: 10.5
+                        font.pixelSize: 11
                         font.italic: true
                         elide: Text.ElideRight
                         Layout.fillWidth: true

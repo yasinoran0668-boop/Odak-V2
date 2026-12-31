@@ -16,8 +16,8 @@ Item {
         anchors.fill: parent
         radius: Math.max(6, Math.round(cardSize * 0.14))
         color: root.cardBg
-        border.width: root.accentBorder === "transparent" ? 1 : 1.5
-        border.color: root.accentBorder === "transparent" ? Qt.rgba(1, 1, 1, 0.08) : root.accentBorder
+        border.width: root.accentBorder.a > 0 ? 1.5 : 1
+        border.color: root.accentBorder.a > 0 ? root.accentBorder : Qt.rgba(1, 1, 1, 0.08)
         clip: true
 
         // Top subtle sheen

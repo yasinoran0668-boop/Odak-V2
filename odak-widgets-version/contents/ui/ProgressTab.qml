@@ -84,7 +84,7 @@ Item {
                     Text {
                         text: hud.tr("TODAY")
                         color: hud.palette.textMuted
-                        font.pixelSize: 9.5
+                        font.pixelSize: 10
                         font.bold: true
                         font.letterSpacing: 1
                     }
@@ -124,7 +124,7 @@ Item {
                     Text {
                         text: hud.tr("WEEK")
                         color: hud.palette.textMuted
-                        font.pixelSize: 9.5
+                        font.pixelSize: 10
                         font.bold: true
                         font.letterSpacing: 1
                     }
@@ -137,7 +137,7 @@ Item {
                     Text {
                         text: hud.tr("GOAL") + " " + Plasmoid.configuration.weeklyGoalHours + " sa"
                         color: hud.palette.textMuted
-                        font.pixelSize: 9.5
+                        font.pixelSize: 10
                     }
                 }
             }
@@ -157,7 +157,7 @@ Item {
                     Text {
                         text: hud.tr("STREAK")
                         color: hud.palette.textMuted
-                        font.pixelSize: 9.5
+                        font.pixelSize: 10
                         font.bold: true
                         font.letterSpacing: 1
                     }
@@ -193,7 +193,7 @@ Item {
                     Text {
                         text: hud.tr("LAST 7 DAYS")
                         color: hud.palette.textMuted
-                        font.pixelSize: 9.5
+                        font.pixelSize: 10
                         font.bold: true
                         font.letterSpacing: 1
                     }
@@ -229,7 +229,7 @@ Item {
                                     Layout.alignment: Qt.AlignHCenter
                                     text: modelData.label
                                     color: modelData.isToday ? hud.palette.accent : hud.palette.textMuted
-                                    font.pixelSize: 9.5
+                                    font.pixelSize: 10
                                     font.bold: modelData.isToday
                                 }
                             }
@@ -254,7 +254,7 @@ Item {
                     Text {
                         text: hud.tr("BY SUBJECT")
                         color: hud.palette.textMuted
-                        font.pixelSize: 9.5
+                        font.pixelSize: 10
                         font.bold: true
                         font.letterSpacing: 1
                     }
@@ -268,7 +268,7 @@ Item {
                             Text {
                                 text: modelData.subject
                                 color: hud.palette.textPrimary
-                                font.pixelSize: 10.5
+                                font.pixelSize: 11
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }

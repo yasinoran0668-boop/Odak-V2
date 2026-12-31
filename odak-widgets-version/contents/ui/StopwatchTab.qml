@@ -44,7 +44,7 @@ Item {
                     anchors.centerIn: parent
                     text: hud.swRunning ? hud.tr("PAUSE") : hud.tr("START")
                     color: hud.swRunning ? hud.palette.onDanger : hud.palette.onAccent
-                    font.pixelSize: 10.5
+                    font.pixelSize: 11
                     font.bold: true
                     font.letterSpacing: 1
                 }
@@ -69,7 +69,7 @@ Item {
                     anchors.centerIn: parent
                     text: hud.tr("LAP")
                     color: hud.palette.textPrimary
-                    font.pixelSize: 10.5
+                    font.pixelSize: 11
                     font.bold: true
                 }
 
@@ -93,7 +93,7 @@ Item {
                     anchors.centerIn: parent
                     text: hud.tr("RESET")
                     color: hud.palette.textSecondary
-                    font.pixelSize: 10.5
+                    font.pixelSize: 11
                     font.bold: true
                 }
 
@@ -128,7 +128,7 @@ Item {
                     Text {
                         text: "#" + modelData.lap
                         color: hud.palette.textMuted
-                        font.pixelSize: 10.5
+                        font.pixelSize: 11
                         font.bold: true
                         Layout.preferredWidth: 36
                     }

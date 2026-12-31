@@ -236,7 +236,7 @@ Item {
                         ? (view.isPomodoro && hud.pomoPhaseMs > 0 ? hud.tr("RESUME") : hud.tr("START WORK"))
                         : (view.isWorking ? hud.tr("TAKE BREAK") : hud.tr("BACK TO WORK"))
                     color: view.isWorking ? hud.palette.onDanger : hud.palette.onAccent
-                    font.pixelSize: 10.5
+                    font.pixelSize: 11
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
@@ -321,7 +321,7 @@ Item {
                     ? (hud.tr("WORK") + " " + Format.formatHms(hud.wbWorkMs) + "   " + hud.tr("BREAK") + " " + Format.formatHms(hud.wbBreakMs))
                     : (hud.tr("TOTAL") + " " + Format.formatHms(hud.wbWorkMs + hud.wbBreakMs))
                 color: hud.palette.textSecondary
-                font.pixelSize: 10.5
+                font.pixelSize: 11
                 font.bold: true
                 font.family: "monospace"
             }

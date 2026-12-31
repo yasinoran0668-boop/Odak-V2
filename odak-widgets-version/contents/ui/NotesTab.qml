@@ -69,7 +69,7 @@ Item {
                     anchors.centerIn: parent
                     text: "+ " + hud.tr("ADD NOTE")
                     color: hud.palette.onAccent
-                    font.pixelSize: 10.5
+                    font.pixelSize: 11
                     font.bold: true
                 }
 
@@ -107,7 +107,7 @@ Item {
                         Text {
                             text: (modelData.pinned ? "📌 " : "") + (modelData.title || hud.tr("TITLE"))
                             color: hud.palette.textPrimary
-                            font.pixelSize: 10.5
+                            font.pixelSize: 11
                             font.bold: true
                             elide: Text.ElideRight
                             Layout.fillWidth: true
@@ -115,7 +115,7 @@ Item {
                         Text {
                             text: String(modelData.body || "").replace(/\n/g, " ")
                             color: hud.palette.textMuted
-                            font.pixelSize: 9.5
+                            font.pixelSize: 10
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
@@ -223,7 +223,7 @@ Item {
                               ? (view.notes[view.selectedIdx].body || "") : ""
                         placeholderText: hud.tr("NOTE_BODY")
                         color: hud.palette.textPrimary
-                        font.pixelSize: 11.5
+                        font.pixelSize: 12
                         wrapMode: TextEdit.Wrap
                         background: Rectangle {
                             radius: 6

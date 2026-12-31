@@ -61,7 +61,7 @@ Item {
                     Text {
                         text: hud.tr(modelData.key)
                         color: modelData.hi ? hud.palette.accent : hud.palette.textMuted
-                        font.pixelSize: 9.5
+                        font.pixelSize: 10
                         font.bold: true
                         font.letterSpacing: 1.2
                         Layout.alignment: Qt.AlignHCenter
@@ -91,7 +91,7 @@ Item {
                 Text {
                     text: hud.countdown.percent
                     color: hud.palette.accent
-                    font.pixelSize: 10.5
+                    font.pixelSize: 11
                     font.bold: true
                     font.family: "monospace"
                 }
