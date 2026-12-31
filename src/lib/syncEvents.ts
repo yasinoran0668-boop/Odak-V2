@@ -22,6 +22,7 @@ export const SYNC_EVENTS = {
   QUESTIONS_HYDRATED: 'odak:cloud-questions-hydrated',
   WRONG_QUESTIONS_SAVED: 'odak:local-wrong-questions-saved',
   WRONG_QUESTIONS_HYDRATED: 'odak:cloud-wrong-questions-hydrated',
+  FOCUS_STATE_HYDRATED: 'odak:cloud-focus-state-hydrated',
 } as const;
 
 let hydratingDepth = 0;

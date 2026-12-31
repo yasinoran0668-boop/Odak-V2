@@ -394,6 +394,13 @@
           "type": "string",
           "maxLength": 10
         },
+        "photoAssetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "photoTotalChunks": {
+          "type": "number"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -404,6 +411,293 @@
         }
       },
       "required": ["ownerId", "subject", "topic", "source", "note", "status", "reviewCount", "date", "createdAt", "updatedAt"]
+    },
+    "BookSubjectDoc": {
+      "title": "BookSubjectDoc",
+      "description": "Subject record for the built-in Yanlış Sorular Kitabım HTML app.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "color", "deleted", "clientUpdatedAt", "updatedAt"]
+    },
+    "BookTopicDoc": {
+      "title": "BookTopicDoc",
+      "description": "Topic record for the built-in Yanlış Sorular Kitabım HTML app.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "subjectId", "name", "deleted", "clientUpdatedAt", "updatedAt"]
+    },
+    "BookQuestionDoc": {
+      "title": "BookQuestionDoc",
+      "description": "Question metadata and media asset references for the built-in Yanlış Sorular Kitabım HTML app.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "filterMode": {
+          "type": "string",
+          "enum": ["clean_marks", "bw", "color", "original"],
+          "maxLength": 20
+        },
+        "cleanStrength": {
+          "type": "number"
+        },
+        "removeHighlighter": {
+          "type": "boolean"
+        },
+        "answer": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "starred": {
+          "type": "boolean"
+        },
+        "fullWidth": {
+          "type": "boolean"
+        },
+        "solved": {
+          "type": "boolean"
+        },
+        "reviewCount": {
+          "type": "number"
+        },
+        "nextReviewAt": {
+          "type": "number"
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "processedAssetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "processedTotalChunks": {
+          "type": "number"
+        },
+        "originalAssetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "originalTotalChunks": {
+          "type": "number"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "subjectId", "topicId", "width", "height", "filterMode", "cleanStrength", "removeHighlighter", "answer", "reason", "note", "starred", "fullWidth", "solved", "reviewCount", "nextReviewAt", "createdAtMs", "processedAssetId", "processedTotalChunks", "originalAssetId", "originalTotalChunks", "deleted", "clientUpdatedAt", "updatedAt"]
+    },
+    "BookNoteDoc": {
+      "title": "BookNoteDoc",
+      "description": "Topic lesson note content and image asset manifest for the built-in Yanlış Sorular Kitabım HTML app.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 100000
+        },
+        "images": {
+          "type": "array"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "topicId", "subjectId", "content", "images", "deleted", "clientUpdatedAt", "updatedAt"]
+    },
+    "BookMediaChunkDoc": {
+      "title": "BookMediaChunkDoc",
+      "description": "Immutable compressed image chunk cached locally in IndexedDB after a single fetch.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assetId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "number"
+        },
+        "totalChunks": {
+          "type": "number"
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp"],
+          "maxLength": 20
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 680000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "assetId", "chunkIndex", "totalChunks", "mimeType", "data", "createdAt"]
+    },
+    "FocusStateDoc": {
+      "title": "FocusStateDoc",
+      "description": "Compact synchronized Odak focus/break timer and Pomodoro phase state across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "active": {
+          "type": "string",
+          "enum": ["idle", "work", "break"],
+          "maxLength": 10
+        },
+        "workMs": {
+          "type": "number"
+        },
+        "breakMs": {
+          "type": "number"
+        },
+        "lastTs": {
+          "type": "number"
+        },
+        "pomoPhaseMs": {
+          "type": "number"
+        },
+        "pomoCompleted": {
+          "type": "number"
+        },
+        "pomoBreakIsLong": {
+          "type": "boolean"
+        },
+        "pomoResumePhase": {
+          "type": "string",
+          "enum": ["work", "break"],
+          "maxLength": 10
+        },
+        "controllerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "active", "workMs", "breakMs", "lastTs", "pomoPhaseMs", "pomoCompleted", "pomoBreakIsLong", "pomoResumePhase", "controllerId", "clientUpdatedAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -449,7 +743,31 @@
     },
     "/users/{userId}/wrongQuestions/{questionId}": {
       "schema": { "$ref": "#/entities/WrongQuestionDoc" },
-      "description": "In-app wrong question metadata."
+      "description": "In-app wrong question metadata and optional cloud photo reference."
+    },
+    "/users/{userId}/bookSubjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/BookSubjectDoc" },
+      "description": "Yanlış Sorular Kitabım HTML app subjects."
+    },
+    "/users/{userId}/bookTopics/{topicId}": {
+      "schema": { "$ref": "#/entities/BookTopicDoc" },
+      "description": "Yanlış Sorular Kitabım HTML app topics."
+    },
+    "/users/{userId}/bookQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/BookQuestionDoc" },
+      "description": "Yanlış Sorular Kitabım HTML app questions metadata and image asset IDs."
+    },
+    "/users/{userId}/bookNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/BookNoteDoc" },
+      "description": "Yanlış Sorular Kitabım HTML app topic lesson notes and image manifests."
+    },
+    "/users/{userId}/bookMediaChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/BookMediaChunkDoc" },
+      "description": "Immutable compressed image chunks fetched by deterministic ID and cached locally."
+    },
+    "/users/{userId}/focusState/{stateId}": {
+      "schema": { "$ref": "#/entities/FocusStateDoc" },
+      "description": "Synchronized active Focus/Odak timer and Pomodoro state (single doc: main)."
     }
   }
 }

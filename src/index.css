@@ -25,6 +25,7 @@ body,
   padding: 0;
   width: 100%;
   min-height: 100%;
+  background-color: var(--odak-safe-bg, #070709);
   font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -204,7 +205,7 @@ body,
 }
 
 .odak-outer.odak-fullscreen {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+  padding: max(12px, env(safe-area-inset-top)) env(safe-area-inset-right)
     env(safe-area-inset-bottom) env(safe-area-inset-left);
   align-items: stretch;
 }
@@ -218,10 +219,51 @@ body,
 
 .odak-outer.odak-fullscreen .odak-shell {
   max-width: 100% !important;
-  min-height: 100dvh;
+  min-height: 100%;
   border-radius: 0 !important;
   border-left-width: 0 !important;
   border-right-width: 0 !important;
+}
+
+/* iOS / iPadOS standalone PWA status bar protection */
+.odak-modal-safe-top {
+  padding-top: max(6px, env(safe-area-inset-top)) !important;
+  padding-left: max(14px, env(safe-area-inset-left)) !important;
+  padding-right: max(14px, env(safe-area-inset-right)) !important;
+}
+
+.odak-zen-close-safe {
+  top: max(20px, calc(env(safe-area-inset-top) + 12px)) !important;
+  right: max(20px, calc(env(safe-area-inset-right) + 12px)) !important;
+}
+
+.odak-ios-standalone .odak-outer.odak-fullscreen {
+  padding-top: max(14px, env(safe-area-inset-top));
+}
+
+.odak-ipad-standalone body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: max(40px, env(safe-area-inset-top));
+  background: var(--odak-safe-bg, #070709);
+  pointer-events: none;
+  z-index: 120;
+}
+
+.odak-ipad-standalone .odak-outer,
+.odak-ipad-standalone .odak-outer.odak-fullscreen {
+  padding-top: max(54px, calc(env(safe-area-inset-top) + 18px));
+}
+
+.odak-ipad-standalone .odak-modal-safe-top {
+  padding-top: max(54px, calc(env(safe-area-inset-top) + 18px)) !important;
+}
+
+.odak-ipad-standalone .odak-zen-close-safe {
+  top: max(54px, calc(env(safe-area-inset-top) + 18px)) !important;
 }
 
 .odak-nav-vertical {

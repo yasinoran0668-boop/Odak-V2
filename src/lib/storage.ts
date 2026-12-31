@@ -153,3 +153,46 @@ export function sanitizeBookUrl(raw: string): string {
   const trimmed = String(raw || '').trim();
   return isValidBookUrl(trimmed) ? trimmed : '/book/index.html';
 }
+
+const DEVICE_ID_KEY = 'odak_device_id_v1';
+const FOCUS_META_KEY = 'odak_focus_sync_meta_v1';
+
+export interface FocusSyncMeta {
+  controllerId: string;
+  clientUpdatedAt: number;
+}
+
+export function getOrCreateDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(DEVICE_ID_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{4,80}$/.test(existing)) return existing;
+    const next = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(DEVICE_ID_KEY, next);
+    return next;
+  } catch {
+    return `dev_${Date.now().toString(36)}`;
+  }
+}
+
+export function loadFocusSyncMeta(): FocusSyncMeta {
+  try {
+    const raw = localStorage.getItem(FOCUS_META_KEY);
+    if (!raw) return { controllerId: '', clientUpdatedAt: 0 };
+    const parsed = JSON.parse(raw) as Partial<FocusSyncMeta>;
+    return {
+      controllerId: typeof parsed.controllerId === 'string' ? parsed.controllerId.slice(0, 128) : '',
+      clientUpdatedAt: Math.max(0, Number(parsed.clientUpdatedAt) || 0),
+    };
+  } catch {
+    return { controllerId: '', clientUpdatedAt: 0 };
+  }
+}
+
+export function saveFocusSyncMeta(meta: FocusSyncMeta): void {
+  try {
+    localStorage.setItem(FOCUS_META_KEY, JSON.stringify(meta));
+  } catch {
+    // ignore storage errors
+  }
+}
+

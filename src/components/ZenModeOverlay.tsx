@@ -128,6 +128,7 @@ export const ZenModeOverlay: React.FC<ZenModeOverlayProps> = ({
       <button
         type="button"
         onClick={onClose}
+        className="odak-zen-close-safe"
         style={{
           position: 'absolute',
           top: 20,

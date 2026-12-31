@@ -30,8 +30,10 @@ import {
 } from './lib/types';
 import {
   clearCustomBookHtml,
+  getOrCreateDeviceId,
   loadConfig,
   loadCustomBookHtml,
+  loadFocusSyncMeta,
   loadState,
   saveConfig,
   saveCustomBookHtml,
@@ -201,6 +203,31 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const nav = window.navigator as Navigator & { standalone?: boolean };
+    const isStandalone =
+      nav.standalone === true ||
+      Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    const ua = nav.userAgent || '';
+    const isIPad = /iPad/i.test(ua) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+    const isIOS = isIPad || /iPhone|iPod/i.test(ua);
+    const html = document.documentElement;
+    html.classList.toggle('odak-ios-standalone', isStandalone && isIOS);
+    html.classList.toggle('odak-ipad-standalone', isStandalone && isIPad);
+    return () => {
+      html.classList.remove('odak-ios-standalone', 'odak-ipad-standalone');
+    };
+  }, []);
+
+  useEffect(() => {
+    const safeBg = theme.isSystem ? '#e5e7eb' : theme.isOcean ? '#040814' : '#070709';
+    document.documentElement.style.setProperty('--odak-safe-bg', safeBg);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', safeBg);
+    }
+  }, [theme.isSystem, theme.isOcean]);
+
   const toggleNormalFullscreen = useCallback(() => {
     const doc = document as unknown as {
       fullscreenElement?: Element | null;
@@ -295,11 +322,43 @@ export function App() {
       calendarRef.current = parsed;
       setCalendarEvents(parsed);
     };
+    const onFocusStateHydrated = () => {
+      const freshState = loadState();
+      const freshMeta = loadFocusSyncMeta();
+      focusControllerRef.current = freshMeta.controllerId;
+      let workMs = Math.max(0, freshState.wbWorkMs);
+      let breakMs = Math.max(0, freshState.wbBreakMs);
+      let pomoPhaseMs = Math.max(0, freshState.pomoPhaseMs);
+      let lastTs = 0;
+      const now = Date.now();
+      if (freshState.wbActive !== 'idle' && freshState.wbLastTimestamp > 0) {
+        const elapsed = Math.min(86400000, Math.max(0, now - freshState.wbLastTimestamp));
+        if (freshState.wbActive === 'work') {
+          workMs += elapsed;
+        } else {
+          breakMs += elapsed;
+        }
+        pomoPhaseMs += elapsed;
+        lastTs = now;
+      }
+      wbRef.current = {
+        workMs,
+        breakMs,
+        active: freshState.wbActive,
+        lastTs,
+        pomoPhaseMs,
+        pomoCompleted: Math.max(0, freshState.pomoCompleted),
+        pomoBreakIsLong: freshState.pomoBreakIsLong,
+        pomoResumePhase: freshState.pomoResumePhase === 'break' ? 'break' : 'work',
+      };
+      setWbData(computeWb(configRef.current));
+    };
 
     window.addEventListener(SYNC_EVENTS.SETTINGS_HYDRATED, onSettingsHydrated);
     window.addEventListener(SYNC_EVENTS.SUBJECTS_HYDRATED, onSubjectsHydrated);
     window.addEventListener(SYNC_EVENTS.DAILY_LOG_HYDRATED, onDailyLogHydrated);
     window.addEventListener(SYNC_EVENTS.CALENDAR_HYDRATED, onCalendarHydrated);
+    window.addEventListener(SYNC_EVENTS.FOCUS_STATE_HYDRATED, onFocusStateHydrated);
 
     return () => {
       unsub();
@@ -307,6 +366,7 @@ export function App() {
       window.removeEventListener(SYNC_EVENTS.SUBJECTS_HYDRATED, onSubjectsHydrated);
       window.removeEventListener(SYNC_EVENTS.DAILY_LOG_HYDRATED, onDailyLogHydrated);
       window.removeEventListener(SYNC_EVENTS.CALENDAR_HYDRATED, onCalendarHydrated);
+      window.removeEventListener(SYNC_EVENTS.FOCUS_STATE_HYDRATED, onFocusStateHydrated);
     };
   }, []);
 
@@ -341,6 +401,8 @@ export function App() {
   });
 
   // Work/Break + Pomodoro
+  const myDeviceIdRef = useRef<string>(getOrCreateDeviceId());
+  const focusControllerRef = useRef<string>(loadFocusSyncMeta().controllerId);
   const wbRef = useRef({
     workMs: Math.max(0, initialState.wbWorkMs),
     breakMs: Math.max(0, initialState.wbBreakMs),
@@ -512,10 +574,14 @@ export function App() {
     let delta = Math.max(0, now - (wb.lastTs || now));
     wb.lastTs = now;
 
+    const isPassiveMirror =
+      focusControllerRef.current !== '' && focusControllerRef.current !== myDeviceIdRef.current;
+
     const credit = (kind: 'work' | 'break', ms: number) => {
       if (ms <= 0) return;
       if (kind === 'work') wb.workMs += ms;
       else wb.breakMs += ms;
+      if (isPassiveMirror) return;
       const key = DailyLog.dayKey(new Date());
       dailyLogRef.current =
         kind === 'work'
@@ -548,14 +614,16 @@ export function App() {
           delta -= remaining;
           phaseChanged = true;
           if (wb.active === 'work') {
-            dailyLogRef.current = DailyLog.addSession(dailyLogRef.current, DailyLog.dayKey(new Date()));
+            if (!isPassiveMirror) {
+              dailyLogRef.current = DailyLog.addSession(dailyLogRef.current, DailyLog.dayKey(new Date()));
+            }
             wb.pomoCompleted += 1;
             wb.pomoBreakIsLong = wb.pomoCompleted % Math.max(2, cfg.pomodoroSessionsPerSet || 4) === 0;
             wb.active = 'break';
-            if (cfg.pomoChimeEnabled !== false) {
+            if (cfg.pomoChimeEnabled !== false && !isPassiveMirror) {
               ambientAudio.playChime('work_done', cfg.chimeStyle || 'gentle');
             }
-            if (cfg.pomodoroNotify) {
+            if (cfg.pomodoroNotify && !isPassiveMirror) {
               const breakMin = wb.pomoBreakIsLong ? cfg.pomodoroLongBreakMin || 15 : cfg.pomodoroBreakMin || 5;
               const lang = Strings.resolveLang(cfg.language, navigator.language);
               const tTitle = Strings.translate(lang, wb.pomoBreakIsLong ? 'Time for a long break' : 'Time for a break');
@@ -564,10 +632,10 @@ export function App() {
             }
           } else {
             wb.active = 'work';
-            if (cfg.pomoChimeEnabled !== false) {
+            if (cfg.pomoChimeEnabled !== false && !isPassiveMirror) {
               ambientAudio.playChime('break_done', cfg.chimeStyle || 'gentle');
             }
-            if (cfg.pomodoroNotify) {
+            if (cfg.pomodoroNotify && !isPassiveMirror) {
               const lang = Strings.resolveLang(cfg.language, navigator.language);
               const tTitle = Strings.translate(lang, 'Back to work');
               const tBody = Strings.translate(lang, 'Break is over. Start the next session.');
@@ -582,10 +650,26 @@ export function App() {
       credit(wb.active, delta);
     }
 
-    setDailyLog({ ...dailyLogRef.current });
-    setSubjectLog({ ...subjectLogRef.current });
-    saveSubjectLog(subjectLogRef.current);
-    cloudSync.notifyDailyLogsChanged(dailyLogRef.current, subjectLogRef.current, phaseChanged);
+    if (!isPassiveMirror) {
+      setDailyLog({ ...dailyLogRef.current });
+      setSubjectLog({ ...subjectLogRef.current });
+      saveSubjectLog(subjectLogRef.current);
+      cloudSync.notifyDailyLogsChanged(dailyLogRef.current, subjectLogRef.current, phaseChanged);
+      if (phaseChanged) {
+        cloudSync.notifyFocusStateChanged({
+          active: wb.active,
+          workMs: wb.workMs,
+          breakMs: wb.breakMs,
+          lastTs: wb.lastTs,
+          pomoPhaseMs: wb.pomoPhaseMs,
+          pomoCompleted: wb.pomoCompleted,
+          pomoBreakIsLong: wb.pomoBreakIsLong,
+          pomoResumePhase: wb.pomoResumePhase,
+          controllerId: myDeviceIdRef.current,
+          clientUpdatedAt: Date.now(),
+        });
+      }
+    }
     setWbData(computeWb(cfg));
   }, [computeWb]);
 
@@ -830,6 +914,23 @@ export function App() {
   };
 
   // Work/Break handlers
+  const emitLocalFocusState = () => {
+    const wb = wbRef.current;
+    const now = Date.now();
+    focusControllerRef.current = myDeviceIdRef.current;
+    cloudSync.notifyFocusStateChanged({
+      active: wb.active,
+      workMs: wb.workMs,
+      breakMs: wb.breakMs,
+      lastTs: wb.active === 'idle' ? 0 : wb.lastTs || now,
+      pomoPhaseMs: wb.pomoPhaseMs,
+      pomoCompleted: wb.pomoCompleted,
+      pomoBreakIsLong: wb.pomoBreakIsLong,
+      pomoResumePhase: wb.pomoResumePhase,
+      controllerId: myDeviceIdRef.current,
+      clientUpdatedAt: now,
+    });
+  };
   const switchWb = (target: 'idle' | 'work' | 'break') => {
     tickWorkBreak();
     const wb = wbRef.current;
@@ -845,10 +946,12 @@ export function App() {
     }
     wb.active = target;
     wb.lastTs = target === 'idle' ? 0 : Date.now();
+    focusControllerRef.current = myDeviceIdRef.current;
     // Auto-sync ambient/YouTube/Spotify media with Focus timer if enabled
     mediaController.syncWithFocusPhase(target);
     setWbData(computeWb(configRef.current));
     persistAllState();
+    emitLocalFocusState();
     cloudSync.notifyDailyLogsChanged(dailyLogRef.current, subjectLogRef.current, true);
   };
   const wbToggle = () => {
@@ -873,6 +976,7 @@ export function App() {
     mediaController.syncWithFocusPhase('idle');
     setWbData(computeWb(configRef.current));
     persistAllState();
+    emitLocalFocusState();
     cloudSync.notifyDailyLogsChanged(dailyLogRef.current, subjectLogRef.current, true);
   };
   const wbMode = (pomodoro: boolean) => {
@@ -885,6 +989,7 @@ export function App() {
     updateConfig({ pomodoroEnabled: pomodoro });
     setWbData(computeWb({ ...configRef.current, pomodoroEnabled: pomodoro }));
     persistAllState();
+    emitLocalFocusState();
   };
 
   // Calendar handlers
@@ -1443,6 +1548,11 @@ export function App() {
         activeSubject={config.activeSubject || subjects[0] || ''}
         theme={theme}
         tr={tr}
+        onResetBookHtml={() => {
+          clearCustomBookHtml();
+          setCustomBookHtml('');
+          updateConfig({ bookUrl: '/book/index.html', bookHtmlName: '' });
+        }}
         onClose={() => setBookOpen(false)}
       />
 

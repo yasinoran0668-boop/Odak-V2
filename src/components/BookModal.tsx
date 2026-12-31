@@ -1,9 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ImagePlus, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, Check, Cloud, CloudOff, ImagePlus, Plus, RefreshCw, RotateCw, Search, Trash2, X } from 'lucide-react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { ThemePalette, rgbaFromHex } from '../lib/theme';
 import { sanitizeBookUrl } from '../lib/storage';
 import { loadSubjects } from '../lib/studyStore';
 import { SYNC_EVENTS } from '../lib/syncEvents';
+import { auth } from '../lib/firebase';
+import {
+  BookHtmlSyncController,
+  BookSyncState,
+  deleteCloudMediaAsset,
+  downloadCloudMediaAsset,
+  uploadCloudMediaAsset,
+} from '../lib/bookCloudSync';
 import {
   WrongQuestionEntry,
   compressQuestionPhoto,
@@ -24,6 +33,7 @@ interface BookModalProps {
   activeSubject?: string;
   theme: ThemePalette;
   tr: (text: string, a?: string | number, b?: string | number) => string;
+  onResetBookHtml?: () => void;
   onClose: () => void;
 }
 
@@ -36,6 +46,7 @@ export const BookModal: React.FC<BookModalProps> = ({
   activeSubject,
   theme,
   tr,
+  onResetBookHtml,
   onClose,
 }) => {
   const [mode, setMode] = useState<'notebook' | 'html'>('notebook');
@@ -46,6 +57,11 @@ export const BookModal: React.FC<BookModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [authUid, setAuthUid] = useState<string | null>(() => auth.currentUser?.uid || null);
+  const [bookSync, setBookSync] = useState<BookSyncState>({
+    status: auth.currentUser?.uid ? 'idle' : 'signed_out',
+  });
+  const [bridgeDetected, setBridgeDetected] = useState(false);
 
   // Add form state
   const subjects = subjectsProp && subjectsProp.length > 0 ? subjectsProp : loadSubjects();
@@ -56,6 +72,20 @@ export const BookModal: React.FC<BookModalProps> = ({
   const [draftPhoto, setDraftPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const htmlIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const syncControllerRef = useRef<BookHtmlSyncController | null>(null);
+  const uploadedLocalPhotosRef = useRef<Set<string>>(new Set());
+
+  const safeUrl = sanitizeBookUrl(bookUrl);
+  const usingCustomFile = Boolean(customHtml);
+  const isSameOriginUrl = !usingCustomFile && safeUrl.startsWith('/') && !safeUrl.startsWith('//');
+  const canUseHtmlBridge = isSameOriginUrl || usingCustomFile;
+
+  useEffect(() => {
+    return onAuthStateChanged(auth, (u) => {
+      setAuthUid(u?.uid || null);
+    });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -72,24 +102,95 @@ export const BookModal: React.FC<BookModalProps> = ({
     return () => window.removeEventListener(SYNC_EVENTS.WRONG_QUESTIONS_HYDRATED, onHydrated);
   }, []);
 
-  // Lazily load IndexedDB thumbnails for visible entries
+  // Attach real-time Firestore <-> HTML Book bridge when HTML tab is open
+  useEffect(() => {
+    if (!open || mode !== 'html' || !canUseHtmlBridge) {
+      syncControllerRef.current?.stop();
+      setBridgeDetected(false);
+      return;
+    }
+
+    if (!syncControllerRef.current) {
+      syncControllerRef.current = new BookHtmlSyncController((st) => setBookSync(st));
+    }
+    const ctrl = syncControllerRef.current;
+    ctrl.attachIframe(htmlIframeRef.current);
+    ctrl.start(authUid);
+
+    const onMsg = (ev: MessageEvent) => {
+      if (
+        ev.source === htmlIframeRef.current?.contentWindow &&
+        ev.origin === window.location.origin &&
+        ev.data &&
+        typeof ev.data === 'object' &&
+        (ev.data.type === 'ODAK_BOOK_READY' || ev.data.type === 'ODAK_BOOK_MANIFEST')
+      ) {
+        setBridgeDetected(true);
+      }
+      void ctrl.handleMessage(ev);
+    };
+    window.addEventListener('message', onMsg);
+    return () => {
+      window.removeEventListener('message', onMsg);
+      ctrl.stop();
+    };
+  }, [open, mode, canUseHtmlBridge, authUid, safeUrl, usingCustomFile]);
+
+  // Lazily load IndexedDB thumbnails, pull missing photos from Firestore, and backfill local-only photos once signed in
   useEffect(() => {
     if (!open || mode !== 'notebook') return;
     let cancelled = false;
     (async () => {
+      const updatedItems: WrongQuestionEntry[] = [];
+      let itemsChanged = false;
+
       for (const item of items) {
         if (cancelled) break;
-        if (thumbs[item.id]) continue;
-        const img = await loadWrongQuestionImage(item.id);
-        if (img && !cancelled) {
-          setThumbs((prev) => ({ ...prev, [item.id]: img }));
+        let localImg = thumbs[item.id] || (await loadWrongQuestionImage(item.id));
+        if (!localImg && authUid && item.photoAssetId && item.photoTotalChunks) {
+          const downloaded = await downloadCloudMediaAsset(authUid, item.photoAssetId, item.photoTotalChunks);
+          if (downloaded && !cancelled) {
+            await saveWrongQuestionImage(item.id, downloaded);
+            localImg = downloaded;
+          }
         }
+        if (localImg && !thumbs[item.id] && !cancelled) {
+          setThumbs((prev) => ({ ...prev, [item.id]: localImg as string }));
+        }
+        if (
+          localImg &&
+          authUid &&
+          !item.photoAssetId &&
+          !uploadedLocalPhotosRef.current.has(item.id)
+        ) {
+          uploadedLocalPhotosRef.current.add(item.id);
+          try {
+            const uploaded = await uploadCloudMediaAsset(authUid, localImg, `wq_${item.id}`);
+            if (uploaded && !cancelled) {
+              updatedItems.push({
+                ...item,
+                photoAssetId: uploaded.assetId,
+                photoTotalChunks: uploaded.totalChunks,
+              });
+              itemsChanged = true;
+              continue;
+            }
+          } catch {
+            uploadedLocalPhotosRef.current.delete(item.id);
+          }
+        }
+        updatedItems.push(item);
+      }
+
+      if (itemsChanged && !cancelled) {
+        setItems(updatedItems);
+        saveWrongQuestions(updatedItems);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, mode, items, thumbs]);
+  }, [open, mode, items, thumbs, authUid]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -110,9 +211,6 @@ export const BookModal: React.FC<BookModalProps> = ({
   );
 
   if (!open) return null;
-
-  const safeUrl = sanitizeBookUrl(bookUrl);
-  const usingCustomFile = Boolean(customHtml);
 
   const handlePhotoChange = async (file: File | null) => {
     if (!file) return;
@@ -139,6 +237,18 @@ export const BookModal: React.FC<BookModalProps> = ({
     if (draftPhoto) {
       await saveWrongQuestionImage(entry.id, draftPhoto);
       setThumbs((prev) => ({ ...prev, [entry.id]: draftPhoto }));
+      if (authUid) {
+        try {
+          const uploaded = await uploadCloudMediaAsset(authUid, draftPhoto, `wq_${entry.id}`);
+          if (uploaded) {
+            entry.photoAssetId = uploaded.assetId;
+            entry.photoTotalChunks = uploaded.totalChunks;
+            uploadedLocalPhotosRef.current.add(entry.id);
+          }
+        } catch {
+          // Photo stays saved locally and will retry later when online
+        }
+      }
     }
     const next = [entry, ...items];
     setItems(next);
@@ -172,7 +282,11 @@ export const BookModal: React.FC<BookModalProps> = ({
   };
 
   const handleDelete = async (id: string) => {
+    const target = items.find((item) => item.id === id);
     await deleteWrongQuestionImage(id);
+    if (authUid && target?.photoAssetId && target?.photoTotalChunks) {
+      void deleteCloudMediaAsset(authUid, target.photoAssetId, target.photoTotalChunks);
+    }
     const next = items.filter((item) => item.id !== id);
     setItems(next);
     saveWrongQuestions(next);
@@ -200,6 +314,7 @@ export const BookModal: React.FC<BookModalProps> = ({
     >
       {/* Top Bar */}
       <div
+        className="odak-modal-safe-top"
         style={{
           minHeight: 46,
           padding: '6px 14px',
@@ -260,7 +375,81 @@ export const BookModal: React.FC<BookModalProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {mode === 'html' && canUseHtmlBridge && (
+            <>
+              {usingCustomFile && !bridgeDetected && onResetBookHtml && (
+                <button
+                  type="button"
+                  onClick={onResetBookHtml}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '5px 10px',
+                    borderRadius: 7,
+                    border: `1px solid ${rgbaFromHex(theme.accentColor, 0.4)}`,
+                    background: rgbaFromHex(theme.accentColor, 0.14),
+                    color: theme.accentColor,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Cloud size={13} />
+                  Senkronize sürüme geç
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void syncControllerRef.current?.triggerManualSync()}
+                title={bookSync.detail || 'Bulut senkronizasyonu'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '5px 10px',
+                  borderRadius: 7,
+                  border: `1px solid ${
+                    bookSync.status === 'synced'
+                      ? rgbaFromHex(theme.accentColor, 0.35)
+                      : bookSync.status === 'error'
+                        ? 'rgba(239,68,68,0.45)'
+                        : theme.cardBorder
+                  }`,
+                  background: theme.buttonBg,
+                  color:
+                    bookSync.status === 'synced'
+                      ? theme.accentColor
+                      : bookSync.status === 'error'
+                        ? '#fca5a5'
+                        : theme.textSecondary,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {bookSync.status === 'syncing' ? (
+                  <RefreshCw size={12} className="animate-spin" />
+                ) : bookSync.status === 'signed_out' || bookSync.status === 'offline' ? (
+                  <CloudOff size={12} />
+                ) : (
+                  <Cloud size={12} />
+                )}
+                {bookSync.status === 'syncing'
+                  ? 'Eşitleniyor...'
+                  : bookSync.status === 'synced'
+                    ? 'Senkronize'
+                    : bookSync.status === 'offline'
+                      ? 'Çevrimdışı'
+                      : bookSync.status === 'error'
+                        ? 'Hata · Tekrar dene'
+                        : bookSync.status === 'signed_out'
+                          ? 'Bulut kapalı'
+                          : 'Eşitle'}
+              </button>
+            </>
+          )}
           {mode === 'notebook' && (
             <button
               type="button"
@@ -310,6 +499,10 @@ export const BookModal: React.FC<BookModalProps> = ({
       {mode === 'html' ? (
         usingCustomFile ? (
           <iframe
+            ref={(el) => {
+              htmlIframeRef.current = el;
+              syncControllerRef.current?.attachIframe(el);
+            }}
             title="Yanlış Sorular Kitabım"
             srcDoc={customHtml}
             sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups"
@@ -317,6 +510,10 @@ export const BookModal: React.FC<BookModalProps> = ({
           />
         ) : (
           <iframe
+            ref={(el) => {
+              htmlIframeRef.current = el;
+              syncControllerRef.current?.attachIframe(el);
+            }}
             title="Yanlış Sorular Kitabım"
             src={safeUrl}
             style={{ flex: 1, width: '100%', border: 'none', background: '#0b1120' }}

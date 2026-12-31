@@ -8,7 +8,6 @@ import {
   getDocs,
   limit,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -18,7 +17,16 @@ import {
 import { OperationType, auth, db, googleProvider, handleFirestoreError } from './firebase';
 import { SYNC_EVENTS, emitSyncEvent, isCloudHydrating, runWithCloudHydration } from './syncEvents';
 import { AppConfig, CalendarEvent, DailyLogMap } from './types';
-import { DEFAULT_CONFIG, loadConfig, loadState, saveConfig, saveState } from './storage';
+import {
+  DEFAULT_CONFIG,
+  getOrCreateDeviceId,
+  loadConfig,
+  loadFocusSyncMeta,
+  loadState,
+  saveConfig,
+  saveFocusSyncMeta,
+  saveState,
+} from './storage';
 import {
   ArchiveRetention,
   NotyNote,
@@ -84,6 +92,7 @@ function toSafeDocId(raw: string): string {
 function isOfflineOrNetworkError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
   const code = (err as { code?: string })?.code || '';
+  if (msg.includes('index')) return false;
   return (
     code === 'unavailable' ||
     code === 'failed-precondition' ||
@@ -91,6 +100,62 @@ function isOfflineOrNetworkError(err: unknown): boolean {
     msg.includes('network') ||
     msg.includes('unavailable')
   );
+}
+
+export interface FocusStateSnapshot {
+  active: 'idle' | 'work' | 'break';
+  workMs: number;
+  breakMs: number;
+  lastTs: number;
+  pomoPhaseMs: number;
+  pomoCompleted: number;
+  pomoBreakIsLong: boolean;
+  pomoResumePhase: 'work' | 'break';
+  controllerId: string;
+  clientUpdatedAt: number;
+}
+
+function sanitizeFocusStateForCloud(st: FocusStateSnapshot) {
+  const active: 'idle' | 'work' | 'break' =
+    st.active === 'work' ? 'work' : st.active === 'break' ? 'break' : 'idle';
+  const pomoResumePhase: 'work' | 'break' = st.pomoResumePhase === 'break' ? 'break' : 'work';
+  return {
+    active,
+    workMs: Math.min(864000000, Math.max(0, Math.round(Number(st.workMs) || 0))),
+    breakMs: Math.min(864000000, Math.max(0, Math.round(Number(st.breakMs) || 0))),
+    lastTs: active === 'idle' ? 0 : Math.min(9999999999999, Math.max(0, Math.round(Number(st.lastTs) || 0))),
+    pomoPhaseMs: Math.min(86400000, Math.max(0, Math.round(Number(st.pomoPhaseMs) || 0))),
+    pomoCompleted: Math.min(5000, Math.max(0, Math.floor(Number(st.pomoCompleted) || 0))),
+    pomoBreakIsLong: Boolean(st.pomoBreakIsLong),
+    pomoResumePhase,
+    controllerId: toSafeDocId(st.controllerId || getOrCreateDeviceId()),
+    clientUpdatedAt: Math.min(9999999999999, Math.max(0, Math.round(Number(st.clientUpdatedAt) || Date.now()))),
+  };
+}
+
+function roundSubjectsMap(subjects: Record<string, number>): Record<string, number> {
+  const cleanSubj: Record<string, number> = {};
+  Object.entries(subjects)
+    .slice(0, 40)
+    .forEach(([k, v]) => {
+      const cleanKey = k.trim().slice(0, 32);
+      if (cleanKey && Number(v) > 0) cleanSubj[cleanKey] = Math.round(Number(v) * 10) / 10;
+    });
+  return cleanSubj;
+}
+
+function dailyLogSignature(
+  entry: { workSeconds: number; breakSeconds: number; sessions: number },
+  subjects: Record<string, number>
+): string {
+  const cleanSubj = roundSubjectsMap(subjects);
+  const sortedEntries = Object.entries(cleanSubj).sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([
+    Math.round(Math.max(0, entry.workSeconds) * 10) / 10,
+    Math.round(Math.max(0, entry.breakSeconds) * 10) / 10,
+    Math.max(0, Math.floor(entry.sessions)),
+    sortedEntries,
+  ]);
 }
 
 function sanitizeConfigForCloud(cfg: AppConfig): Record<string, string | number | boolean> {
@@ -208,15 +273,21 @@ class CloudSyncManager {
   private knownWrongIds = new Set<string>();
   private syncedWrongSigs = new Map<string, string>();
   private hasCloudSettingsDoc = false;
+  private hasCloudFocusStateDoc = false;
   private syncedSettingsSig = '';
   private syncedIntentionSig = '';
+  private syncedFocusStateSig = '';
   private settingsReady = false;
+  private focusStateReady = false;
   private initialMergeDone = false;
+  private isPushingDailyLogs = false;
+  private dailyLogsPushQueued = false;
 
-  // Latest in-memory daily/subject/calendar refs pushed from App.tsx
+  // Latest in-memory daily/subject/calendar/focus refs pushed from App.tsx
   private pendingDailyLogMap: DailyLogMap | null = null;
   private pendingSubjectLogMap: SubjectDailyLog | null = null;
   private pendingCalendarEvents: CalendarEvent[] | null = null;
+  private pendingFocusState: FocusStateSnapshot | null = null;
 
   private initialized = false;
 
@@ -349,8 +420,17 @@ class CloudSyncManager {
       this.clearTask('dailyLogs');
       void this.pushDailyLogs();
     } else {
-      this.scheduleTask('dailyLogs', 25000, () => this.pushDailyLogs());
+      this.scheduleTask('dailyLogs', 12000, () => this.pushDailyLogs());
     }
+  }
+
+  notifyFocusStateChanged(snapshot: FocusStateSnapshot) {
+    const clean = sanitizeFocusStateForCloud(snapshot);
+    this.pendingFocusState = clean;
+    saveFocusSyncMeta({ controllerId: clean.controllerId, clientUpdatedAt: clean.clientUpdatedAt });
+    if (isCloudHydrating() || !this.user || !this.initialMergeDone) return;
+    this.clearTask('focusState');
+    void this.pushFocusState(clean);
   }
 
   notifyCalendarEventsChanged(events: CalendarEvent[]) {
@@ -394,6 +474,7 @@ class CloudSyncManager {
       this.pushNotes(),
       this.pushTodayIntention(),
       this.pushDailyLogs(),
+      this.pendingFocusState ? this.pushFocusState(this.pendingFocusState) : Promise.resolve(),
       this.pushGoals(),
       this.pushExams(),
       this.pushCalendarEvents(),
@@ -427,10 +508,15 @@ class CloudSyncManager {
     this.knownWrongIds.clear();
     this.syncedWrongSigs.clear();
     this.hasCloudSettingsDoc = false;
+    this.hasCloudFocusStateDoc = false;
     this.syncedSettingsSig = '';
     this.syncedIntentionSig = '';
+    this.syncedFocusStateSig = '';
     this.settingsReady = false;
+    this.focusStateReady = false;
     this.initialMergeDone = false;
+    this.isPushingDailyLogs = false;
+    this.dailyLogsPushQueued = false;
   }
 
   private async handleAuthChange(user: User | null) {
@@ -498,6 +584,8 @@ class CloudSyncManager {
     await this.mergeInitialSettings(uid);
     // 2. Daily logs + Subject logs
     await this.mergeInitialDailyLogs(uid);
+    // 2b. Live Focus/Odak timer state
+    await this.mergeInitialFocusState(uid);
     // 3. Today's Intention
     await this.mergeInitialIntention(uid);
     // 4. Notes
@@ -616,8 +704,7 @@ class CloudSyncManager {
       const q = query(
         collection(db, colPath),
         where('ownerId', '==', uid),
-        orderBy('date', 'desc'),
-        limit(400)
+        limit(450)
       );
       const snap = await getDocs(q);
       const localState = loadState();
@@ -674,15 +761,15 @@ class CloudSyncManager {
         const m = mergedDaily[key] || { workSeconds: 0, breakSeconds: 0, sessions: 0 };
         const s = mergedSubj[key] || {};
         const c = cloudDocs.get(key);
-        const sig = JSON.stringify([Math.round(m.workSeconds), Math.round(m.breakSeconds), m.sessions, s]);
+        const sig = dailyLogSignature(m, s);
         this.syncedDailyLogSigs.set(key, sig);
 
         const needsPush =
           !c ||
-          m.workSeconds > c.workSeconds + 1 ||
-          m.breakSeconds > c.breakSeconds + 1 ||
+          m.workSeconds > c.workSeconds + 0.5 ||
+          m.breakSeconds > c.breakSeconds + 0.5 ||
           m.sessions > c.sessions ||
-          Object.keys(s).some((k) => (s[k] || 0) > (c.subjects[k] || 0) + 1);
+          Object.keys(s).some((k) => (s[k] || 0) > (c.subjects[k] || 0) + 0.5);
 
         if (needsPush && (m.workSeconds > 0 || m.breakSeconds > 0 || m.sessions > 0 || Object.keys(s).length > 0)) {
           await this.upsertDailyLogDoc(uid, key, m, s);
@@ -695,6 +782,131 @@ class CloudSyncManager {
     }
   }
 
+  private async mergeInitialFocusState(uid: string) {
+    const path = `users/${uid}/focusState/main`;
+    const ref = doc(db, 'users', uid, 'focusState', 'main');
+    try {
+      const snap = await getDoc(ref);
+      const localSt = loadState();
+      const localMeta = loadFocusSyncMeta();
+      const localHasProgress =
+        localSt.wbWorkMs > 0 || localSt.wbBreakMs > 0 || localSt.wbActive !== 'idle' || localSt.pomoPhaseMs > 0;
+      const localPayload = sanitizeFocusStateForCloud({
+        active: localSt.wbActive,
+        workMs: localSt.wbWorkMs,
+        breakMs: localSt.wbBreakMs,
+        lastTs: localSt.wbLastTimestamp,
+        pomoPhaseMs: localSt.pomoPhaseMs,
+        pomoCompleted: localSt.pomoCompleted,
+        pomoBreakIsLong: localSt.pomoBreakIsLong,
+        pomoResumePhase: localSt.pomoResumePhase,
+        controllerId: localMeta.controllerId || getOrCreateDeviceId(),
+        clientUpdatedAt: localMeta.clientUpdatedAt || 0,
+      });
+
+      if (snap.exists()) {
+        this.hasCloudFocusStateDoc = true;
+        const data = snap.data();
+        const cloudPayload = sanitizeFocusStateForCloud({
+          active: data.active,
+          workMs: data.workMs,
+          breakMs: data.breakMs,
+          lastTs: data.lastTs,
+          pomoPhaseMs: data.pomoPhaseMs,
+          pomoCompleted: data.pomoCompleted,
+          pomoBreakIsLong: data.pomoBreakIsLong,
+          pomoResumePhase: data.pomoResumePhase,
+          controllerId: data.controllerId,
+          clientUpdatedAt: data.clientUpdatedAt,
+        });
+        this.syncedFocusStateSig = JSON.stringify(cloudPayload);
+
+        const cloudIsNewer =
+          cloudPayload.clientUpdatedAt > localMeta.clientUpdatedAt ||
+          (!localHasProgress &&
+            (cloudPayload.workMs > 0 || cloudPayload.breakMs > 0 || cloudPayload.active !== 'idle' || cloudPayload.pomoPhaseMs > 0));
+
+        if (cloudIsNewer) {
+          this.pendingFocusState = cloudPayload;
+          runWithCloudHydration(() => {
+            const st = loadState();
+            saveState({
+              ...st,
+              wbActive: cloudPayload.active,
+              wbWorkMs: cloudPayload.workMs,
+              wbBreakMs: cloudPayload.breakMs,
+              wbLastTimestamp: cloudPayload.lastTs,
+              pomoPhaseMs: cloudPayload.pomoPhaseMs,
+              pomoCompleted: cloudPayload.pomoCompleted,
+              pomoBreakIsLong: cloudPayload.pomoBreakIsLong,
+              pomoResumePhase: cloudPayload.pomoResumePhase,
+            });
+            saveFocusSyncMeta({
+              controllerId: cloudPayload.controllerId,
+              clientUpdatedAt: cloudPayload.clientUpdatedAt,
+            });
+          });
+          emitSyncEvent(SYNC_EVENTS.FOCUS_STATE_HYDRATED);
+        } else if (localMeta.clientUpdatedAt > cloudPayload.clientUpdatedAt && localHasProgress) {
+          this.focusStateReady = true;
+          await this.pushFocusState(localPayload);
+        }
+      } else if (localHasProgress) {
+        this.focusStateReady = true;
+        const initPayload = sanitizeFocusStateForCloud({
+          ...localPayload,
+          controllerId: getOrCreateDeviceId(),
+          clientUpdatedAt: localMeta.clientUpdatedAt || Date.now(),
+        });
+        await this.pushFocusState(initPayload);
+      }
+      this.focusStateReady = true;
+    } catch (err) {
+      if (!isOfflineOrNetworkError(err)) {
+        handleFirestoreError(err, OperationType.GET, path);
+      }
+      this.focusStateReady = true;
+    }
+  }
+
+  private async pushFocusState(snapshot: FocusStateSnapshot) {
+    const uid = this.user?.uid;
+    if (!uid || !this.focusStateReady) return;
+    const clean = sanitizeFocusStateForCloud(snapshot);
+    const sig = JSON.stringify(clean);
+    if (this.hasCloudFocusStateDoc && sig === this.syncedFocusStateSig) return;
+
+    const path = `users/${uid}/focusState/main`;
+    const ref = doc(db, 'users', uid, 'focusState', 'main');
+    const payload = {
+      ...clean,
+      updatedAt: serverTimestamp(),
+    };
+    this.setStatus(navigator.onLine ? 'syncing' : 'offline');
+    try {
+      if (this.hasCloudFocusStateDoc) {
+        await updateDoc(ref, payload);
+      } else {
+        const existingSnap = await getDoc(ref);
+        if (existingSnap.exists()) {
+          this.hasCloudFocusStateDoc = true;
+          await updateDoc(ref, payload);
+        } else {
+          await setDoc(ref, { ownerId: uid, ...payload });
+          this.hasCloudFocusStateDoc = true;
+        }
+      }
+      this.syncedFocusStateSig = sig;
+      this.setStatus(navigator.onLine ? 'synced' : 'offline');
+    } catch (err) {
+      if (isOfflineOrNetworkError(err)) {
+        this.setStatus('offline');
+      } else {
+        handleFirestoreError(err, OperationType.WRITE, path);
+      }
+    }
+  }
+
   private async upsertDailyLogDoc(
     uid: string,
     dateKey: string,
@@ -703,13 +915,7 @@ class CloudSyncManager {
   ) {
     const path = `users/${uid}/dailyLogs/${dateKey}`;
     const ref = doc(db, 'users', uid, 'dailyLogs', dateKey);
-    const cleanSubj: Record<string, number> = {};
-    Object.entries(subjects)
-      .slice(0, 40)
-      .forEach(([k, v]) => {
-        const cleanKey = k.trim().slice(0, 32);
-        if (cleanKey && Number(v) > 0) cleanSubj[cleanKey] = Math.round(Number(v) * 10) / 10;
-      });
+    const cleanSubj = roundSubjectsMap(subjects);
     const payload = {
       workSeconds: Math.min(864000, Math.max(0, Math.round(entry.workSeconds * 10) / 10)),
       breakSeconds: Math.min(864000, Math.max(0, Math.round(entry.breakSeconds * 10) / 10)),
@@ -1236,11 +1442,11 @@ class CloudSyncManager {
       )
     );
 
-    // 4. Daily logs live listener
+    // 4. Daily logs live listener (no composite index required)
     const logsCol = `users/${uid}/dailyLogs`;
     this.unsubs.push(
       onSnapshot(
-        query(collection(db, logsCol), where('ownerId', '==', uid), orderBy('date', 'desc'), limit(400)),
+        query(collection(db, logsCol), where('ownerId', '==', uid), limit(450)),
         (snap) => {
           if (snap.metadata.hasPendingWrites) return;
           const st = loadState();
@@ -1269,10 +1475,7 @@ class CloudSyncManager {
               mergedSub[k] = Math.max(Number(mergedSub[k]) || 0, Number(v) || 0);
             }
             if (Object.keys(mergedSub).length > 0) nextSubj[key] = mergedSub;
-            this.syncedDailyLogSigs.set(
-              key,
-              JSON.stringify([Math.round(nextDaily[key].workSeconds), Math.round(nextDaily[key].breakSeconds), nextDaily[key].sessions, nextSubj[key] || {}])
-            );
+            this.syncedDailyLogSigs.set(key, dailyLogSignature(nextDaily[key], nextSubj[key] || {}));
           });
 
           runWithCloudHydration(() => {
@@ -1287,6 +1490,66 @@ class CloudSyncManager {
         (error) => {
           if (!isOfflineOrNetworkError(error)) {
             handleFirestoreError(error, OperationType.LIST, logsCol);
+          }
+        }
+      )
+    );
+
+    // 4b. Live Focus/Odak timer state listener
+    const focusPath = `users/${uid}/focusState/main`;
+    this.unsubs.push(
+      onSnapshot(
+        doc(db, 'users', uid, 'focusState', 'main'),
+        (snap) => {
+          if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+          this.hasCloudFocusStateDoc = true;
+          const data = snap.data();
+          const cloudPayload = sanitizeFocusStateForCloud({
+            active: data.active,
+            workMs: data.workMs,
+            breakMs: data.breakMs,
+            lastTs: data.lastTs,
+            pomoPhaseMs: data.pomoPhaseMs,
+            pomoCompleted: data.pomoCompleted,
+            pomoBreakIsLong: data.pomoBreakIsLong,
+            pomoResumePhase: data.pomoResumePhase,
+            controllerId: data.controllerId,
+            clientUpdatedAt: data.clientUpdatedAt,
+          });
+          this.syncedFocusStateSig = JSON.stringify(cloudPayload);
+          const localMeta = loadFocusSyncMeta();
+          const myDeviceId = getOrCreateDeviceId();
+          if (cloudPayload.controllerId === myDeviceId && cloudPayload.clientUpdatedAt <= localMeta.clientUpdatedAt) {
+            return;
+          }
+          if (cloudPayload.clientUpdatedAt < localMeta.clientUpdatedAt) {
+            return;
+          }
+          this.pendingFocusState = cloudPayload;
+          runWithCloudHydration(() => {
+            const st = loadState();
+            saveState({
+              ...st,
+              wbActive: cloudPayload.active,
+              wbWorkMs: cloudPayload.workMs,
+              wbBreakMs: cloudPayload.breakMs,
+              wbLastTimestamp: cloudPayload.lastTs,
+              pomoPhaseMs: cloudPayload.pomoPhaseMs,
+              pomoCompleted: cloudPayload.pomoCompleted,
+              pomoBreakIsLong: cloudPayload.pomoBreakIsLong,
+              pomoResumePhase: cloudPayload.pomoResumePhase,
+            });
+            saveFocusSyncMeta({
+              controllerId: cloudPayload.controllerId,
+              clientUpdatedAt: cloudPayload.clientUpdatedAt,
+            });
+          });
+          emitSyncEvent(SYNC_EVENTS.FOCUS_STATE_HYDRATED);
+          if (!snap.metadata.fromCache) this.setStatus('synced');
+        },
+        (error) => {
+          if (!isOfflineOrNetworkError(error)) {
+            handleFirestoreError(error, OperationType.GET, focusPath);
           }
         }
       )
@@ -1440,7 +1703,7 @@ class CloudSyncManager {
     const qLogsCol = `users/${uid}/questionLogs`;
     this.unsubs.push(
       onSnapshot(
-        query(collection(db, qLogsCol), where('ownerId', '==', uid), orderBy('date', 'desc'), limit(200)),
+        query(collection(db, qLogsCol), where('ownerId', '==', uid), limit(400)),
         (snap) => {
           if (snap.metadata.hasPendingWrites) return;
           const current = loadQuestionLog();
@@ -1488,6 +1751,12 @@ class CloudSyncManager {
               status: data.status === 'mastered' ? 'mastered' : 'pending',
               reviewCount: Math.max(0, Math.min(500, Math.floor(Number(data.reviewCount) || 0))),
               date: typeof data.date === 'string' ? data.date.slice(0, 10) : '',
+              ...(typeof data.photoAssetId === 'string' && data.photoAssetId
+                ? { photoAssetId: data.photoAssetId.slice(0, 128) }
+                : {}),
+              ...(typeof data.photoTotalChunks === 'number' && data.photoTotalChunks > 0
+                ? { photoTotalChunks: Math.min(8, Math.floor(data.photoTotalChunks)) }
+                : {}),
             };
             items.push(entry);
             nextIds.add(entry.id);
@@ -1640,30 +1909,42 @@ class CloudSyncManager {
   private async pushDailyLogs() {
     const uid = this.user?.uid;
     if (!uid) return;
-    const daily = this.pendingDailyLogMap ?? DailyLog.parse(loadState().dailyLogsJson);
-    const subj = this.pendingSubjectLogMap ?? loadSubjectLog();
-    const keys = new Set([...Object.keys(daily), ...Object.keys(subj)]);
-    let wroteAny = false;
-
-    for (const key of keys) {
-      if (!DATE_KEY_RE.test(key)) continue;
-      const entry = daily[key] || { workSeconds: 0, breakSeconds: 0, sessions: 0 };
-      const daySubj = subj[key] || {};
-      const sig = JSON.stringify([Math.round(entry.workSeconds), Math.round(entry.breakSeconds), entry.sessions, daySubj]);
-      if (this.syncedDailyLogSigs.get(key) === sig) continue;
-      if (entry.workSeconds <= 0 && entry.breakSeconds <= 0 && entry.sessions <= 0 && Object.keys(daySubj).length === 0) {
-        continue;
-      }
-      if (!wroteAny) {
-        this.setStatus(navigator.onLine ? 'syncing' : 'offline');
-        wroteAny = true;
-      }
-      await this.upsertDailyLogDoc(uid, key, entry, daySubj);
-      this.syncedDailyLogSigs.set(key, sig);
+    if (this.isPushingDailyLogs) {
+      this.dailyLogsPushQueued = true;
+      return;
     }
+    this.isPushingDailyLogs = true;
+    try {
+      do {
+        this.dailyLogsPushQueued = false;
+        const daily = this.pendingDailyLogMap ?? DailyLog.parse(loadState().dailyLogsJson);
+        const subj = this.pendingSubjectLogMap ?? loadSubjectLog();
+        const keys = new Set([...Object.keys(daily), ...Object.keys(subj)]);
+        let wroteAny = false;
 
-    if (wroteAny) {
-      this.setStatus(navigator.onLine ? 'synced' : 'offline');
+        for (const key of keys) {
+          if (!DATE_KEY_RE.test(key)) continue;
+          const entry = daily[key] || { workSeconds: 0, breakSeconds: 0, sessions: 0 };
+          const daySubj = subj[key] || {};
+          const sig = dailyLogSignature(entry, daySubj);
+          if (this.syncedDailyLogSigs.get(key) === sig) continue;
+          if (entry.workSeconds <= 0 && entry.breakSeconds <= 0 && entry.sessions <= 0 && Object.keys(daySubj).length === 0) {
+            continue;
+          }
+          if (!wroteAny) {
+            this.setStatus(navigator.onLine ? 'syncing' : 'offline');
+            wroteAny = true;
+          }
+          await this.upsertDailyLogDoc(uid, key, entry, daySubj);
+          this.syncedDailyLogSigs.set(key, sig);
+        }
+
+        if (wroteAny) {
+          this.setStatus(navigator.onLine ? 'synced' : 'offline');
+        }
+      } while (this.dailyLogsPushQueued);
+    } finally {
+      this.isPushingDailyLogs = false;
     }
   }
 
@@ -1855,7 +2136,7 @@ class CloudSyncManager {
   private async mergeInitialQuestionLogs(uid: string) {
     const colPath = `users/${uid}/questionLogs`;
     try {
-      const snap = await getDocs(query(collection(db, colPath), where('ownerId', '==', uid), orderBy('date', 'desc'), limit(200)));
+      const snap = await getDocs(query(collection(db, colPath), where('ownerId', '==', uid), limit(400)));
       const local = loadQuestionLog();
       const merged: QuestionDailyLog = { ...local };
       const cloudDocs = new Map<string, Record<string, number>>();
@@ -1953,6 +2234,12 @@ class CloudSyncManager {
           status: data.status === 'mastered' ? 'mastered' : 'pending',
           reviewCount: Math.max(0, Math.min(500, Math.floor(Number(data.reviewCount) || 0))),
           date: typeof data.date === 'string' ? data.date.slice(0, 10) : '',
+          ...(typeof data.photoAssetId === 'string' && data.photoAssetId
+            ? { photoAssetId: data.photoAssetId.slice(0, 128) }
+            : {}),
+          ...(typeof data.photoTotalChunks === 'number' && data.photoTotalChunks > 0
+            ? { photoTotalChunks: Math.min(8, Math.floor(data.photoTotalChunks)) }
+            : {}),
         };
         cloudItems.push(entry);
         this.knownWrongIds.add(entry.id);
@@ -1992,6 +2279,8 @@ class CloudSyncManager {
       status: w.status === 'mastered' ? 'mastered' : 'pending',
       reviewCount: Math.max(0, Math.min(500, Math.floor(Number(w.reviewCount) || 0))),
       date: DATE_KEY_RE.test(w.date) ? w.date : '',
+      photoAssetId: typeof w.photoAssetId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(w.photoAssetId) ? w.photoAssetId : '',
+      photoTotalChunks: typeof w.photoTotalChunks === 'number' && w.photoTotalChunks > 0 ? Math.min(8, Math.floor(w.photoTotalChunks)) : 0,
     };
     try {
       if (this.knownWrongIds.has(safeId)) {

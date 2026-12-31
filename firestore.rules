@@ -164,7 +164,7 @@ service cloud.firestore {
 
     function isValidWrongQuestion(data, userId) {
       return data.keys().hasAll(['ownerId', 'subject', 'topic', 'source', 'note', 'status', 'reviewCount', 'date', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerId', 'subject', 'topic', 'source', 'note', 'status', 'reviewCount', 'date', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'subject', 'topic', 'source', 'note', 'status', 'reviewCount', 'date', 'photoAssetId', 'photoTotalChunks', 'createdAt', 'updatedAt']) &&
         data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
         data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 32 &&
         data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 100 &&
@@ -173,7 +173,103 @@ service cloud.firestore {
         data.status is string && data.status in ['pending', 'mastered'] &&
         data.reviewCount is number && data.reviewCount >= 0 && data.reviewCount <= 500 &&
         data.date is string && (data.date == '' || isValidDateKey(data.date)) &&
+        (!('photoAssetId' in data) || data.photoAssetId == '' || isValidId(data.photoAssetId)) &&
+        (!('photoTotalChunks' in data) || (data.photoTotalChunks is number && data.photoTotalChunks >= 0 && data.photoTotalChunks <= 8)) &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookSubject(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'color', 'deleted', 'clientUpdatedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'color', 'deleted', 'clientUpdatedAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.color is string && data.color.size() >= 1 && data.color.size() <= 20 &&
+        data.deleted is bool &&
+        data.clientUpdatedAt is number && data.clientUpdatedAt >= 0 && data.clientUpdatedAt <= 9999999999999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookTopic(data, userId) {
+      return data.keys().hasAll(['ownerId', 'subjectId', 'name', 'deleted', 'clientUpdatedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'subjectId', 'name', 'deleted', 'clientUpdatedAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        isValidId(data.subjectId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.deleted is bool &&
+        data.clientUpdatedAt is number && data.clientUpdatedAt >= 0 && data.clientUpdatedAt <= 9999999999999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookQuestion(data, userId) {
+      return data.keys().hasAll(['ownerId', 'subjectId', 'topicId', 'width', 'height', 'filterMode', 'cleanStrength', 'removeHighlighter', 'answer', 'reason', 'note', 'starred', 'fullWidth', 'solved', 'reviewCount', 'nextReviewAt', 'createdAtMs', 'processedAssetId', 'processedTotalChunks', 'originalAssetId', 'originalTotalChunks', 'deleted', 'clientUpdatedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'subjectId', 'topicId', 'width', 'height', 'filterMode', 'cleanStrength', 'removeHighlighter', 'answer', 'reason', 'note', 'starred', 'fullWidth', 'solved', 'reviewCount', 'nextReviewAt', 'createdAtMs', 'processedAssetId', 'processedTotalChunks', 'originalAssetId', 'originalTotalChunks', 'deleted', 'clientUpdatedAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        isValidId(data.subjectId) &&
+        isValidId(data.topicId) &&
+        data.width is number && data.width >= 0 && data.width <= 10000 &&
+        data.height is number && data.height >= 0 && data.height <= 10000 &&
+        data.filterMode is string && data.filterMode in ['clean_marks', 'bw', 'color', 'original'] &&
+        data.cleanStrength is number && data.cleanStrength >= 0 && data.cleanStrength <= 100 &&
+        data.removeHighlighter is bool &&
+        data.answer is string && data.answer.size() <= 100 &&
+        data.reason is string && data.reason.size() <= 80 &&
+        data.note is string && data.note.size() <= 4000 &&
+        data.starred is bool &&
+        data.fullWidth is bool &&
+        data.solved is bool &&
+        data.reviewCount is number && data.reviewCount >= 0 && data.reviewCount <= 500 &&
+        data.nextReviewAt is number && data.nextReviewAt >= 0 && data.nextReviewAt <= 9999999999999 &&
+        data.createdAtMs is number && data.createdAtMs >= 0 && data.createdAtMs <= 9999999999999 &&
+        (data.processedAssetId == '' || isValidId(data.processedAssetId)) &&
+        data.processedTotalChunks is number && data.processedTotalChunks >= 0 && data.processedTotalChunks <= 8 &&
+        (data.originalAssetId == '' || isValidId(data.originalAssetId)) &&
+        data.originalTotalChunks is number && data.originalTotalChunks >= 0 && data.originalTotalChunks <= 8 &&
+        data.deleted is bool &&
+        data.clientUpdatedAt is number && data.clientUpdatedAt >= 0 && data.clientUpdatedAt <= 9999999999999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookNote(data, userId) {
+      return data.keys().hasAll(['ownerId', 'topicId', 'subjectId', 'content', 'images', 'deleted', 'clientUpdatedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'topicId', 'subjectId', 'content', 'images', 'deleted', 'clientUpdatedAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        isValidId(data.topicId) &&
+        isValidId(data.subjectId) &&
+        data.content is string && data.content.size() <= 100000 &&
+        data.images is list && data.images.size() <= 40 && (data.images.size() == 0 || data.images[0] is map) &&
+        data.deleted is bool &&
+        data.clientUpdatedAt is number && data.clientUpdatedAt >= 0 && data.clientUpdatedAt <= 9999999999999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookMediaChunk(data, userId) {
+      return data.keys().hasAll(['ownerId', 'assetId', 'chunkIndex', 'totalChunks', 'mimeType', 'data', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'assetId', 'chunkIndex', 'totalChunks', 'mimeType', 'data', 'createdAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        isValidId(data.assetId) &&
+        data.chunkIndex is number && data.chunkIndex >= 0 && data.chunkIndex <= 7 &&
+        data.totalChunks is number && data.totalChunks >= 1 && data.totalChunks <= 8 &&
+        data.chunkIndex < data.totalChunks &&
+        data.mimeType is string && data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+        data.data is string && data.data.size() >= 1 && data.data.size() <= 680000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFocusState(data, userId) {
+      return data.keys().hasAll(['ownerId', 'active', 'workMs', 'breakMs', 'lastTs', 'pomoPhaseMs', 'pomoCompleted', 'pomoBreakIsLong', 'pomoResumePhase', 'controllerId', 'clientUpdatedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'active', 'workMs', 'breakMs', 'lastTs', 'pomoPhaseMs', 'pomoCompleted', 'pomoBreakIsLong', 'pomoResumePhase', 'controllerId', 'clientUpdatedAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.active is string && data.active in ['idle', 'work', 'break'] &&
+        data.workMs is number && data.workMs >= 0 && data.workMs <= 864000000 &&
+        data.breakMs is number && data.breakMs >= 0 && data.breakMs <= 864000000 &&
+        data.lastTs is number && data.lastTs >= 0 && data.lastTs <= 9999999999999 &&
+        data.pomoPhaseMs is number && data.pomoPhaseMs >= 0 && data.pomoPhaseMs <= 86400000 &&
+        data.pomoCompleted is number && data.pomoCompleted >= 0 && data.pomoCompleted <= 5000 &&
+        data.pomoBreakIsLong is bool &&
+        data.pomoResumePhase is string && data.pomoResumePhase in ['work', 'break'] &&
+        isValidId(data.controllerId) &&
+        data.clientUpdatedAt is number && data.clientUpdatedAt >= 0 && data.clientUpdatedAt <= 9999999999999 &&
         data.updatedAt is timestamp;
     }
 
@@ -344,8 +440,88 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'topic', 'source', 'note', 'status', 'reviewCount', 'date', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'topic', 'source', 'note', 'status', 'reviewCount', 'date', 'photoAssetId', 'photoTotalChunks', 'updatedAt']);
         allow delete: if isValidId(questionId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /bookSubjects/{subjectId} {
+        allow get: if isValidId(subjectId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(subjectId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidBookSubject(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(subjectId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidBookSubject(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'deleted', 'clientUpdatedAt', 'updatedAt']);
+        allow delete: if isValidId(subjectId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /bookTopics/{topicId} {
+        allow get: if isValidId(topicId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(topicId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidBookTopic(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(topicId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidBookTopic(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'name', 'deleted', 'clientUpdatedAt', 'updatedAt']);
+        allow delete: if isValidId(topicId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /bookQuestions/{questionId} {
+        allow get: if isValidId(questionId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(questionId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidBookQuestion(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(questionId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidBookQuestion(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'topicId', 'width', 'height', 'filterMode', 'cleanStrength', 'removeHighlighter', 'answer', 'reason', 'note', 'starred', 'fullWidth', 'solved', 'reviewCount', 'nextReviewAt', 'createdAtMs', 'processedAssetId', 'processedTotalChunks', 'originalAssetId', 'originalTotalChunks', 'deleted', 'clientUpdatedAt', 'updatedAt']);
+        allow delete: if isValidId(questionId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /bookNotes/{noteId} {
+        allow get: if isValidId(noteId) && isParentOwner(userId);
+        allow list: if isParentOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(noteId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidBookNote(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(noteId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidBookNote(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['topicId', 'subjectId', 'content', 'images', 'deleted', 'clientUpdatedAt', 'updatedAt']);
+        allow delete: if isValidId(noteId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /bookMediaChunks/{chunkId} {
+        allow get: if isValidId(chunkId) && isParentOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(chunkId) && isParentOwner(userId) && isEmailVerified() &&
+          isValidBookMediaChunk(incoming(), userId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(chunkId) && isParentOwner(userId) && isEmailVerified();
+      }
+
+      match /focusState/{stateId} {
+        allow get: if isValidId(stateId) && stateId == 'main' && isParentOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(stateId) && stateId == 'main' && isParentOwner(userId) && isEmailVerified() &&
+          isValidFocusState(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(stateId) && stateId == 'main' && isParentOwner(userId) && isEmailVerified() &&
+          isValidFocusState(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'workMs', 'breakMs', 'lastTs', 'pomoPhaseMs', 'pomoCompleted', 'pomoBreakIsLong', 'pomoResumePhase', 'controllerId', 'clientUpdatedAt', 'updatedAt']);
+        allow delete: if false;
       }
     }
   }

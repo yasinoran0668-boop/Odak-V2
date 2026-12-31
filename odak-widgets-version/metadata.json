@@ -1,0 +1,19 @@
+{
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Odak"
+      }
+    ],
+    "Category": "Date and Time",
+    "Description": "Geri sayım, flip saat, kronometre, Pomodoro odak sayacı, hızlı notlar ve günlük ilerleme HUD widget'ı (KDE Plasma 6 / CachyOS).",
+    "Icon": "preferences-system-time",
+    "Id": "org.odak.hud",
+    "License": "MIT",
+    "Name": "Odak HUD",
+    "Version": "2.0.0"
+  },
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "X-Plasma-MainScript": "ui/main.qml"
+}

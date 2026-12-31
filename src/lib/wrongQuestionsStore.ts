@@ -12,6 +12,8 @@ export interface WrongQuestionEntry {
   status: WrongQuestionStatus;
   reviewCount: number;
   date: string; // YYYY-MM-DD
+  photoAssetId?: string;
+  photoTotalChunks?: number;
 }
 
 const WQ_STORAGE_KEY = 'odak_wrong_questions_v1';
@@ -41,6 +43,12 @@ export function loadWrongQuestions(): WrongQuestionEntry[] {
         status: (item.status === 'mastered' ? 'mastered' : 'pending') as WrongQuestionStatus,
         reviewCount: Math.max(0, Math.min(500, Math.floor(Number(item.reviewCount) || 0))),
         date: typeof item.date === 'string' ? item.date.slice(0, 10) : todayIso(),
+        ...(typeof item.photoAssetId === 'string' && item.photoAssetId
+          ? { photoAssetId: item.photoAssetId.slice(0, 128) }
+          : {}),
+        ...(typeof item.photoTotalChunks === 'number' && item.photoTotalChunks > 0
+          ? { photoTotalChunks: Math.min(8, Math.floor(item.photoTotalChunks)) }
+          : {}),
       }))
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   } catch {

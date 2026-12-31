@@ -944,7 +944,7 @@
         <button id="btnCloseZoom" class="sm">✕ Kapat</button>
       </div>
       <div class="modal-body" style="text-align:center; background:#fff;">
-        <img id="zoomImg" src="file:///home/yaso/Masa%C3%BCst%C3%BC/HTML%20Dosyas%C4%B1.html" style="max-width:100%; max-height:70vh;">
+        <img id="zoomImg" alt="Soru önizleme" style="max-width:100%; max-height:70vh;">
         <div id="zoomMeta" style="color:#0f172a; text-align:left; margin-top:12px; font-size:13px;"></div>
       </div>
     </div>
@@ -1012,23 +1012,54 @@
       });
     }
 
-    function dbPut(store, item) {
+    let isOdakHydrating = false;
+    let odakBridgeActive = false;
+    let odakParentOrigin = window.location.origin;
+    let odakInIframe = false;
+    try { odakInIframe = window.parent !== window && window.location.origin !== 'null'; } catch (_) { odakInIframe = false; }
+
+    function postToOdakParent(payload) {
+      if (!odakInIframe) return;
+      try {
+        window.parent.postMessage(payload, odakParentOrigin);
+      } catch (_) {}
+    }
+
+    function notifyOdakUpsert(store, item) {
+      if (isOdakHydrating || !odakInIframe || !item || !item.id) return;
+      if (store === 'tombstones') return;
+      postToOdakParent({ type: 'ODAK_BOOK_UPSERT', store, item });
+    }
+
+    function notifyOdakDelete(store, id, deletedAt) {
+      if (isOdakHydrating || !odakInIframe || !id || store === 'tombstones') return;
+      postToOdakParent({ type: 'ODAK_BOOK_DELETE', store, id, deletedAt: deletedAt || Date.now() });
+    }
+
+    function dbPut(store, item, skipSync = false) {
       return new Promise((resolve, reject) => {
         const tx = db.transaction(store, 'readwrite');
         tx.objectStore(store).put(item);
-        tx.oncomplete = () => resolve(item);
+        tx.oncomplete = () => {
+          if (!skipSync) notifyOdakUpsert(store, item);
+          resolve(item);
+        };
         tx.onerror = () => reject(tx.error);
       });
     }
 
-    function dbDelete(store, id, trackTombstone = true) {
+    function dbDelete(store, id, trackTombstone = true, skipSync = false) {
+      const deletedAt = Date.now();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(trackTombstone ? [store, 'tombstones'] : [store], 'readwrite');
         tx.objectStore(store).delete(id);
         if (trackTombstone && store !== 'tombstones') {
-          tx.objectStore('tombstones').put({ id, store, deletedAt: Date.now() });
+          tx.objectStore('tombstones').put({ id, store, deletedAt });
         }
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => {
+          if (!skipSync && trackTombstone) notifyOdakDelete(store, id, deletedAt);
+          resolve();
+        };
         tx.onerror = () => reject(tx.error);
       });
     }
@@ -1076,6 +1107,22 @@
       }[s]));
     }
 
+    function safeImgSrc(url) {
+      const s = String(url || '').trim();
+      return /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : '';
+    }
+
+    function slugId(prefix, text) {
+      const trMap = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'İ': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'Ç': 'c', 'Ğ': 'g', 'Ö': 'o', 'Ş': 's', 'Ü': 'u' };
+      const cleaned = String(text || '')
+        .replace(/[çğıİöşüÇĞÖŞÜ]/g, ch => trMap[ch] || ch)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 72);
+      return `${prefix}_${cleaned || 'item'}`;
+    }
+
     async function seedInitialTaxonomy() {
       const existing = await dbGetAll('subjects');
       if (existing.length > 0) return;
@@ -1087,9 +1134,11 @@
         { name: 'Fizik', color: '#d97706', topics: ['Kuvvet ve Hareket', 'Elektrik'] }
       ];
       for (const s of defaults) {
-        const subId = uid();
-        await dbPut('subjects', { id: subId, name: s.name, color: s.color, updatedAt: now });
-        for (const t of s.topics) await dbPut('topics', { id: uid(), subjectId: subId, name: t, updatedAt: now });
+        const subId = slugId('tax_s', s.name);
+        await dbPut('subjects', { id: subId, name: s.name, color: s.color, updatedAt: now }, true);
+        for (const t of s.topics) {
+          await dbPut('topics', { id: slugId('tax_t', `${s.name}_${t}`), subjectId: subId, name: t, updatedAt: now }, true);
+        }
       }
     }
 
@@ -1214,8 +1263,8 @@
         }
 
         if (!subject) {
-          subject = { id: uid(), name: entry.name, color: entry.color, updatedAt: now };
-          await dbPut('subjects', subject);
+          subject = { id: slugId('tax_s', entry.name), name: entry.name, color: entry.color, updatedAt: now };
+          await dbPut('subjects', subject, true);
           subjects.push(subject);
         }
 
@@ -1225,9 +1274,9 @@
           );
           if (!exists) {
             const topic = {
-              id: uid(), subjectId: subject.id, name: topicName, updatedAt: now
+              id: slugId('tax_t', `${entry.name}_${topicName}`), subjectId: subject.id, name: topicName, updatedAt: now
             };
-            await dbPut('topics', topic);
+            await dbPut('topics', topic, true);
             topics.push(topic);
           }
         }
@@ -1615,7 +1664,7 @@
           card.className = 'q-card' + (q.solved ? ' solved' : '');
           card.innerHTML = `
             <div class="q-img-wrap" data-zoom="${q.id}">
-              <img src="${q.processedDataUrl}" alt="Soru ${idx + 1}" />
+              <img src="${safeImgSrc(q.processedDataUrl)}" alt="Soru ${idx + 1}" />
               <div class="q-badges-overlay">
                 <div style="display:flex; gap:4px;">
                   ${q.starred ? '<span class="q-tag">⭐</span>' : ''}
@@ -1651,7 +1700,7 @@
         el.addEventListener('click', () => {
           const q = state.questions.find(x => x.id === el.dataset.zoom);
           if (!q) return;
-          document.getElementById('zoomImg').src = q.processedDataUrl;
+          document.getElementById('zoomImg').src = safeImgSrc(q.processedDataUrl);
           document.getElementById('zoomMeta').innerHTML = `
             ${q.answer ? `<strong>Doğru Cevap:</strong> ${escapeHtml(q.answer)} &nbsp;|&nbsp; ` : ''}
             ${q.reason ? `<strong>Hata Sebebi:</strong> ${escapeHtml(q.reason)}` : ''}
@@ -2545,7 +2594,7 @@ alter table yk_questions disable row level security;`;
       if (!gallery) return;
       gallery.innerHTML = selectedNoteImages.map((img, index) => `
         <div class="note-image-card">
-          <img src="${img.dataUrl}" alt="Ders notu görseli ${index + 1}">
+          <img src="${safeImgSrc(img.dataUrl)}" alt="Ders notu görseli ${index + 1}">
           <button type="button" class="note-image-remove" data-remove-note-image="${index}" title="Görseli kaldır">✕</button>
           <div class="note-image-info">Görsel ${index + 1} • ${img.width || '?'} × ${img.height || '?'}</div>
         </div>`).join('');
@@ -2568,7 +2617,7 @@ alter table yk_questions disable row level security;`;
         reader.readAsDataURL(file);
       });
       const img = await loadImage(dataUrl);
-      const maxDimension = 2200;
+      const maxDimension = 1600;
       const scale = Math.min(1, maxDimension / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -2579,7 +2628,7 @@ alter table yk_questions disable row level security;`;
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       return {
         id: uid(),
-        dataUrl: canvas.toDataURL('image/jpeg', 0.92),
+        dataUrl: canvas.toDataURL('image/jpeg', 0.82),
         width: canvas.width,
         height: canvas.height,
         name: file.name || 'Ders notu görseli',
@@ -2638,7 +2687,7 @@ alter table yk_questions disable row level security;`;
       }).filter(g => g.topics.length);
       area.innerHTML = `<div class="print-cover"><h1>DERS NOTLARIM</h1><p>TYT • AYT Çalışma Kitabı</p><p>${new Date().toLocaleDateString('tr-TR')}</p></div>` +
         groups.map(group => `<h1 class="print-subject">${escapeHtml(group.subject.name)}</h1>` +
-          group.topics.map(({topic, note}) => `<article class="print-topic"><h3>${escapeHtml(topic.name)}</h3>${(note.content || '').trim() ? `<div class="print-note">${escapeHtml(note.content).replace(/\n/g, '<br>')}</div>` : ''}${(note.images || []).map((img, i) => `<div class="print-image-wrap"><img class="print-note-image" src="${img.dataUrl}" alt="${escapeHtml(topic.name)} görsel ${i + 1}"></div>`).join('')}</article>`).join('')
+          group.topics.map(({topic, note}) => `<article class="print-topic"><h3>${escapeHtml(topic.name)}</h3>${(note.content || '').trim() ? `<div class="print-note">${escapeHtml(note.content).replace(/\n/g, '<br>')}</div>` : ''}${(note.images || []).map((img, i) => `<div class="print-image-wrap"><img class="print-note-image" src="${safeImgSrc(img.dataUrl)}" alt="${escapeHtml(topic.name)} görsel ${i + 1}"></div>`).join('')}</article>`).join('')
         ).join('');
       window.print();
     }
@@ -2655,9 +2704,201 @@ alter table yk_questions disable row level security;`;
     // =========================================================
     // 11. BAŞLATMA & OLAYLAR
     // =========================================================
+    async function buildOdakManifest() {
+      const [subjects, topics, questions, notes, tombstones] = await Promise.all([
+        dbGetAll('subjects'),
+        dbGetAll('topics'),
+        dbGetAll('questions'),
+        dbGetAll('notes'),
+        dbGetAll('tombstones')
+      ]);
+      return {
+        subjects: subjects.map(s => ({ id: s.id, name: s.name, updatedAt: s.updatedAt || 0 })),
+        topics: topics.map(t => ({ id: t.id, subjectId: t.subjectId, name: t.name, updatedAt: t.updatedAt || 0 })),
+        questions: questions.map(q => ({ id: q.id, updatedAt: q.updatedAt || q.createdAt || 0 })),
+        notes: notes.map(n => ({ id: n.id, updatedAt: n.updatedAt || 0 })),
+        tombstones: tombstones.map(t => ({ id: t.id, store: t.store, deletedAt: t.deletedAt || 0 }))
+      };
+    }
+
+    async function applyOdakPull(msg) {
+      let changed = false;
+      isOdakHydrating = true;
+      try {
+        if (Array.isArray(msg.subjects)) {
+          for (const s of msg.subjects) {
+            if (!s || !s.id) continue;
+            if (s.deleted) {
+              await dbDelete('subjects', s.id, true, true);
+            } else {
+              await dbPut('subjects', { id: s.id, name: s.name, color: s.color, updatedAt: s.updatedAt || Date.now() }, true);
+            }
+            changed = true;
+          }
+        }
+        if (Array.isArray(msg.topics)) {
+          for (const t of msg.topics) {
+            if (!t || !t.id) continue;
+            if (t.deleted) {
+              await dbDelete('topics', t.id, true, true);
+            } else {
+              await dbPut('topics', { id: t.id, subjectId: t.subjectId, name: t.name, updatedAt: t.updatedAt || Date.now() }, true);
+            }
+            changed = true;
+          }
+        }
+        if (Array.isArray(msg.questions)) {
+          for (const q of msg.questions) {
+            if (!q || !q.id) continue;
+            if (q.deleted) {
+              await dbDelete('questions', q.id, true, true);
+            } else {
+              const safeProc = safeImgSrc(q.processedDataUrl);
+              const safeOrig = safeImgSrc(q.originalDataUrl) || safeProc;
+              if (!safeProc) continue;
+              await dbPut('questions', {
+                id: q.id,
+                subjectId: q.subjectId,
+                topicId: q.topicId,
+                originalDataUrl: safeOrig,
+                processedDataUrl: safeProc,
+                width: q.width || 600,
+                height: q.height || 400,
+                filterMode: q.filterMode || 'clean_marks',
+                cleanStrength: q.cleanStrength || 65,
+                removeHighlighter: q.removeHighlighter !== false,
+                answer: q.answer || '',
+                reason: q.reason || '',
+                note: q.note || '',
+                starred: !!q.starred,
+                fullWidth: !!q.fullWidth,
+                solved: !!q.solved,
+                reviewCount: q.reviewCount || 0,
+                nextReviewAt: q.nextReviewAt || q.createdAt || Date.now(),
+                createdAt: q.createdAt || Date.now(),
+                updatedAt: q.updatedAt || Date.now()
+              }, true);
+            }
+            changed = true;
+          }
+        }
+        if (Array.isArray(msg.notes)) {
+          for (const n of msg.notes) {
+            if (!n || !n.id) continue;
+            if (n.deleted) {
+              await dbDelete('notes', n.id, true, true);
+            } else {
+              const cleanImages = Array.isArray(n.images)
+                ? n.images.filter(im => im && safeImgSrc(im.dataUrl)).map(im => ({
+                    id: im.id,
+                    assetId: im.assetId,
+                    totalChunks: im.totalChunks,
+                    dataUrl: safeImgSrc(im.dataUrl),
+                    width: im.width || 0,
+                    height: im.height || 0,
+                    name: im.name || 'Ders notu görseli',
+                    createdAt: im.createdAt || Date.now()
+                  }))
+                : [];
+              await dbPut('notes', {
+                id: n.id,
+                topicId: n.topicId || n.id,
+                subjectId: n.subjectId,
+                content: n.content || '',
+                images: cleanImages,
+                updatedAt: n.updatedAt || Date.now()
+              }, true);
+              if (selectedNoteTopicId === n.id && !noteDirty) {
+                document.getElementById('noteContent').value = n.content || '';
+                selectedNoteImages = [...cleanImages];
+                renderNoteImages();
+              }
+            }
+            changed = true;
+          }
+        }
+      } finally {
+        isOdakHydrating = false;
+      }
+
+      if (changed) {
+        await loadAllData();
+        renderAll();
+        if (!document.getElementById('notesWorkspace').hidden) {
+          await renderNotesWorkspace();
+        }
+      }
+    }
+
+    async function handleOdakUploadRequest(ids) {
+      if (!ids || typeof ids !== 'object') return;
+      const sendStore = async (store, wantedIds) => {
+        if (!Array.isArray(wantedIds) || !wantedIds.length) return;
+        const set = new Set(wantedIds);
+        const all = await dbGetAll(store);
+        for (const item of all) {
+          if (set.has(item.id)) {
+            postToOdakParent({ type: 'ODAK_BOOK_UPSERT', store, item });
+          }
+        }
+      };
+      await sendStore('subjects', ids.subjects);
+      await sendStore('topics', ids.topics);
+      await sendStore('questions', ids.questions);
+      await sendStore('notes', ids.notes);
+    }
+
+    function setupOdakBridge() {
+      if (!odakInIframe) return;
+      let resolveInitialPull = null;
+      const initialPullPromise = new Promise((resolve) => { resolveInitialPull = resolve; });
+
+      window.addEventListener('message', async (e) => {
+        if (e.source !== window.parent || e.origin !== odakParentOrigin) return;
+        const msg = e.data;
+        if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
+
+        if (msg.type === 'ODAK_BOOK_SYNC_PULL') {
+          odakBridgeActive = true;
+          await applyOdakPull(msg);
+          if (resolveInitialPull) { resolveInitialPull(true); resolveInitialPull = null; }
+        } else if (msg.type === 'ODAK_BOOK_REQUEST_UPLOAD') {
+          odakBridgeActive = true;
+          await handleOdakUploadRequest(msg.ids);
+        } else if (msg.type === 'ODAK_BOOK_REQUEST_MANIFEST') {
+          odakBridgeActive = true;
+          postToOdakParent({ type: 'ODAK_BOOK_MANIFEST', manifest: await buildOdakManifest() });
+        } else if (msg.type === 'ODAK_BOOK_SYNC_STATUS') {
+          const btn = document.getElementById('btnSyncNow');
+          if (msg.status === 'signed_out') {
+            odakBridgeActive = false;
+            if (btn) { btn.disabled = false; btn.textContent = '☁️ Senkronize Et'; }
+            if (resolveInitialPull) { resolveInitialPull(false); resolveInitialPull = null; }
+          } else {
+            odakBridgeActive = true;
+            if (btn) {
+              btn.disabled = msg.status === 'syncing';
+              btn.textContent =
+                msg.status === 'syncing' ? '⏳ Eşitleniyor...'
+                : msg.status === 'synced' ? '☁️ Senkronize'
+                : msg.status === 'offline' ? '☁️ Çevrimdışı'
+                : '⚠️ Tekrar Dene';
+            }
+          }
+        }
+      });
+
+      return initialPullPromise;
+    }
+
     async function init() {
       initTheme();
       await openDB();
+      const initialPullPromise = odakInIframe ? setupOdakBridge() : null;
+      if (odakInIframe && initialPullPromise) {
+        postToOdakParent({ type: 'ODAK_BOOK_READY', manifest: await buildOdakManifest() });
+        await Promise.race([initialPullPromise, new Promise(r => setTimeout(r, 1200))]);
+      }
       await seedInitialTaxonomy();
       await ensureFullTaxonomy();
       await loadAllData();
@@ -2911,7 +3152,14 @@ alter table yk_questions disable row level security;`;
       document.getElementById('importBackupInput').addEventListener('change', (e) => {
         importBackupJson(e.target.files[0]); e.target.value = '';
       });
-      document.getElementById('btnSyncNow').addEventListener('click', syncWithSupabase);
+      document.getElementById('btnSyncNow').addEventListener('click', async () => {
+        if (odakInIframe && odakBridgeActive) {
+          postToOdakParent({ type: 'ODAK_BOOK_SYNC_NOW' });
+          showToast('Bulut senkronizasyonu başlatıldı...');
+          return;
+        }
+        await syncWithSupabase();
+      });
       document.getElementById('btnSyncFromSettings').addEventListener('click', () => {
         document.getElementById('btnSaveSettings').click();
         syncWithSupabase();
@@ -2926,7 +3174,4 @@ alter table yk_questions disable row level security;`;
 
     init();
   </script>
-
-
-```
 </body></html>

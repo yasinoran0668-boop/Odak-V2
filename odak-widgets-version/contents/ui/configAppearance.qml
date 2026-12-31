@@ -1,0 +1,84 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+import org.kde.kcmutils as KCM
+import "../code/Theme.js" as Theme
+
+KCM.SimpleKCM {
+    property string cfg_themeMode
+    property string cfg_accentColor
+    property alias cfg_cardOpacity: opacitySlider.value
+    property string cfg_digitStyle
+    property alias cfg_showProgress: progressBox.checked
+
+    Kirigami.FormLayout {
+        QQC2.ComboBox {
+            Kirigami.FormData.label: i18n("Tema:")
+            model: [
+                { text: "Obsidian (Koyu)", val: "obsidian" },
+                { text: "Ocean (Derin Mavi)", val: "ocean" },
+                { text: "Açık (Sistem)", val: "system" }
+            ]
+            textRole: "text"
+            currentIndex: cfg_themeMode === "ocean" ? 1 : cfg_themeMode === "system" ? 2 : 0
+            onActivated: cfg_themeMode = model[currentIndex].val
+        }
+
+        QQC2.TextField {
+            Kirigami.FormData.label: i18n("Vurgu Rengi (Hex):")
+            text: cfg_accentColor
+            placeholderText: "#00E599"
+            onTextEdited: cfg_accentColor = text
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Hızlı Renkler:")
+            spacing: 6
+            Repeater {
+                model: Theme.ACCENT_PRESETS
+                delegate: Rectangle {
+                    required property var modelData
+                    width: 22
+                    height: 22
+                    radius: 11
+                    color: modelData.hex
+                    border.width: cfg_accentColor.toUpperCase() === modelData.hex.toUpperCase() ? 2 : 1
+                    border.color: cfg_accentColor.toUpperCase() === modelData.hex.toUpperCase() ? "#FFFFFF" : "#444444"
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: cfg_accentColor = modelData.hex
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Opaklık:")
+            spacing: 8
+            QQC2.Slider {
+                id: opacitySlider
+                from: 0.40
+                to: 1.00
+                stepSize: 0.02
+                Layout.preferredWidth: 180
+            }
+            QQC2.Label {
+                text: Math.round(opacitySlider.value * 100) + "%"
+            }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: i18n("Rakam Stili:")
+            model: ["Flip Saat", "Sade Rakam"]
+            currentIndex: cfg_digitStyle === "plain" ? 1 : 0
+            onActivated: cfg_digitStyle = (currentIndex === 1 ? "plain" : "flip")
+        }
+
+        QQC2.CheckBox {
+            id: progressBox
+            Kirigami.FormData.label: i18n("Geri Sayım İlerleme Çubuğu:")
+        }
+    }
+}
