@@ -20,6 +20,8 @@ Item {
         border.width: 1
         border.color: hud.wbActive !== "idle" ? hud.palette.accent : hud.palette.cardBorder
 
+        clip: true
+
         RowLayout {
             id: row
             anchors.centerIn: parent
@@ -45,12 +47,54 @@ Item {
                 font.bold: true
                 font.family: "monospace"
             }
+
+            Text {
+                visible: String(hud.compactExtraText || "") !== ""
+                text: "· " + String(hud.compactExtraText || "")
+                color: hud.palette.textSecondary
+                font.pixelSize: 11
+                font.family: "monospace"
+                elide: Text.ElideRight
+                Layout.maximumWidth: 150
+            }
+        }
+
+        // Thin Pomodoro / Focus progress line at bottom edge of panel capsule
+        Rectangle {
+            visible: Boolean(Plasmoid.configuration.compactShowProgress) && Boolean(Plasmoid.configuration.pomodoroEnabled) && hud.wbActive !== "idle"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 2
+            color: Theme.rgba(hud.palette.cardBorder, 0.4)
+            Rectangle {
+                height: parent.height
+                width: Math.max(2, Math.min(parent.width, parent.width * hud.wbPhaseProgress))
+                color: hud.wbActive === "break" ? "#F5A623" : hud.palette.accent
+            }
+        }
+
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: function(event) {
+                if (event.angleDelta.y !== 0) {
+                    hud.compactWheelStep(event.angleDelta.y);
+                    event.accepted = true;
+                }
+            }
         }
 
         MouseArea {
             anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
             cursorShape: Qt.PointingHandCursor
-            onClicked: hud.expanded = !hud.expanded
+            onClicked: function(mouse) {
+                if (mouse.button === Qt.MiddleButton) {
+                    hud.toggleFocus();
+                } else {
+                    hud.expanded = !hud.expanded;
+                }
+            }
         }
     }
 }

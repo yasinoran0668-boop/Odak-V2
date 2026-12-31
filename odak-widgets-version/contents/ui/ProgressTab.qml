@@ -72,6 +72,37 @@ Item {
         return list.slice(0, 5);
     }
 
+    readonly property var yearHeat: Format.buildYearHeatmap(dailyMap, 52)
+    property string hoveredHeatInfo: ""
+
+    readonly property var topQuestionSubjects: {
+        var totals = {};
+        var qMap = hud.questionSubjectLogMap || {};
+        var today = new Date();
+        for (var i = 0; i < 7; i++) {
+            var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+            var k = Format.dayKey(d);
+            var day = qMap[k];
+            if (!day) continue;
+            for (var s in day) {
+                totals[s] = (totals[s] || 0) + (Number(day[s]) || 0);
+            }
+        }
+        var list = [];
+        for (var name in totals) {
+            if (totals[name] > 0) list.push({ subject: name, count: totals[name] });
+        }
+        list.sort(function(a, b) { return b.count - a.count; });
+        return list.slice(0, 6);
+    }
+
+    readonly property var examTrendPoints: {
+        var src = hud.examsList || [];
+        var sliced = src.slice(0, 12);
+        sliced.reverse();
+        return sliced;
+    }
+
     QQC2.ScrollView {
         anchors.fill: parent
         clip: true
@@ -264,7 +295,7 @@ Item {
                 }
             }
 
-            // Weekly Report summary banner
+            // Weekly Report summary banner + Export buttons
             Rectangle {
                 Layout.fillWidth: true
                 height: 44
@@ -277,7 +308,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 12
                     anchors.rightMargin: 12
-                    spacing: 16
+                    spacing: 8
                     Text { text: hud.tr("WEEKLY_REPORT"); color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
                     Text {
                         text: hud.tr("ACTIVE") + ": " + view.last7.activeDays + "/7"
@@ -286,15 +317,192 @@ Item {
                         color: hud.palette.textSecondary
                         font.pixelSize: hud.fs(12)
                         font.family: "monospace"
+                        elide: Text.ElideRight
                         Layout.fillWidth: true
+                    }
+                    Rectangle {
+                        height: 26; width: mdExpLbl.implicitWidth + 12; radius: 6
+                        color: Theme.rgba(hud.palette.accent, 0.16)
+                        border.width: 1; border.color: Theme.rgba(hud.palette.accent, 0.35)
+                        Text { id: mdExpLbl; anchors.centerIn: parent; text: "⬇ .md"; color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                var md = Format.buildMarkdownReport(view.dailyMap, view.subjectMap, hud.questionLogMap, hud.examsList, hud.uiLang);
+                                hud.exportReportToFile("odak-rapor-" + view.todayK + ".md", md);
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: 26; width: csvExpLbl.implicitWidth + 12; radius: 6
+                        color: hud.palette.buttonBg
+                        border.width: 1; border.color: hud.palette.cardBorder
+                        Text { id: csvExpLbl; anchors.centerIn: parent; text: "⬇ .csv"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(10); font.bold: true }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                var csv = Format.buildCsvReport(view.dailyMap, hud.questionLogMap);
+                                hud.exportReportToFile("odak-rapor-" + view.todayK + ".csv", csv);
+                            }
+                        }
                     }
                 }
             }
 
-            // Mock Exam Net Tracker
+            // Yearly Focus Contribution Heatmap (52 weeks)
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 160
+                Layout.preferredHeight: 118
+                radius: 10
+                color: hud.palette.subCardBg
+                border.width: 1
+                border.color: hud.palette.cardBorder
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: (hud.uiLang === "en" ? "YEARLY FOCUS HEATMAP" : "YILLIK ODAK ISI HARİTASI") + " · " + view.yearHeat.activeDays + " " + hud.tr("DAYS_UNIT")
+                            color: hud.palette.textMuted
+                            font.pixelSize: hud.fs(11)
+                            font.bold: true
+                            font.letterSpacing: 0.8
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            visible: view.hoveredHeatInfo !== ""
+                            text: view.hoveredHeatInfo
+                            color: hud.palette.accent
+                            font.pixelSize: hud.fs(10)
+                            font.bold: true
+                            font.family: "monospace"
+                        }
+                    }
+
+                    Canvas {
+                        id: heatCanvas
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        Connections {
+                            target: view.hud
+                            function onDailyLogsJsonLiveChanged() { heatCanvas.requestPaint(); }
+                        }
+                        onVisibleChanged: if (visible) requestPaint()
+
+                        onPaint: {
+                            var ctx = getContext("2d");
+                            ctx.reset();
+                            var cols = (view.yearHeat && view.yearHeat.weeks) || [];
+                            if (cols.length === 0 || width < 60 || height < 20) return;
+                            var nCols = cols.length;
+                            var gap = 2;
+                            var cellW = Math.max(3, Math.floor((width - gap * (nCols - 1)) / nCols));
+                            var cellH = Math.max(3, Math.floor((height - gap * 6) / 7));
+                            var sz = Math.min(cellW, cellH);
+                            var startX = Math.max(0, Math.floor((width - nCols * (sz + gap)) / 2));
+
+                            for (var w = 0; w < nCols; w++) {
+                                var col = cols[w];
+                                for (var r = 0; r < col.length; r++) {
+                                    var cell = col[r];
+                                    if (cell.future) continue;
+                                    var x = startX + w * (sz + gap);
+                                    var y = r * (sz + gap);
+                                    if (cell.level === 0) ctx.fillStyle = String(hud.palette.rowAlt);
+                                    else if (cell.level === 1) ctx.fillStyle = String(Theme.rgba(hud.palette.accent, 0.30));
+                                    else if (cell.level === 2) ctx.fillStyle = String(Theme.rgba(hud.palette.accent, 0.55));
+                                    else if (cell.level === 3) ctx.fillStyle = String(Theme.rgba(hud.palette.accent, 0.80));
+                                    else ctx.fillStyle = String(hud.palette.accent);
+                                    ctx.fillRect(x, y, sz, sz);
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onExited: view.hoveredHeatInfo = ""
+                            onPositionChanged: function(mouse) {
+                                var cols = (view.yearHeat && view.yearHeat.weeks) || [];
+                                if (cols.length === 0) return;
+                                var nCols = cols.length;
+                                var gap = 2;
+                                var cellW = Math.max(3, Math.floor((width - gap * (nCols - 1)) / nCols));
+                                var cellH = Math.max(3, Math.floor((height - gap * 6) / 7));
+                                var sz = Math.min(cellW, cellH);
+                                var startX = Math.max(0, Math.floor((width - nCols * (sz + gap)) / 2));
+                                var wi = Math.floor((mouse.x - startX) / (sz + gap));
+                                var ri = Math.floor(mouse.y / (sz + gap));
+                                if (wi >= 0 && wi < cols.length && ri >= 0 && ri < 7 && !cols[wi][ri].future) {
+                                    var c = cols[wi][ri];
+                                    view.hoveredHeatInfo = c.date + " · " + Format.formatDurationShort(c.sec, hud.uiLang);
+                                } else {
+                                    view.hoveredHeatInfo = "";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Subject-based Solved Questions (last 7 days)
+            Rectangle {
+                visible: view.topQuestionSubjects.length > 0
+                Layout.fillWidth: true
+                implicitHeight: qSubjCol.implicitHeight + 18
+                radius: 10
+                color: hud.palette.subCardBg
+                border.width: 1
+                border.color: hud.palette.cardBorder
+
+                ColumnLayout {
+                    id: qSubjCol
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 5
+                    Text {
+                        text: hud.uiLang === "en" ? "QUESTIONS BY SUBJECT (7D)" : "DERS BAZLI ÇÖZÜLEN SORULAR (SON 7 GÜN)"
+                        color: hud.palette.textMuted
+                        font.pixelSize: hud.fs(11)
+                        font.bold: true
+                        font.letterSpacing: 0.8
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Repeater {
+                            model: view.topQuestionSubjects
+                            delegate: Rectangle {
+                                required property var modelData
+                                height: 26
+                                width: qsChipLbl.implicitWidth + 14
+                                radius: 6
+                                color: hud.palette.rowAlt
+                                border.width: 1
+                                border.color: hud.palette.cardBorder
+                                Text {
+                                    id: qsChipLbl
+                                    anchors.centerIn: parent
+                                    text: modelData.subject + ": " + modelData.count
+                                    color: hud.palette.textPrimary
+                                    font.pixelSize: hud.fs(11)
+                                    font.bold: true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Mock Exam Net Tracker + Trend Chart
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: view.examTrendPoints.length >= 2 ? 258 : 160
                 radius: 10
                 color: hud.palette.subCardBg
                 border.width: 1
@@ -357,6 +565,88 @@ Item {
                                         examNameInput.text = "";
                                         examNetInput.text = "";
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Net Trend Line Chart (when >= 2 exams recorded)
+                    Rectangle {
+                        visible: view.examTrendPoints.length >= 2
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 88
+                        radius: 8
+                        color: hud.palette.rowAlt
+                        border.width: 1
+                        border.color: hud.palette.cardBorder
+
+                        Canvas {
+                            id: examChartCanvas
+                            anchors.fill: parent
+                            anchors.margins: 8
+
+                            Connections {
+                                target: view.hud
+                                function onExamsListChanged() { examChartCanvas.requestPaint(); }
+                            }
+                            onVisibleChanged: if (visible) requestPaint()
+
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                ctx.reset();
+                                var pts = view.examTrendPoints || [];
+                                if (pts.length < 2 || width < 30 || height < 20) return;
+
+                                var minV = view.targetNet;
+                                var maxV = view.targetNet;
+                                var i;
+                                for (i = 0; i < pts.length; i++) {
+                                    var nv = Number(pts[i].net) || 0;
+                                    if (nv < minV) minV = nv;
+                                    if (nv > maxV) maxV = nv;
+                                }
+                                var pad = Math.max(5, (maxV - minV) * 0.2);
+                                minV -= pad;
+                                maxV += pad;
+
+                                function mapY(v) {
+                                    return height - ((v - minV) / Math.max(1, maxV - minV)) * (height - 14) - 7;
+                                }
+
+                                // Target dashed line
+                                var ty = mapY(view.targetNet);
+                                ctx.strokeStyle = String(Theme.rgba("#F59E0B", 0.55));
+                                ctx.lineWidth = 1;
+                                ctx.beginPath();
+                                for (var dx = 0; dx < width; dx += 8) {
+                                    ctx.moveTo(dx, ty);
+                                    ctx.lineTo(Math.min(width, dx + 4), ty);
+                                }
+                                ctx.stroke();
+
+                                // Polyline
+                                ctx.strokeStyle = String(hud.palette.accent);
+                                ctx.lineWidth = 2.2;
+                                ctx.beginPath();
+                                for (i = 0; i < pts.length; i++) {
+                                    var px = (i / (pts.length - 1)) * (width - 16) + 8;
+                                    var py = mapY(Number(pts[i].net) || 0);
+                                    if (i === 0) ctx.moveTo(px, py);
+                                    else ctx.lineTo(px, py);
+                                }
+                                ctx.stroke();
+
+                                // Dots + values
+                                ctx.fillStyle = String(hud.palette.accent);
+                                ctx.font = "10px monospace";
+                                for (i = 0; i < pts.length; i++) {
+                                    var dx2 = (i / (pts.length - 1)) * (width - 16) + 8;
+                                    var val2 = Number(pts[i].net) || 0;
+                                    var dy2 = mapY(val2);
+                                    ctx.beginPath();
+                                    ctx.arc(dx2, dy2, 3.2, 0, Math.PI * 2);
+                                    ctx.fill();
+                                    ctx.fillText(String(val2), Math.max(2, dx2 - 8), Math.max(10, dy2 - 5));
                                 }
                             }
                         }

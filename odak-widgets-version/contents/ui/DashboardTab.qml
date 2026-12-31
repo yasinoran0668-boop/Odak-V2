@@ -176,6 +176,12 @@ Item {
         if (id === "audio") return hud.uiLang === "en" ? "AUDIO VOLUME" : "SES DÜZEYİ";
         if (id === "brightness") return hud.uiLang === "en" ? "BRIGHTNESS & COLOR" : "PARLAKLIK & RENK";
         if (id === "kdeconnect") return "KDE CONNECT";
+        if (id === "mindmap") return hud.tr("MINDMAP");
+        if (id === "clipboard") return hud.tr("CLIPBOARD");
+        if (id === "powernet") return hud.tr("POWERNET");
+        if (id === "mixer") return hud.tr("MIXER");
+        if (id === "examtimer") return hud.tr("EXAMTIMER");
+        if (id === "habits") return hud.tr("HABITS");
         return id;
     }
 

@@ -17,6 +17,9 @@ KCM.SimpleKCM {
     property string cfg_language
     property string cfg_quoteArchetype
     property int cfg_quoteIntervalMinutes
+    property alias cfg_compactShowProgress: compactProgBox.checked
+    property string cfg_compactExtraInfo
+    property string cfg_compactWheelAction
 
     readonly property string defaultBookUrl: "https://ais-pre-jzl6u2nsumbwphhklaxjn4-435401433926.europe-west2.run.app/book/index.html"
 
@@ -172,6 +175,49 @@ KCM.SimpleKCM {
                 Layout.maximumWidth: 360
                 font.pixelSize: 11
             }
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Panel Kapsülü (Üst / Alt Çubuk)")
+        }
+
+        QQC2.CheckBox {
+            id: compactProgBox
+            Kirigami.FormData.label: i18n("Pomodoro İlerleme Çizgisi:")
+            text: i18n("Panel kapsülünün altında ince ilerleme şeridi göster")
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: i18n("Kapsülde Ek Bilgi:")
+            readonly property var items: [
+                { text: "Yok (Yalnızca Zaman / Sayaç)", val: "none" },
+                { text: "Çalan Medya Parçası", val: "media" },
+                { text: "İşlemci & RAM Özeti", val: "sys" }
+            ]
+            model: items
+            textRole: "text"
+            currentIndex: {
+                for (var i = 0; i < items.length; i++) if (items[i].val === cfg_compactExtraInfo) return i;
+                return 0;
+            }
+            onActivated: cfg_compactExtraInfo = items[currentIndex].val
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: i18n("Tekerlek Kaydırma Eylemi:")
+            readonly property var items: [
+                { text: "Ses Düzeyini Ayarla", val: "volume" },
+                { text: "Ekran Parlaklığını Ayarla", val: "brightness" },
+                { text: "Devre Dışı", val: "none" }
+            ]
+            model: items
+            textRole: "text"
+            currentIndex: {
+                for (var i = 0; i < items.length; i++) if (items[i].val === cfg_compactWheelAction) return i;
+                return 0;
+            }
+            onActivated: cfg_compactWheelAction = items[currentIndex].val
         }
     }
 }

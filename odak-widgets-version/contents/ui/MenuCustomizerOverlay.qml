@@ -66,7 +66,7 @@ Rectangle {
                 spacing: 6
                 Repeater {
                     model: [
-                        { id: "all",    tr: "Hepsini Göster (22)", en: "Show All (22)" },
+                        { id: "all",    tr: "Hepsini Göster (28)", en: "Show All (28)" },
                         { id: "core8",  tr: "Ana 8 Sekme",         en: "Core 8 Tabs" },
                         { id: "study",  tr: "Çalışma Paketi",      en: "Study Pack" },
                         { id: "system", tr: "Sistem Paketi",       en: "System Pack" }

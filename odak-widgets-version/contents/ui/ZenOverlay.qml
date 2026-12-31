@@ -30,6 +30,39 @@ Rectangle {
     }
 
     Keys.onEscapePressed: hud.zenOpen = false
+    Keys.onPressed: function(event) {
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return;
+        if (event.key === Qt.Key_M) {
+            zen.sendMedia("playpause");
+            event.accepted = true;
+        } else if (event.key === Qt.Key_R) {
+            hud.resetFocus();
+            event.accepted = true;
+        }
+    }
+
+    function sendMedia(action) {
+        if (!zenMediaExec.available) return;
+        var args = ["media-cmd", action];
+        if (hud.zenMediaState && hud.zenMediaState.id) args.push(String(hud.zenMediaState.id));
+        zenMediaExec.run(args);
+    }
+
+    SystemExec {
+        id: zenMediaExec
+        onFinished: function(cmd, stdout) {
+            if (!stdout) return;
+            var d = Format.safeJsonParse(stdout, null);
+            if (!d || !d.ok) return;
+            var tracks = Array.isArray(d.players) ? d.players : [];
+            var firstTrack = tracks.length > 0 ? tracks[0] : null;
+            var mTitle = String(d.title || (firstTrack && firstTrack.title) || "");
+            var mArtist = String(d.artist || "");
+            var mStatus = String(d.status || (firstTrack && firstTrack.status) || "Stopped");
+            var mId = String(d.selectedId || (firstTrack && firstTrack.id) || "");
+            hud.zenMediaState = { id: mId, title: mTitle, artist: mArtist, status: mStatus, canControl: (mId !== "" || mTitle !== "") };
+        }
+    }
 
     // Absorb clicks behind overlay
     MouseArea {
@@ -44,6 +77,46 @@ Rectangle {
         height: 2
         color: hud.palette.accent
         opacity: 0.65
+    }
+
+    // Ambient Circular Focus Ring behind timer stage
+    Canvas {
+        id: zenRingCanvas
+        anchors.centerIn: parent
+        width: Math.min(parent.width, parent.height) * 0.72
+        height: width
+        opacity: 0.42
+
+        Connections {
+            target: zen.hud
+            function onWbPhaseProgressChanged() { zenRingCanvas.requestPaint(); }
+            function onWbActiveChanged() { zenRingCanvas.requestPaint(); }
+        }
+        onVisibleChanged: if (visible) requestPaint()
+
+        onPaint: {
+            var ctx = getContext("2d");
+            ctx.reset();
+            var cx = width / 2;
+            var cy = height / 2;
+            var r = Math.max(20, Math.min(cx, cy) - 8);
+
+            ctx.strokeStyle = String(Theme.rgba(hud.palette.accent, 0.16));
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+
+            var prog = zen.isPomo ? hud.wbPhaseProgress : (zen.isIdle ? 0 : 1);
+            if (prog > 0) {
+                ctx.strokeStyle = String(hud.wbActive === "break" ? "#F5A623" : hud.palette.accent);
+                ctx.lineWidth = 5;
+                ctx.lineCap = "round";
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.01, prog));
+                ctx.stroke();
+            }
+        }
     }
 
     ColumnLayout {
@@ -212,5 +285,57 @@ Rectangle {
         }
 
         Item { Layout.fillHeight: true }
+
+        // Mini Media Control Bar
+        Rectangle {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: Math.min(440, zen.width - 48)
+            height: 36
+            radius: 10
+            color: hud.palette.subCardBg
+            border.width: 1
+            border.color: hud.palette.cardBorder
+            opacity: hud.zenMediaState && hud.zenMediaState.canControl ? 0.92 : 0.55
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 8
+
+                Text {
+                    Layout.fillWidth: true
+                    text: (hud.zenMediaState && hud.zenMediaState.title)
+                        ? ("♪ " + hud.zenMediaState.title + (hud.zenMediaState.artist ? (" — " + hud.zenMediaState.artist) : ""))
+                        : (hud.uiLang === "en" ? "♪ No active media player" : "♪ Etkin medya oynatıcı yok")
+                    color: hud.palette.textSecondary
+                    font.pixelSize: hud.fs(11)
+                    elide: Text.ElideRight
+                }
+
+                Rectangle {
+                    width: 26; height: 24; radius: 6; color: hud.palette.buttonBg
+                    Text { anchors.centerIn: parent; text: "⏮"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11) }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: zen.sendMedia("prev") }
+                }
+                Rectangle {
+                    width: 28; height: 24; radius: 6; color: Theme.rgba(hud.palette.accent, 0.20)
+                    border.width: 1; border.color: hud.palette.accent
+                    Text {
+                        anchors.centerIn: parent
+                        text: (hud.zenMediaState && hud.zenMediaState.status === "Playing") ? "⏸" : "▶"
+                        color: hud.palette.accent
+                        font.pixelSize: hud.fs(11)
+                        font.bold: true
+                    }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: zen.sendMedia("playpause") }
+                }
+                Rectangle {
+                    width: 26; height: 24; radius: 6; color: hud.palette.buttonBg
+                    Text { anchors.centerIn: parent; text: "⏭"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11) }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: zen.sendMedia("next") }
+                }
+            }
+        }
     }
 }

@@ -43,6 +43,12 @@ Item {
         if (id === "audio") return compAudio;
         if (id === "brightness") return compBrightness;
         if (id === "kdeconnect") return compKdeConnect;
+        if (id === "mindmap") return compMindMap;
+        if (id === "clipboard") return compClipboard;
+        if (id === "powernet") return compPowerNet;
+        if (id === "mixer") return compMixer;
+        if (id === "examtimer") return compExamTimer;
+        if (id === "habits") return compHabits;
         return null;
     }
 
@@ -381,15 +387,53 @@ Item {
         }
     }
 
-    // 7. TOPICS & SPACED REPETITION
+    // 7. TOPICS & FSRS SPACED REPETITION
     Component {
         id: compTopics
         ColumnLayout {
+            id: topicsCard
             anchors.fill: parent
             anchors.margins: 14
             spacing: 8
-            Text { text: hud.tr("TOPICS"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
+            property bool flashcardMode: false
+            property bool revealed: false
+
+            readonly property var dueTopics: {
+                var out = [];
+                var list = hud.topicsList || [];
+                for (var i = 0; i < list.length; i++) {
+                    if (String(list[i].nextReview || "") <= widgetHost.todayK) out.push(list[i]);
+                }
+                return out;
+            }
+            readonly property var activeCard: dueTopics.length > 0 ? dueTopics[0] : (hud.topicsList && hud.topicsList.length > 0 ? hud.topicsList[0] : null)
+
             RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Text { text: hud.tr("TOPICS"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1; Layout.fillWidth: true }
+                Rectangle {
+                    height: 22; width: fcLbl.implicitWidth + 14; radius: 5
+                    color: topicsCard.flashcardMode ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
+                    border.width: 1; border.color: topicsCard.flashcardMode ? hud.palette.accent : hud.palette.cardBorder
+                    Text {
+                        id: fcLbl
+                        anchors.centerIn: parent
+                        text: topicsCard.flashcardMode
+                            ? (hud.uiLang === "en" ? "List" : "Liste")
+                            : ("🎴 FSRS (" + topicsCard.dueTopics.length + ")")
+                        color: topicsCard.flashcardMode ? hud.palette.accent : hud.palette.textSecondary
+                        font.pixelSize: hud.fs(10); font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: { topicsCard.flashcardMode = !topicsCard.flashcardMode; topicsCard.revealed = false; }
+                    }
+                }
+            }
+
+            RowLayout {
+                visible: !topicsCard.flashcardMode
                 Layout.fillWidth: true; spacing: 5
                 QQC2.TextField {
                     id: topicInput; Layout.fillWidth: true; placeholderText: hud.tr("TOPIC_NAME"); color: hud.palette.textPrimary; font.pixelSize: hud.fs(12)
@@ -402,7 +446,9 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (hud.addTopic(topicInput.text, Plasmoid.configuration.activeSubject)) topicInput.text = ""; } }
                 }
             }
+
             ListView {
+                visible: !topicsCard.flashcardMode
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
                 model: hud.topicsList
                 delegate: Rectangle {
@@ -429,20 +475,149 @@ Item {
                     }
                 }
             }
+
+            // FSRS Flashcard Review Mode
+            Rectangle {
+                visible: topicsCard.flashcardMode
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 9
+                color: hud.palette.rowAlt
+                border.width: 1
+                border.color: topicsCard.activeCard ? Theme.rgba(hud.palette.accent, 0.35) : hud.palette.cardBorder
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 8
+
+                    Text {
+                        visible: topicsCard.activeCard === null
+                        Layout.alignment: Qt.AlignCenter
+                        text: hud.uiLang === "en" ? "Add topics first to review with FSRS." : "FSRS kartları için önce konu ekle."
+                        color: hud.palette.textMuted
+                        font.pixelSize: hud.fs(12)
+                    }
+
+                    RowLayout {
+                        visible: topicsCard.activeCard !== null
+                        Layout.fillWidth: true
+                        Text {
+                            text: topicsCard.activeCard ? String(topicsCard.activeCard.subject || "Genel") : ""
+                            color: hud.palette.accent
+                            font.pixelSize: hud.fs(11)
+                            font.bold: true
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: topicsCard.activeCard ? ((hud.uiLang === "en" ? "Reps: " : "Tekrar: ") + (Number(topicsCard.activeCard.reps) || 0)) : ""
+                            color: hud.palette.textMuted
+                            font.pixelSize: hud.fs(10)
+                            font.family: "monospace"
+                        }
+                    }
+
+                    Item { visible: topicsCard.activeCard !== null; Layout.fillHeight: true }
+
+                    Text {
+                        visible: topicsCard.activeCard !== null
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: topicsCard.activeCard ? String(topicsCard.activeCard.name || "") : ""
+                        color: hud.palette.textPrimary
+                        font.pixelSize: hud.fs(16)
+                        font.bold: true
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Text {
+                        visible: topicsCard.activeCard !== null && topicsCard.revealed
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: topicsCard.activeCard
+                            ? ("S: " + (topicsCard.activeCard.stability || 1) + " · D: " + (topicsCard.activeCard.difficulty || 5) + " · " + String(topicsCard.activeCard.nextReview || ""))
+                            : ""
+                        color: hud.palette.textSecondary
+                        font.pixelSize: hud.fs(11)
+                        font.family: "monospace"
+                    }
+
+                    Item { visible: topicsCard.activeCard !== null; Layout.fillHeight: true }
+
+                    Rectangle {
+                        visible: topicsCard.activeCard !== null && !topicsCard.revealed
+                        Layout.fillWidth: true
+                        height: 32
+                        radius: 7
+                        color: hud.palette.accent
+                        Text { anchors.centerIn: parent; text: hud.uiLang === "en" ? "Show Recall & Rate" : "Hatırla & Zorluğu Puanla"; color: hud.palette.onAccent; font.pixelSize: hud.fs(12); font.bold: true }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: topicsCard.revealed = true }
+                    }
+
+                    RowLayout {
+                        visible: topicsCard.activeCard !== null && topicsCard.revealed
+                        Layout.fillWidth: true
+                        spacing: 5
+                        Repeater {
+                            model: [
+                                { r: 1, tr: "Tekrar", en: "Again", col: "#EF4444" },
+                                { r: 2, tr: "Zor",    en: "Hard",  col: "#F59E0B" },
+                                { r: 3, tr: "İyi",    en: "Good",  col: hud.palette.accent },
+                                { r: 4, tr: "Kolay",  en: "Easy",  col: "#38BDF8" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                height: 30
+                                radius: 6
+                                color: Theme.rgba(modelData.col, 0.18)
+                                border.width: 1
+                                border.color: modelData.col
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: hud.uiLang === "en" ? modelData.en : modelData.tr
+                                    color: modelData.col
+                                    font.pixelSize: hud.fs(11)
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (topicsCard.activeCard) hud.rateTopicFsrs(topicsCard.activeCard.id, modelData.r);
+                                        topicsCard.revealed = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
-    // 8. QUESTIONS COUNTER
+    // 8. QUESTIONS COUNTER (tracks activeSubject breakdown too!)
     Component {
         id: compQuestions
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 14
-            spacing: 10
+            spacing: 8
+            readonly property string curSubj: String(Plasmoid.configuration.activeSubject || "Genel")
+            readonly property int subjTodayQ: {
+                var day = hud.questionSubjectLogMap && hud.questionSubjectLogMap[widgetHost.todayK];
+                return day ? (Number(day[curSubj]) || 0) : 0;
+            }
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 6
                 Text { text: hud.tr("QUESTIONS"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1; Layout.fillWidth: true }
-                Text { text: widgetHost.todayQ + " / " + widgetHost.qGoal; color: hud.palette.accent; font.pixelSize: hud.fs(20); font.bold: true; font.family: "monospace" }
+                Rectangle {
+                    height: 20; width: sqLbl.implicitWidth + 10; radius: 5
+                    color: Theme.rgba(hud.palette.accent, 0.14)
+                    Text { id: sqLbl; anchors.centerIn: parent; text: curSubj + ": " + subjTodayQ; color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true }
+                }
+                Text { text: widgetHost.todayQ + " / " + widgetHost.qGoal; color: hud.palette.accent; font.pixelSize: hud.fs(18); font.bold: true; font.family: "monospace" }
             }
             Rectangle {
                 Layout.fillWidth: true; height: 8; radius: 4; color: hud.palette.rowAlt
@@ -546,6 +721,60 @@ Item {
     Component {
         id: compKdeConnect
         KdeConnectCard {
+            anchors.fill: parent
+            hud: widgetHost.hud
+        }
+    }
+
+    // 15. MIND MAP (Freeplane-inspired)
+    Component {
+        id: compMindMap
+        MindMapTab {
+            anchors.fill: parent
+            hud: widgetHost.hud
+        }
+    }
+
+    // 16. CLIPBOARD (Klipper) HISTORY
+    Component {
+        id: compClipboard
+        ClipboardCard {
+            anchors.fill: parent
+            hud: widgetHost.hud
+        }
+    }
+
+    // 17. BATTERY, BLUETOOTH, POWER PROFILE & NET
+    Component {
+        id: compPowerNet
+        PowerNetCard {
+            anchors.fill: parent
+            hud: widgetHost.hud
+        }
+    }
+
+    // 18. AMBIENT SOUND MIXER
+    Component {
+        id: compMixer
+        AmbientMixerCard {
+            anchors.fill: parent
+            hud: widgetHost.hud
+        }
+    }
+
+    // 19. STAGED MOCK EXAM TIMER
+    Component {
+        id: compExamTimer
+        ExamTimerCard {
+            anchors.fill: parent
+            hud: widgetHost.hud
+        }
+    }
+
+    // 20. DAILY HABITS ("Zinciri Kırma")
+    Component {
+        id: compHabits
+        HabitsCard {
             anchors.fill: parent
             hud: widgetHost.hud
         }

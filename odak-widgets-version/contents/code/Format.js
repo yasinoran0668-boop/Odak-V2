@@ -351,7 +351,13 @@ var TR_STRINGS = {
     "AUDIO": "SES DÜZEYİ",
     "BRIGHTNESS": "PARLAKLIK & RENK",
     "KDECONNECT": "KDE CONNECT",
-    "AMBIENT": "ORTAM SESLERİ"
+    "AMBIENT": "ORTAM SESLERİ",
+    "MINDMAP": "ZİHİN HARİTASI",
+    "CLIPBOARD": "PANO GEÇMİŞİ",
+    "POWERNET": "GÜÇ, BT & AĞ",
+    "MIXER": "SES MİKSERİ",
+    "EXAMTIMER": "AŞAMALI DENEME",
+    "HABITS": "ALIŞKANLIKLAR"
 };
 
 function tr(lang, key) {
@@ -394,7 +400,13 @@ function tr(lang, key) {
             "AUDIO": "AUDIO VOLUME",
             "BRIGHTNESS": "BRIGHTNESS & COLOR",
             "KDECONNECT": "KDE CONNECT",
-            "AMBIENT": "AMBIENT SOUNDS"
+            "AMBIENT": "AMBIENT SOUNDS",
+            "MINDMAP": "MIND MAP",
+            "CLIPBOARD": "CLIPBOARD",
+            "POWERNET": "POWER, BT & NET",
+            "MIXER": "SOUND MIXER",
+            "EXAMTIMER": "EXAM STAGES",
+            "HABITS": "HABITS"
         };
         return EN[key] || key;
     }
@@ -421,4 +433,145 @@ function getQuote(lang, index) {
     var list = lang === "en" ? QUOTES_EN : QUOTES_TR;
     var i = Math.abs(Math.floor(index || 0)) % list.length;
     return list[i];
+}
+
+// Lightweight FSRS-inspired spaced repetition scheduler (1: Again, 2: Hard, 3: Good, 4: Easy)
+function computeFsrsNext(card, rating) {
+    var r = Math.max(1, Math.min(4, Number(rating) || 3));
+    var reps = Number(card && card.reps) || 0;
+    var lapses = Number(card && card.lapses) || 0;
+    var stability = Math.max(0.5, Number(card && card.stability) || (Math.pow(2.2, Number(card && card.stage) || 0)));
+    var difficulty = Math.max(1.0, Math.min(10.0, Number(card && card.difficulty) || 5.0));
+
+    difficulty = Math.max(1.0, Math.min(10.0, difficulty + (3 - r) * 0.65));
+
+    var nextDays = 1;
+    var nextStage = Number(card && card.stage) || 0;
+    if (r === 1) {
+        lapses += 1;
+        reps = 0;
+        stability = Math.max(0.5, stability * 0.45);
+        nextDays = 0; // Review again today
+        nextStage = 0;
+    } else {
+        reps += 1;
+        var factor = r === 2 ? 1.25 : (r === 3 ? 2.15 : 2.95);
+        var diffBonus = Math.max(0.75, 1.35 - (difficulty * 0.05));
+        if (reps === 1) {
+            nextDays = r === 2 ? 1 : (r === 3 ? 2 : 4);
+            stability = nextDays;
+        } else {
+            stability = Math.min(180, Math.max(1, stability * factor * diffBonus));
+            nextDays = Math.max(1, Math.round(stability));
+        }
+        nextStage = Math.min(4, nextStage + (r >= 3 ? 1 : 0));
+    }
+
+    return {
+        stage: nextStage,
+        stability: Math.round(stability * 100) / 100,
+        difficulty: Math.round(difficulty * 100) / 100,
+        reps: reps,
+        lapses: lapses,
+        intervalDays: nextDays,
+        nextReview: addDaysToKey(dayKey(new Date()), nextDays)
+    };
+}
+
+// 52-week GitHub-style focus contribution heatmap
+function buildYearHeatmap(dailyMap, weeksCount) {
+    var weeks = Math.max(12, Math.min(53, Number(weeksCount) || 52));
+    var map = (dailyMap && typeof dailyMap === "object") ? dailyMap : {};
+    var today = new Date();
+    today = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0);
+    // Align grid start to Monday (weeks - 1) weeks ago
+    var dowMon = (today.getDay() + 6) % 7;
+    var endSunday = new Date(today.getTime() + (6 - dowMon) * 86400000);
+    var totalCells = weeks * 7;
+    var startDate = new Date(endSunday.getTime() - (totalCells - 1) * 86400000);
+
+    var cols = [];
+    var activeDays = 0;
+    var w, row;
+    for (w = 0; w < weeks; w++) {
+        var col = [];
+        for (row = 0; row < 7; row++) {
+            var d = new Date(startDate.getTime() + (w * 7 + row) * 86400000);
+            var isFuture = d.getTime() > today.getTime();
+            var k = dayKey(d);
+            var sec = (!isFuture && map[k]) ? (Number(map[k].workSeconds) || 0) : 0;
+            var lvl = 0;
+            if (sec >= 14400) lvl = 4;      // 4h+
+            else if (sec >= 7200) lvl = 3;  // 2h+
+            else if (sec >= 3600) lvl = 2;  // 1h+
+            else if (sec >= 300) lvl = 1;   // 5m+
+            if (lvl > 0) activeDays++;
+            col.push({ date: k, sec: sec, level: lvl, future: isFuture });
+        }
+        cols.push(col);
+    }
+    return { weeks: cols, activeDays: activeDays };
+}
+
+function buildMarkdownReport(dailyMap, subjectMap, questionMap, examsList, lang) {
+    var isEn = lang === "en";
+    var today = new Date();
+    var lines = [];
+    lines.push(isEn ? "# Odak HUD Weekly Study Report" : "# Odak HUD Haftalık Çalışma Raporu");
+    lines.push((isEn ? "Generated: " : "Tarih: ") + dayKey(today));
+    lines.push("");
+    lines.push(isEn ? "## Last 7 Days" : "## Son 7 Gün");
+    var totSec = 0;
+    var totQ = 0;
+    var subjTotals = {};
+    for (var i = 6; i >= 0; i--) {
+        var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+        var k = dayKey(d);
+        var sec = (dailyMap && dailyMap[k]) ? (Number(dailyMap[k].workSeconds) || 0) : 0;
+        var q = (questionMap && Number(questionMap[k])) || 0;
+        totSec += sec;
+        totQ += q;
+        lines.push("- **" + k + "**: " + formatDurationShort(sec, lang) + " | " + q + (isEn ? " questions" : " soru"));
+        var daySub = subjectMap && subjectMap[k];
+        if (daySub) {
+            for (var s in daySub) {
+                subjTotals[s] = (subjTotals[s] || 0) + (Number(daySub[s]) || 0);
+            }
+        }
+    }
+    lines.push("");
+    lines.push((isEn ? "**Weekly Total:** " : "**Haftalık Toplam:** ") + formatDurationShort(totSec, lang) + " · " + totQ + (isEn ? " questions" : " soru"));
+    lines.push("");
+    lines.push(isEn ? "## Subject Breakdown" : "## Ders Dağılımı");
+    for (var sn in subjTotals) {
+        if (subjTotals[sn] > 0) lines.push("- " + sn + ": " + formatDurationShort(subjTotals[sn], lang));
+    }
+    if (examsList && examsList.length > 0) {
+        lines.push("");
+        lines.push(isEn ? "## Recent Mock Exams" : "## Son Deneme Sınavları");
+        for (var j = 0; j < Math.min(8, examsList.length); j++) {
+            var ex = examsList[j];
+            lines.push("- " + (ex.date || "") + " — **" + (ex.name || "") + "**: " + ex.net + " net");
+        }
+    }
+    return lines.join("\n");
+}
+
+function buildCsvReport(dailyMap, questionMap) {
+    var lines = ["date,work_minutes,break_minutes,sessions,questions"];
+    var keys = {};
+    var k;
+    if (dailyMap) for (k in dailyMap) keys[k] = true;
+    if (questionMap) for (k in questionMap) keys[k] = true;
+    var sorted = Object.keys(keys).sort();
+    for (var i = 0; i < sorted.length; i++) {
+        var dk = sorted[i];
+        var d = (dailyMap && dailyMap[dk]) || {};
+        var wm = Math.round((Number(d.workSeconds) || 0) / 60);
+        var bm = Math.round((Number(d.breakSeconds) || 0) / 60);
+        var sess = Number(d.sessions) || 0;
+        var q = (questionMap && Number(questionMap[dk])) || 0;
+        lines.push(dk + "," + wm + "," + bm + "," + sess + "," + q);
+    }
+    return lines.join("\n");
 }

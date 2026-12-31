@@ -17,6 +17,19 @@ Provides safe JSON endpoints for Dashboard cards:
   qalc-info                     -> Check libqalculate (qalc) availability/version
   qalc <expr> [angle] [appr] [frac] -> Evaluate via libqalculate (with TR aliases)
   qalc-rates                    -> Update exchange rates via qalc -e
+  qalc-plot <expr> [min] [max]  -> Sample y=f(x) points for plotting
+  qalc-bases <expr>             -> Evaluate BIN / OCT / DEC / HEX forms
+  powernet                      -> Battery, power profile, Bluetooth, Wi-Fi/Net
+  powernet-profile <mode>       -> Set power-saver|balanced|performance
+  bt-toggle <mac> <action>      -> Connect/disconnect Bluetooth device
+  clipboard                     -> Read KDE Klipper history / clipboard
+  clipboard-set <text>          -> Copy text to KDE Klipper / clipboard
+  dnd <on|off|status>           -> Toggle KDE Do Not Disturb
+  notify <title> <body> [sound] -> Desktop notification + optional sound
+  ambient-state                 -> Active ambient sound channel volumes
+  ambient-set <volumes_json>    -> Start/adjust/stop looping ambient WAV channels
+  capture-screen                -> Capture region via Spectacle into captures dir
+  export-report <name> <text>   -> Save Markdown/CSV report to Documents
   launch <key>                  -> Launch whitelisted KDE tool
 """
 
@@ -24,17 +37,25 @@ import base64
 import glob
 import hashlib
 import json
+import math
 import os
+import random
 import re
 import shutil
+import signal
+import struct
 import subprocess
 import sys
 import time
 import urllib.parse
 import urllib.request
+import wave
 
 PREV_FILE = "/tmp/odak-hud-sys-prev.json"
+NET_PREV_FILE = "/tmp/odak-hud-net-prev.json"
 ART_CACHE_DIR = "/tmp/odak-hud-art"
+AMBIENT_DIR = "/tmp/odak-hud-ambient"
+AMBIENT_PID_FILE = "/tmp/odak-hud-ambient-pids.json"
 
 
 def run_cmd(args, timeout=2.5):
@@ -1648,6 +1669,683 @@ def cmd_launch(key):
         return {"ok": False, "error": str(e)}
 
 
+def _safe_float_eval(expr, x_val):
+    safe_ns = {
+        "x": float(x_val),
+        "pi": math.pi,
+        "e": math.e,
+        "sin": math.sin,
+        "cos": math.cos,
+        "tan": math.tan,
+        "asin": math.asin,
+        "acos": math.acos,
+        "atan": math.atan,
+        "sinh": math.sinh,
+        "cosh": math.cosh,
+        "tanh": math.tanh,
+        "sqrt": math.sqrt,
+        "cbrt": lambda v: math.copysign(abs(v) ** (1.0 / 3.0), v),
+        "abs": abs,
+        "ln": math.log,
+        "log": math.log10,
+        "log10": math.log10,
+        "log2": math.log2,
+        "exp": math.exp,
+        "floor": math.floor,
+        "ceil": math.ceil,
+        "round": round,
+    }
+    py_expr = expr.replace("^", "**")
+    py_expr = re.sub(r"(\d)(x|\()", r"\1*\2", py_expr)
+    py_expr = re.sub(r"(\))(x|\d|\()", r"\1*\2", py_expr)
+    val = eval(py_expr, {"__builtins__": {}}, safe_ns)
+    if isinstance(val, (int, float)) and math.isfinite(val):
+        return float(val)
+    return None
+
+
+def cmd_qalc_plot(expr, xmin_raw="-10", xmax_raw="10", samples_raw="65"):
+    try:
+        xmin = float(str(xmin_raw).replace(",", "."))
+    except Exception:
+        xmin = -10.0
+    try:
+        xmax = float(str(xmax_raw).replace(",", "."))
+    except Exception:
+        xmax = 10.0
+    if xmin >= xmax:
+        xmax = xmin + 10.0
+    try:
+        samples = max(21, min(121, int(samples_raw)))
+    except Exception:
+        samples = 65
+
+    cleaned = _normalize_tr_qalc_expr(expr)
+    if not cleaned:
+        return {"ok": False, "error": "Boş ifade", "points": []}
+    if len(cleaned) > 300:
+        return {"ok": False, "error": "İfade çok uzun", "points": []}
+
+    # Strip trailing = 0 if equation passed
+    if "=" in cleaned and not any(k in cleaned for k in ("solve", "diff", "integrate")):
+        parts = cleaned.split("=", 1)
+        cleaned = f"({parts[0]}) - ({parts[1]})"
+
+    qalc_bin = shutil.which("qalc")
+    symbolic_expr = cleaned
+    if qalc_bin and any(k in cleaned for k in ("diff(", "integrate(", "simplify(", "expand(", "factor(")):
+        env = os.environ.copy()
+        env["NO_COLOR"] = "1"
+        env["TERM"] = "dumb"
+        try:
+            sres = subprocess.run(
+                [qalc_bin, "-t", "+u8", "-s", "approximation approximate", "--", cleaned],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=2.5,
+                env=env,
+                check=False,
+            )
+            slines = [_strip_ansi(ln).strip() for ln in sres.stdout.splitlines() if _strip_ansi(ln).strip()]
+            if slines:
+                cand = slines[0].split("≈")[0].strip()
+                if cand and not any(errw in cand.lower() for errw in ("error", "warning")):
+                    symbolic_expr = _normalize_tr_qalc_expr(cand)
+        except Exception:
+            pass
+
+    xs = [xmin + (xmax - xmin) * i / (samples - 1) for i in range(samples)]
+    ys = [None] * samples
+
+    if qalc_bin:
+        batch_lines = []
+        for xv in xs:
+            rep = f"({xv:.6g})"
+            sub = re.sub(r"\bx\b", rep, symbolic_expr)
+            batch_lines.append(sub)
+        env = os.environ.copy()
+        env["NO_COLOR"] = "1"
+        env["TERM"] = "dumb"
+        try:
+            proc = subprocess.run(
+                [qalc_bin, "-t", "+u8", "-s", "approximation approximate", "-s", "angle radians", "-f", "-"],
+                input="\n".join(batch_lines) + "\n",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=4.0,
+                env=env,
+                check=False,
+            )
+            out_lines = proc.stdout.splitlines()
+            if len(out_lines) >= samples:
+                for idx in range(samples):
+                    raw_v = _strip_ansi(out_lines[idx]).strip()
+                    m = re.match(r"^[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", raw_v.replace("−", "-").replace(",", "."))
+                    if m:
+                        try:
+                            fv = float(m.group(0))
+                            if math.isfinite(fv) and abs(fv) < 1e7:
+                                ys[idx] = fv
+                        except Exception:
+                            pass
+        except Exception:
+            pass
+
+    # Fallback / fill missing with Python math evaluator
+    for idx, xv in enumerate(xs):
+        if ys[idx] is None:
+            try:
+                fv = _safe_float_eval(symbolic_expr, xv)
+                if fv is not None and abs(fv) < 1e7:
+                    ys[idx] = fv
+            except Exception:
+                pass
+
+    valid = [y for y in ys if y is not None]
+    if not valid:
+        return {"ok": False, "error": "Grafik noktaları hesaplanamadı", "expr": symbolic_expr, "points": []}
+    ymin = min(valid)
+    ymax = max(valid)
+    if abs(ymax - ymin) < 1e-9:
+        ymin -= 1.0
+        ymax += 1.0
+    points = [{"x": round(xs[i], 5), "y": (round(ys[i], 6) if ys[i] is not None else None)} for i in range(samples)]
+    return {
+        "ok": True,
+        "expr": symbolic_expr,
+        "xmin": xmin,
+        "xmax": xmax,
+        "ymin": ymin,
+        "ymax": ymax,
+        "points": points,
+    }
+
+
+def cmd_qalc_bases(expr):
+    cleaned = _normalize_tr_qalc_expr(expr)
+    if not cleaned:
+        return {"ok": True, "dec": "0", "hex": "0x0", "bin": "0b0", "oct": "0o0"}
+    val = None
+    qalc_bin = shutil.which("qalc")
+    if qalc_bin:
+        env = os.environ.copy()
+        env["NO_COLOR"] = "1"
+        env["TERM"] = "dumb"
+        try:
+            res = subprocess.run(
+                [qalc_bin, "-t", "+u8", "-s", "approximation approximate", "--", cleaned],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=2.0,
+                env=env,
+                check=False,
+            )
+            txt = _strip_ansi(res.stdout).strip().replace(" ", "")
+            m = re.match(r"^([-+]?\d+(?:\.\d+)?)", txt.replace("−", "-"))
+            if m:
+                val = int(round(float(m.group(1))))
+        except Exception:
+            val = None
+    if val is None:
+        try:
+            s = cleaned.lower().strip()
+            if s.startswith("0x"):
+                val = int(s, 16)
+            elif s.startswith("0b"):
+                val = int(s, 2)
+            elif s.startswith("0o"):
+                val = int(s, 8)
+            else:
+                fv = _safe_float_eval(cleaned, 0.0)
+                if fv is not None:
+                    val = int(round(fv))
+        except Exception:
+            val = None
+    if val is None:
+        return {"ok": False, "error": "Tam sayıya dönüştürülemedi"}
+    sign = "-" if val < 0 else ""
+    av = abs(val)
+    return {
+        "ok": True,
+        "dec": str(val),
+        "hex": f"{sign}0x{av:X}",
+        "bin": f"{sign}0b{av:b}",
+        "oct": f"{sign}0o{av:o}",
+    }
+
+
+def cmd_powernet():
+    # 1. Battery status (/sys/class/power_supply/BAT*)
+    battery = {"present": False, "percent": 0, "status": "AC", "minutesLeft": -1}
+    bats = sorted(glob.glob("/sys/class/power_supply/BAT*"))
+    if bats:
+        b = bats[0]
+        cap = read_int(os.path.join(b, "capacity"))
+        status = read_text(os.path.join(b, "status")) or "Unknown"
+        if cap is not None:
+            battery["present"] = True
+            battery["percent"] = max(0, min(100, cap))
+            battery["status"] = status
+            e_now = read_int(os.path.join(b, "energy_now")) or read_int(os.path.join(b, "charge_now"))
+            e_full = read_int(os.path.join(b, "energy_full")) or read_int(os.path.join(b, "charge_full"))
+            p_now = read_int(os.path.join(b, "power_now")) or read_int(os.path.join(b, "current_now"))
+            if p_now and p_now > 0 and e_now is not None:
+                if status.lower() == "discharging":
+                    battery["minutesLeft"] = int(round((e_now / p_now) * 60))
+                elif status.lower() == "charging" and e_full and e_full > e_now:
+                    battery["minutesLeft"] = int(round(((e_full - e_now) / p_now) * 60))
+
+    # 2. Power profile (powerprofilesctl)
+    power_prof = {"available": False, "active": "balanced", "profiles": []}
+    ppctl = shutil.which("powerprofilesctl")
+    if ppctl:
+        rc, cur = run_cmd([ppctl, "get"], timeout=1.5)
+        if rc == 0 and cur:
+            power_prof["available"] = True
+            power_prof["active"] = cur.strip()
+        rc_l, lst = run_cmd([ppctl, "list"], timeout=1.5)
+        if rc_l == 0 and lst:
+            found_p = []
+            for ln in lst.splitlines():
+                m = re.match(r"^\s*\*?\s*([a-z0-9-]+):\s*$", ln)
+                if m:
+                    found_p.append(m.group(1))
+            if found_p:
+                power_prof["profiles"] = found_p
+
+    # 3. Bluetooth paired devices
+    bt = {"available": False, "powered": False, "devices": []}
+    btctl = shutil.which("bluetoothctl")
+    if btctl:
+        bt["available"] = True
+        rc_s, show_out = run_cmd([btctl, "show"], timeout=1.5)
+        if rc_s == 0:
+            bt["powered"] = "Powered: yes" in show_out
+        rc_c, conn_out = run_cmd([btctl, "devices", "Connected"], timeout=1.5)
+        conn_macs = set()
+        if rc_c == 0 and conn_out:
+            for ln in conn_out.splitlines():
+                m = re.match(r"^Device\s+([0-9A-Fa-f:]{17})\s+(.+)$", ln.strip())
+                if m:
+                    conn_macs.add(m.group(1).upper())
+        rc_d, dev_out = run_cmd([btctl, "devices", "Paired"], timeout=1.5)
+        if rc_d != 0 or not dev_out:
+            rc_d, dev_out = run_cmd([btctl, "devices"], timeout=1.5)
+        if rc_d == 0 and dev_out:
+            for ln in dev_out.splitlines():
+                m = re.match(r"^Device\s+([0-9A-Fa-f:]{17})\s+(.+)$", ln.strip())
+                if not m:
+                    continue
+                mac = m.group(1).upper()
+                name = m.group(2).strip()
+                is_conn = mac in conn_macs
+                if not conn_macs:
+                    _, info_out = run_cmd([btctl, "info", mac], timeout=1.2)
+                    is_conn = "Connected: yes" in info_out
+                bt["devices"].append({"mac": mac, "name": name, "connected": is_conn})
+
+    # 4. Network Wi-Fi + RX/TX speed
+    net = {"ssid": "", "signal": 0, "iface": "", "rxBps": 0.0, "txBps": 0.0}
+    nmcli = shutil.which("nmcli")
+    if nmcli:
+        rc_w, w_out = run_cmd([nmcli, "-t", "-f", "ACTIVE,SSID,SIGNAL", "dev", "wifi"], timeout=1.5)
+        if rc_w == 0 and w_out:
+            for ln in w_out.splitlines():
+                if ln.startswith("yes:"):
+                    parts = ln.split(":")
+                    if len(parts) >= 3:
+                        net["ssid"] = parts[1]
+                        try:
+                            net["signal"] = int(parts[2])
+                        except Exception:
+                            pass
+                    break
+    rx_tot, tx_tot = 0, 0
+    best_iface = ""
+    best_bytes = -1
+    for ln in read_text("/proc/net/dev").splitlines()[2:]:
+        if ":" not in ln:
+            continue
+        iface, rest = ln.split(":", 1)
+        iface = iface.strip()
+        if iface == "lo" or iface.startswith(("docker", "br-", "veth")):
+            continue
+        cols = rest.split()
+        if len(cols) >= 9:
+            try:
+                rx = int(cols[0])
+                tx = int(cols[8])
+                rx_tot += rx
+                tx_tot += tx
+                if rx + tx > best_bytes:
+                    best_bytes = rx + tx
+                    best_iface = iface
+            except Exception:
+                pass
+    net["iface"] = best_iface
+    now = time.time()
+    prev = {}
+    try:
+        with open(NET_PREV_FILE, "r", encoding="utf-8") as f:
+            prev = json.load(f)
+    except Exception:
+        prev = {}
+    if prev.get("ts") and now > prev["ts"]:
+        dt = now - prev["ts"]
+        if rx_tot >= prev.get("rx", rx_tot):
+            net["rxBps"] = (rx_tot - prev.get("rx", rx_tot)) / dt
+        if tx_tot >= prev.get("tx", tx_tot):
+            net["txBps"] = (tx_tot - prev.get("tx", tx_tot)) / dt
+    try:
+        with open(NET_PREV_FILE, "w", encoding="utf-8") as f:
+            json.dump({"ts": now, "rx": rx_tot, "tx": tx_tot}, f)
+    except Exception:
+        pass
+
+    return {"ok": True, "battery": battery, "powerProfile": power_prof, "bluetooth": bt, "network": net}
+
+
+def cmd_powernet_profile(mode):
+    if mode not in ("power-saver", "balanced", "performance"):
+        return {"ok": False, "error": "invalid profile"}
+    ppctl = shutil.which("powerprofilesctl")
+    if not ppctl:
+        return {"ok": False, "error": "powerprofilesctl not installed"}
+    rc, _ = run_cmd([ppctl, "set", mode], timeout=2.0)
+    return {"ok": rc == 0, "active": mode}
+
+
+def cmd_bt_toggle(mac, action):
+    if not re.match(r"^[0-9A-Fa-f:]{17}$", mac) or action not in ("connect", "disconnect"):
+        return {"ok": False, "error": "invalid args"}
+    btctl = shutil.which("bluetoothctl")
+    if not btctl:
+        return {"ok": False, "error": "bluetoothctl not found"}
+    rc, out = run_cmd([btctl, action, mac], timeout=6.0)
+    return {"ok": rc == 0, "output": out}
+
+
+def cmd_clipboard():
+    items = []
+    seen = set()
+    qdbus = find_dbus_tool()
+    if qdbus:
+        for i in range(18):
+            rc, txt = run_cmd([qdbus, "org.kde.klipper", "/klipper", "getClipboardHistoryItem", str(i)], timeout=0.6)
+            if rc != 0:
+                break
+            clean = txt.strip()
+            if not clean:
+                continue
+            if clean not in seen:
+                seen.add(clean)
+                items.append(clean[:600])
+    if not items:
+        for cmd in (["wl-paste", "--no-newline"], ["xclip", "-o", "-selection", "clipboard"], ["xsel", "-ob"]):
+            if shutil.which(cmd[0]):
+                rc, txt = run_cmd(cmd, timeout=1.0)
+                if rc == 0 and txt.strip():
+                    items.append(txt.strip()[:600])
+                    break
+    return {"ok": True, "items": items}
+
+
+def cmd_clipboard_set(text):
+    raw = str(text or "")
+    qdbus = find_dbus_tool()
+    if qdbus:
+        rc, _ = run_cmd([qdbus, "org.kde.klipper", "/klipper", "setClipboardContents", raw], timeout=1.2)
+        if rc == 0:
+            return {"ok": True}
+    for cmd in (["wl-copy"], ["xclip", "-i", "-selection", "clipboard"], ["xsel", "-ib"]):
+        if shutil.which(cmd[0]):
+            try:
+                subprocess.run(cmd, input=raw, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1.2, check=False)
+                return {"ok": True}
+            except Exception:
+                pass
+    return {"ok": False, "error": "no clipboard tool found"}
+
+
+def cmd_dnd(mode):
+    qdbus = find_dbus_tool()
+    if mode in ("on", "off") and qdbus:
+        val = "true" if mode == "on" else "false"
+        rc, _ = run_cmd([
+            qdbus,
+            "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.DBus.Properties.Set",
+            "org.freedesktop.Notifications",
+            "Inhibited",
+            val,
+        ], timeout=1.2)
+        return {"ok": rc == 0, "inhibited": mode == "on"}
+    if qdbus:
+        rc, out = run_cmd([
+            qdbus,
+            "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.DBus.Properties.Get",
+            "org.freedesktop.Notifications",
+            "Inhibited",
+        ], timeout=1.2)
+        return {"ok": rc == 0, "inhibited": out.strip().lower() == "true"}
+    return {"ok": False, "inhibited": False}
+
+
+def cmd_notify(title, body, sound="0"):
+    if shutil.which("notify-send"):
+        run_cmd(["notify-send", "-a", "Odak HUD", str(title or "Odak HUD"), str(body or "")], timeout=1.5)
+    if str(sound) == "1":
+        if shutil.which("canberra-gtk-play"):
+            try:
+                subprocess.Popen(["canberra-gtk-play", "-i", "complete"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            except Exception:
+                pass
+        else:
+            snd = "/usr/share/sounds/freedesktop/stereo/complete.oga"
+            player = shutil.which("paplay") or shutil.which("pw-play")
+            if player and os.path.exists(snd):
+                try:
+                    subprocess.Popen([player, snd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                except Exception:
+                    pass
+    return {"ok": True}
+
+
+def _ensure_ambient_wav(channel):
+    os.makedirs(AMBIENT_DIR, exist_ok=True)
+    path = os.path.join(AMBIENT_DIR, f"{channel}.wav")
+    if os.path.exists(path) and os.path.getsize(path) > 1000:
+        return path
+    sr = 22050
+    dur = 4
+    n = sr * dur
+    rng = random.Random(hash(channel) & 0xFFFFFFFF)
+    samples = [0.0] * n
+    lp = 0.0
+    lp2 = 0.0
+    b_state = 0.0
+    for i in range(n):
+        w = rng.uniform(-1.0, 1.0)
+        if channel == "white":
+            v = w * 0.28
+        elif channel == "brown":
+            b_state = (b_state + 0.03 * w) / 1.03
+            v = max(-0.9, min(0.9, b_state * 3.2))
+        elif channel == "rain":
+            lp = lp * 0.84 + w * 0.16
+            droplet = (rng.uniform(-0.35, 0.35) if rng.random() < 0.002 else 0.0)
+            v = max(-0.9, min(0.9, lp * 1.4 + droplet * 0.45 + w * 0.06))
+        elif channel == "fireplace":
+            b_state = (b_state + 0.04 * w) / 1.04
+            crackle = (rng.uniform(0.3, 0.8) * (1 if rng.random() < 0.5 else -1)) if rng.random() < 0.003 else 0.0
+            v = max(-0.9, min(0.9, b_state * 2.4 + crackle * 0.55))
+        else:  # cafe warm murmur
+            lp = lp * 0.92 + w * 0.08
+            lp2 = lp2 * 0.97 + lp * 0.03
+            swell = 0.65 + 0.35 * math.sin(2.0 * math.pi * i / (sr * 2.0))
+            v = max(-0.9, min(0.9, (lp * 0.6 + lp2 * 1.8) * swell))
+        samples[i] = v
+
+    # Crossfade loop boundaries (first/last 2000 samples) for seamless playback
+    fade = 2000
+    for i in range(fade):
+        t = i / float(fade)
+        blended = samples[i] * t + samples[n - fade + i] * (1.0 - t)
+        samples[i] = blended
+        samples[n - fade + i] = blended
+
+    pcm = bytearray()
+    for s in samples:
+        iv = max(-32767, min(32767, int(s * 32767)))
+        pcm.extend(struct.pack("<h", iv))
+
+    with wave.open(path, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(bytes(pcm))
+    return path
+
+
+def _load_ambient_state():
+    try:
+        with open(AMBIENT_PID_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {"volumes": {"rain": 0, "cafe": 0, "fireplace": 0, "white": 0, "brown": 0}, "pids": {}}
+
+
+def _kill_pid(pid):
+    try:
+        os.killpg(int(pid), signal.SIGTERM)
+    except Exception:
+        try:
+            os.kill(int(pid), signal.SIGTERM)
+        except Exception:
+            pass
+
+
+def cmd_ambient_state():
+    st = _load_ambient_state()
+    vols = st.get("volumes", {})
+    pids = st.get("pids", {})
+    alive = {}
+    for ch, pid in list(pids.items()):
+        try:
+            os.kill(int(pid), 0)
+            alive[ch] = pid
+        except Exception:
+            vols[ch] = 0
+    return {"ok": True, "volumes": vols, "activeCount": len(alive)}
+
+
+def cmd_ambient_set(volumes_json):
+    try:
+        req = json.loads(volumes_json)
+    except Exception:
+        return {"ok": False, "error": "invalid json"}
+    if not isinstance(req, dict):
+        return {"ok": False, "error": "invalid payload"}
+
+    st = _load_ambient_state()
+    old_pids = st.get("pids", {})
+    old_vols = st.get("volumes", {})
+    channels = ("rain", "cafe", "fireplace", "white", "brown")
+
+    ffplay_bin = shutil.which("ffplay")
+    pw_bin = shutil.which("pw-play")
+    pa_bin = shutil.which("paplay")
+    ap_bin = shutil.which("aplay")
+
+    new_pids = {}
+    new_vols = {}
+
+    for ch in channels:
+        target = max(0, min(100, int(req.get(ch, old_vols.get(ch, 0)) or 0)))
+        new_vols[ch] = target
+        prev_v = int(old_vols.get(ch, 0) or 0)
+        old_pid = old_pids.get(ch)
+
+        if target == 0:
+            if old_pid:
+                _kill_pid(old_pid)
+            continue
+
+        # Keep existing process running if volume unchanged and still alive
+        still_alive = False
+        if old_pid and prev_v == target:
+            try:
+                os.kill(int(old_pid), 0)
+                still_alive = True
+            except Exception:
+                still_alive = False
+        if still_alive:
+            new_pids[ch] = old_pid
+            continue
+
+        if old_pid:
+            _kill_pid(old_pid)
+
+        wav_path = _ensure_ambient_wav(ch)
+        proc = None
+        if ffplay_bin:
+            proc = subprocess.Popen(
+                [ffplay_bin, "-nodisp", "-loglevel", "quiet", "-loop", "0", "-volume", str(target), wav_path],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+        elif pw_bin:
+            vol_f = f"{max(0.01, target / 100.0):.2f}"
+            proc = subprocess.Popen(
+                ["sh", "-c", f'while true; do "{pw_bin}" --volume {vol_f} "{wav_path}" || exit 0; done'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+        elif pa_bin:
+            vol_i = str(int(round(65536 * (target / 100.0))))
+            proc = subprocess.Popen(
+                ["sh", "-c", f'while true; do "{pa_bin}" --volume={vol_i} "{wav_path}" || exit 0; done'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+        elif ap_bin:
+            proc = subprocess.Popen(
+                ["sh", "-c", f'while true; do "{ap_bin}" -q "{wav_path}" || exit 0; done'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+        if proc:
+            new_pids[ch] = proc.pid
+
+    try:
+        with open(AMBIENT_PID_FILE, "w", encoding="utf-8") as f:
+            json.dump({"volumes": new_vols, "pids": new_pids}, f)
+    except Exception:
+        pass
+    return {"ok": True, "volumes": new_vols, "activeCount": len(new_pids)}
+
+
+def cmd_capture_screen():
+    out_dir = os.path.expanduser("~/.local/share/odak-hud/captures")
+    os.makedirs(out_dir, exist_ok=True)
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    out_path = os.path.join(out_dir, f"odak_{ts}.png")
+    spectacle = shutil.which("spectacle")
+    if spectacle:
+        res = subprocess.run([spectacle, "-b", "-n", "-r", "-o", out_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45, check=False)
+        if res.returncode == 0 and os.path.exists(out_path) and os.path.getsize(out_path) > 0:
+            return {"ok": True, "path": out_path, "fileUrl": "file://" + out_path}
+        return {"ok": False, "error": "Ekran görüntüsü alınamadı veya iptal edildi"}
+    return {"ok": False, "error": "KDE Spectacle bulunamadı"}
+
+
+def cmd_export_report(filename, content):
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(str(filename or "odak-rapor.md")))
+    if not (safe_name.endswith(".md") or safe_name.endswith(".csv")):
+        safe_name += ".md"
+    for cand in ("~/Belgeler", "~/Documents", "~"):
+        d = os.path.expanduser(cand)
+        if os.path.isdir(d):
+            target = os.path.join(d, safe_name)
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(str(content or ""))
+            return {"ok": True, "path": target}
+    return {"ok": False, "error": "Kayıt klasörü bulunamadı"}
+
+
+def cmd_compact_step(action, delta_raw):
+    try:
+        delta = int(delta_raw)
+    except Exception:
+        delta = 5
+    if action == "volume":
+        wp = shutil.which("wpctl")
+        if wp:
+            step = f"{abs(delta)}%+" if delta > 0 else f"{abs(delta)}%-"
+            rc, _ = run_cmd([wp, "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", step], timeout=1.5)
+            return {"ok": rc == 0}
+        pa = shutil.which("pactl")
+        if pa:
+            step = f"+{abs(delta)}%" if delta > 0 else f"-{abs(delta)}%"
+            rc, _ = run_cmd([pa, "set-sink-volume", "@DEFAULT_SINK@", step], timeout=1.5)
+            return {"ok": rc == 0}
+        return {"ok": False, "error": "no audio control"}
+    if action == "brightness":
+        st = cmd_power(force_ddc=False, refresh_cache=False)
+        disps = st.get("displays", [])
+        if disps:
+            d0 = disps[0]
+            nxt = max(5, min(100, int(d0.get("percent", 50)) + delta))
+            return cmd_power_bright(d0["id"], nxt, osd_mode="0")
+        return {"ok": False, "error": "no displays"}
+    return {"ok": True}
+
+
 def main():
     argv = sys.argv[1:]
     if not argv:
@@ -1697,6 +2395,38 @@ def main():
         out = cmd_qalc(argv[1], angle=ang, approx=app, frac=frc)
     elif c == "qalc-rates":
         out = cmd_qalc_rates()
+    elif c == "qalc-plot" and len(argv) >= 2:
+        xmn = argv[2] if len(argv) >= 3 else "-10"
+        xmx = argv[3] if len(argv) >= 4 else "10"
+        smp = argv[4] if len(argv) >= 5 else "65"
+        out = cmd_qalc_plot(argv[1], xmn, xmx, smp)
+    elif c == "qalc-bases" and len(argv) >= 2:
+        out = cmd_qalc_bases(argv[1])
+    elif c == "powernet":
+        out = cmd_powernet()
+    elif c == "powernet-profile" and len(argv) >= 2:
+        out = cmd_powernet_profile(argv[1])
+    elif c == "bt-toggle" and len(argv) >= 3:
+        out = cmd_bt_toggle(argv[1], argv[2])
+    elif c == "clipboard":
+        out = cmd_clipboard()
+    elif c == "clipboard-set" and len(argv) >= 2:
+        out = cmd_clipboard_set(argv[1])
+    elif c == "dnd" and len(argv) >= 2:
+        out = cmd_dnd(argv[1])
+    elif c == "notify" and len(argv) >= 3:
+        snd = argv[3] if len(argv) >= 4 else "0"
+        out = cmd_notify(argv[1], argv[2], sound=snd)
+    elif c == "ambient-state":
+        out = cmd_ambient_state()
+    elif c == "ambient-set" and len(argv) >= 2:
+        out = cmd_ambient_set(argv[1])
+    elif c == "capture-screen":
+        out = cmd_capture_screen()
+    elif c == "export-report" and len(argv) >= 3:
+        out = cmd_export_report(argv[1], argv[2])
+    elif c == "compact-step" and len(argv) >= 3:
+        out = cmd_compact_step(argv[1], argv[2])
     elif c == "launch" and len(argv) >= 2:
         out = cmd_launch(argv[1])
     else:

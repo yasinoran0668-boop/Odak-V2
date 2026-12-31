@@ -14,6 +14,7 @@ Item {
     property bool showArchived: false
     property bool previewMode: Boolean(Plasmoid.configuration.notesDefaultPreview)
     property bool loadingEditor: false
+    property bool templatesOpen: false
 
     readonly property var notes: hud.notesList || []
     readonly property string selectedId: String(hud.activeNoteId || "")
@@ -43,6 +44,10 @@ Item {
         }
         return filteredNotes.length > 0 ? filteredNotes[0] : null;
     }
+
+    readonly property var outLinks: currentNote ? MarkdownUtil.extractWikilinks(currentNote.body) : []
+    readonly property var noteImages: currentNote ? MarkdownUtil.extractImages(currentNote.body) : []
+    readonly property var backlinks: currentNote ? hud.findNoteBacklinks(currentNote.title) : []
 
     onCurrentNoteChanged: syncEditor()
     Component.onCompleted: syncEditor()
@@ -75,6 +80,19 @@ Item {
         }
     }
 
+    function insertWikilinkSnippet() {
+        if (!currentNote) return;
+        previewMode = false;
+        var cur = bodyArea.text || "";
+        var pos = bodyArea.cursorPosition >= 0 ? bodyArea.cursorPosition : cur.length;
+        var tpl = "[[]]";
+        var next = cur.slice(0, pos) + tpl + cur.slice(pos);
+        bodyArea.text = next;
+        updateSelected("body", next);
+        bodyArea.forceActiveFocus();
+        Qt.callLater(function() { bodyArea.cursorPosition = pos + 2; });
+    }
+
     function updateSelected(field, value) {
         if (!currentNote) return;
         hud.updateNoteField(currentNote.id, field, value);
@@ -89,14 +107,14 @@ Item {
         anchors.fill: parent
         spacing: 10
 
-        // Left list + search + archive toggle
+        // Left list + search + daily note + templates
         ColumnLayout {
             Layout.fillWidth: false
-            Layout.minimumWidth: 230
-            Layout.preferredWidth: 280
+            Layout.minimumWidth: 235
+            Layout.preferredWidth: 285
             Layout.maximumWidth: 360
             Layout.fillHeight: true
-            spacing: 7
+            spacing: 6
 
             RowLayout {
                 Layout.fillWidth: true
@@ -123,7 +141,7 @@ Item {
                 }
 
                 Rectangle {
-                    width: 72
+                    width: 68
                     height: 30
                     radius: 7
                     color: view.showArchived ? Theme.rgba(hud.palette.accent, 0.18) : hud.palette.buttonBg
@@ -141,6 +159,89 @@ Item {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: view.showArchived = !view.showArchived
+                    }
+                }
+            }
+
+            // Logseq-inspired Daily Note + Templates row
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 5
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 26
+                    radius: 6
+                    color: Theme.rgba(hud.palette.accent, 0.14)
+                    border.width: 1
+                    border.color: Theme.rgba(hud.palette.accent, 0.35)
+                    Text {
+                        anchors.centerIn: parent
+                        text: hud.uiLang === "en" ? "📅 Daily Note" : "📅 Bugünün Notu"
+                        color: hud.palette.accent
+                        font.pixelSize: hud.fs(11)
+                        font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            view.showArchived = false;
+                            hud.openOrCreateDailyNote();
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: tplBtnLbl.implicitWidth + 14
+                    height: 26
+                    radius: 6
+                    color: view.templatesOpen ? Theme.rgba(hud.palette.accent, 0.18) : hud.palette.buttonBg
+                    border.width: 1
+                    border.color: view.templatesOpen ? hud.palette.accent : hud.palette.cardBorder
+                    Text {
+                        id: tplBtnLbl
+                        anchors.centerIn: parent
+                        text: hud.uiLang === "en" ? "📋 Templates" : "📋 Şablon"
+                        color: view.templatesOpen ? hud.palette.accent : hud.palette.textSecondary
+                        font.pixelSize: hud.fs(11)
+                        font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: view.templatesOpen = !view.templatesOpen
+                    }
+                }
+            }
+
+            // Template quick chooser
+            Flow {
+                visible: view.templatesOpen
+                Layout.fillWidth: true
+                spacing: 4
+                Repeater {
+                    model: [
+                        { id: "cornell", tr: "Ders Notu",      en: "Study Note" },
+                        { id: "mistake", tr: "Yanlış Soru",    en: "Wrong Question" },
+                        { id: "exam",    tr: "Deneme Analizi", en: "Exam Analysis" }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        height: 24
+                        width: tLbl.implicitWidth + 12
+                        radius: 5
+                        color: hud.palette.subCardBg
+                        border.width: 1; border.color: Theme.rgba(hud.palette.accent, 0.35)
+                        Text { id: tLbl; anchors.centerIn: parent; text: "+ " + (hud.uiLang === "en" ? modelData.en : modelData.tr); color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                view.templatesOpen = false;
+                                view.showArchived = false;
+                                hud.applyNoteTemplate(modelData.id);
+                            }
+                        }
                     }
                 }
             }
@@ -242,11 +343,11 @@ Item {
                 visible: view.currentNote !== null
                 anchors.fill: parent
                 anchors.margins: 12
-                spacing: 8
+                spacing: 7
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 5
 
                     QQC2.TextField {
                         id: titleField
@@ -264,10 +365,38 @@ Item {
                         onTextEdited: if (!view.loadingEditor) view.updateSelected("title", text)
                     }
 
+                    // Insert [[Wikilink]]
+                    Rectangle {
+                        height: 30
+                        width: wlBtnLbl.implicitWidth + 12
+                        radius: 7
+                        color: hud.palette.buttonBg
+                        border.width: 1
+                        border.color: hud.palette.cardBorder
+                        Text { id: wlBtnLbl; anchors.centerIn: parent; text: "[[+]]"; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true; font.family: "monospace" }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.insertWikilinkSnippet() }
+                    }
+
+                    // Spectacle Screenshot -> Note
+                    Rectangle {
+                        height: 30
+                        width: 32
+                        radius: 7
+                        color: hud.palette.buttonBg
+                        border.width: 1
+                        border.color: hud.palette.cardBorder
+                        Text { anchors.centerIn: parent; text: "📷"; font.pixelSize: hud.fs(13) }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (view.currentNote) hud.captureNoteScreenshot(view.currentNote.id)
+                        }
+                    }
+
                     // Markdown Preview toggle
                     Rectangle {
                         height: 30
-                        width: mdLbl.implicitWidth + 16
+                        width: mdLbl.implicitWidth + 14
                         radius: 7
                         color: view.previewMode ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
                         border.width: 1
@@ -351,7 +480,7 @@ Item {
                     }
                 }
 
-                // 6 color tags
+                // 6 color tags + quick clickable [[Wikilink]] pills
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 7
@@ -361,9 +490,9 @@ Item {
                             required property int index
                             required property string modelData
                             readonly property bool chosen: view.currentNote && Number(view.currentNote.color) === index
-                            width: 20
-                            height: 20
-                            radius: 10
+                            width: 18
+                            height: 18
+                            radius: 9
                             color: modelData
                             border.width: chosen ? 2 : 1
                             border.color: chosen ? hud.palette.accent : hud.palette.cardBorder
@@ -375,6 +504,13 @@ Item {
                         }
                     }
                     Item { Layout.fillWidth: true }
+                    Text {
+                        visible: view.outLinks.length > 0
+                        text: "[[→ " + view.outLinks.length + "]]"
+                        color: hud.palette.accent
+                        font.pixelSize: hud.fs(10)
+                        font.family: "monospace"
+                    }
                 }
 
                 QQC2.ScrollView {
@@ -403,32 +539,133 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
+                    contentWidth: availableWidth
                     QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
                     Rectangle {
                         width: Math.max(100, parent.width)
-                        implicitHeight: Math.max(140, mdText.implicitHeight + 24)
+                        implicitHeight: Math.max(140, prevCol.implicitHeight + 24)
                         radius: 7
                         color: hud.palette.rowAlt
 
-                        Text {
-                            id: mdText
+                        ColumnLayout {
+                            id: prevCol
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.top: parent.top
                             anchors.margins: 12
-                            textFormat: Text.RichText
-                            wrapMode: Text.Wrap
-                            color: hud.palette.textPrimary
-                            font.pixelSize: hud.fs(14)
-                            text: {
-                                var body = view.currentNote ? String(view.currentNote.body || "") : "";
-                                if (!body.trim()) {
-                                    return "<span style='color:#888888;'>"
-                                         + (hud.uiLang === "en" ? "Empty note — switch to Edit to write Markdown." : "Boş not — Markdown yazmak için Düzenle moduna geçin.")
-                                         + "</span>";
+                            spacing: 10
+
+                            Text {
+                                id: mdText
+                                Layout.fillWidth: true
+                                textFormat: Text.RichText
+                                wrapMode: Text.Wrap
+                                color: hud.palette.textPrimary
+                                font.pixelSize: hud.fs(14)
+                                text: {
+                                    var body = view.currentNote ? String(view.currentNote.body || "") : "";
+                                    if (!body.trim()) {
+                                        return "<span style='color:#888888;'>"
+                                             + (hud.uiLang === "en" ? "Empty note — switch to Edit to write Markdown." : "Boş not — Markdown yazmak için Düzenle moduna geçin.")
+                                             + "</span>";
+                                    }
+                                    return MarkdownUtil.toRichText(body, hud.palette.accent);
                                 }
-                                return MarkdownUtil.toRichText(body, hud.palette.accent);
+                                onLinkActivated: function(link) {
+                                    if (String(link).indexOf("note:") === 0) {
+                                        var target = decodeURIComponent(String(link).slice(5));
+                                        hud.openNoteByTitle(target);
+                                    }
+                                }
+                            }
+
+                            // Embedded Spectacle / local note screenshots
+                            Repeater {
+                                model: view.noteImages
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Math.min(240, Math.max(120, noteImg.paintedHeight + 8))
+                                    radius: 8
+                                    color: hud.palette.subCardBg
+                                    border.width: 1; border.color: hud.palette.cardBorder
+                                    clip: true
+
+                                    Image {
+                                        id: noteImg
+                                        anchors.fill: parent
+                                        anchors.margins: 4
+                                        source: modelData.url
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: hud.openExternal(modelData.url)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Logseq-style Outgoing [[Links]] & Backlinks Strip
+                Rectangle {
+                    visible: view.outLinks.length > 0 || view.backlinks.length > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: linksFlow.implicitHeight + 10
+                    radius: 7
+                    color: hud.palette.rowAlt
+                    border.width: 1
+                    border.color: hud.palette.cardBorder
+
+                    Flow {
+                        id: linksFlow
+                        anchors.fill: parent
+                        anchors.margins: 5
+                        spacing: 5
+
+                        Text {
+                            visible: view.outLinks.length > 0
+                            height: 22
+                            verticalAlignment: Text.AlignVCenter
+                            text: hud.uiLang === "en" ? "Links:" : "Bağlantılar:"
+                            color: hud.palette.textMuted
+                            font.pixelSize: hud.fs(10)
+                            font.bold: true
+                        }
+                        Repeater {
+                            model: view.outLinks
+                            delegate: Rectangle {
+                                required property string modelData
+                                height: 22; width: olTxt.implicitWidth + 12; radius: 5
+                                color: Theme.rgba(hud.palette.accent, 0.14)
+                                border.width: 1; border.color: Theme.rgba(hud.palette.accent, 0.35)
+                                Text { id: olTxt; anchors.centerIn: parent; text: "[[" + modelData + "]]"; color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.openNoteByTitle(modelData) }
+                            }
+                        }
+
+                        Text {
+                            visible: view.backlinks.length > 0
+                            height: 22
+                            verticalAlignment: Text.AlignVCenter
+                            text: hud.uiLang === "en" ? "Backlinks:" : "Geri Bağlantılar:"
+                            color: hud.palette.textMuted
+                            font.pixelSize: hud.fs(10)
+                            font.bold: true
+                        }
+                        Repeater {
+                            model: view.backlinks
+                            delegate: Rectangle {
+                                required property var modelData
+                                height: 22; width: blTxt.implicitWidth + 12; radius: 5
+                                color: hud.palette.buttonBg
+                                border.width: 1; border.color: hud.palette.cardBorder
+                                Text { id: blTxt; anchors.centerIn: parent; text: "↩ " + String(modelData.title || ""); color: hud.palette.textPrimary; font.pixelSize: hud.fs(10); font.bold: true }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.openNoteInTab(modelData.id) }
                             }
                         }
                     }

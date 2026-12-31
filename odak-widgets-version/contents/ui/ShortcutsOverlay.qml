@@ -57,12 +57,14 @@ Rectangle {
 
             Repeater {
                 model: [
+                    { k: "Ctrl + K", d: hud.uiLang === "en" ? "Open Quick Command Palette" : "Hızlı Komut Paletini (Ara/Atla) aç" },
                     { k: "1 – 9", d: hud.uiLang === "en" ? "Switch between visible menu items" : "Görünür menü öğeleri arasında geçiş yap" },
                     { k: "Numpad / Enter", d: hud.uiLang === "en" ? "Type & evaluate in Calculator (0-9, +-*/, Del)" : "Hesap Makinesinde tuşla ve hesapla (0-9, +-*/, Del)" },
                     { k: "Z", d: hud.uiLang === "en" ? "Toggle Zen Focus mode" : "Zen Odak modunu aç/kapat" },
+                    { k: "M / R (Zen)", d: hud.uiLang === "en" ? "Play/Pause media (M) or Reset timer (R) in Zen" : "Zen'de medyayı oynat/duraklat (M) veya sıfırla (R)" },
                     { k: "Space", d: hud.uiLang === "en" ? "Start / pause focus timer (Focus or Zen)" : "Odak sayacını başlat / duraklat (Odak veya Zen)" },
                     { k: "?", d: hud.uiLang === "en" ? "Show keyboard shortcuts" : "Kısayol rehberini aç/kapat" },
-                    { k: "Esc", d: hud.uiLang === "en" ? "Close Zen mode, Menu Editor or Shortcuts" : "Zen modunu, Menü Düzenleyiciyi veya kısayolları kapat" }
+                    { k: "Esc", d: hud.uiLang === "en" ? "Close active overlay or Zen mode" : "Açık pencereyi, paleti veya Zen modunu kapat" }
                 ]
                 delegate: Rectangle {
                     required property var modelData

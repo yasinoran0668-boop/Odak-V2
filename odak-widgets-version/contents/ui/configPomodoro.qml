@@ -15,6 +15,10 @@ KCM.SimpleKCM {
     property alias cfg_weeklyGoalHours: weeklyGoalSpin.value
     property alias cfg_dailyQuestionGoal: qGoalSpin.value
     property double cfg_examTargetNet
+    property alias cfg_autoDndOnFocus: autoDndBox.checked
+    property alias cfg_autoFocusSound: autoSoundBox.checked
+    property alias cfg_autoBreakDimEnabled: breakDimBox.checked
+    property alias cfg_autoBreakDimPct: breakDimSpin.value
 
     Kirigami.FormLayout {
         Item {
@@ -105,6 +109,38 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: prayerNotifyBox
             Kirigami.FormData.label: i18n("Ezan Vaktine 5 dk Kala Uyarı:")
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Akıllı Odak Otomasyonu (Plasma)")
+        }
+
+        QQC2.CheckBox {
+            id: autoDndBox
+            Kirigami.FormData.label: i18n("Rahatsız Etme (DND):")
+            text: i18n("Çalışma başlayınca DND aç, mola/durunca kapat")
+        }
+
+        QQC2.CheckBox {
+            id: autoSoundBox
+            Kirigami.FormData.label: i18n("Sistem Bildirim Sesi:")
+            text: i18n("Pomodoro / aşama geçişinde sesli uyarı çal")
+        }
+
+        QQC2.CheckBox {
+            id: breakDimBox
+            Kirigami.FormData.label: i18n("Mola Parlaklığı:")
+            text: i18n("Mola süresince ekran parlaklığını yumuşat")
+        }
+
+        QQC2.SpinBox {
+            id: breakDimSpin
+            visible: breakDimBox.checked
+            Kirigami.FormData.label: i18n("Mola Parlaklık Düzeyi (%):")
+            from: 10
+            to: 80
+            stepSize: 5
         }
     }
 }

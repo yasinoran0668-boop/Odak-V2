@@ -38,13 +38,19 @@ PlasmoidItem {
         { id: "focus",       key: "FOCUS",           core: true,  legacyIdx: 3 },
         { id: "calendar",    key: "CALENDAR",        core: true,  legacyIdx: 4 },
         { id: "notes",       key: "NOTES",           core: true,  legacyIdx: 5 },
+        { id: "mindmap",     key: "MINDMAP",         core: false, legacyIdx: -1 },
         { id: "dashboard",   key: "DASHBOARD",       core: true,  legacyIdx: 6 },
         { id: "progress",    key: "PROGRESS",        core: true,  legacyIdx: 7 },
         { id: "sysmon",      key: "SYSMON",          core: false, legacyIdx: -1 },
+        { id: "powernet",    key: "POWERNET",        core: false, legacyIdx: -1 },
         { id: "brightness",  key: "BRIGHTNESS",      core: false, legacyIdx: -1 },
         { id: "audio",       key: "AUDIO",           core: false, legacyIdx: -1 },
         { id: "media",       key: "MEDIA",           core: false, legacyIdx: -1 },
+        { id: "mixer",       key: "MIXER",           core: false, legacyIdx: -1 },
+        { id: "clipboard",   key: "CLIPBOARD",       core: false, legacyIdx: -1 },
         { id: "kdeconnect",  key: "KDECONNECT",      core: false, legacyIdx: -1 },
+        { id: "examtimer",   key: "EXAMTIMER",       core: false, legacyIdx: -1 },
+        { id: "habits",      key: "HABITS",          core: false, legacyIdx: -1 },
         { id: "questions",   key: "QUESTIONS",       core: false, legacyIdx: -1 },
         { id: "calculator",  key: "CALC",            core: false, legacyIdx: -1 },
         { id: "weather",     key: "WEATHER",         core: false, legacyIdx: -1 },
@@ -165,12 +171,12 @@ PlasmoidItem {
                 next.push({ id: menuCatalog[i].id, visible: Boolean(menuCatalog[i].core) });
             }
         } else if (mode === "system") {
-            var sysSet = { dashboard: 1, focus: 1, clock: 1, sysmon: 1, brightness: 1, audio: 1, media: 1, kdeconnect: 1, calculator: 1 };
+            var sysSet = { dashboard: 1, focus: 1, clock: 1, sysmon: 1, powernet: 1, brightness: 1, audio: 1, media: 1, clipboard: 1, kdeconnect: 1, calculator: 1 };
             for (i = 0; i < menuCatalog.length; i++) {
                 next.push({ id: menuCatalog[i].id, visible: Boolean(sysSet[menuCatalog[i].id]) });
             }
         } else if (mode === "study") {
-            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, dashboard: 1, progress: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1 };
+            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, mindmap: 1, dashboard: 1, progress: 1, examtimer: 1, habits: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1, mixer: 1 };
             for (i = 0; i < menuCatalog.length; i++) {
                 next.push({ id: menuCatalog[i].id, visible: Boolean(stSet[menuCatalog[i].id]) });
             }
@@ -208,11 +214,12 @@ PlasmoidItem {
     property bool zenOpen: false
     property bool shortcutsOpen: false
     property bool menuCustomizerOpen: false
+    property bool commandPaletteOpen: false
     property string toastText: ""
     property bool toastVisible: false
     property string lastPrayerAlertKey: ""
 
-    // Shared Calculator state (libqalculate/qalc + instant MathEval fallback)
+    // Shared Calculator state (libqalculate/qalc + instant MathEval fallback + Plot/Bases)
     property string calcExpr: ""
     property string calcResult: "0"
     property string calcError: ""
@@ -225,6 +232,9 @@ PlasmoidItem {
     property string calcDispatchedExpr: ""
     property bool calcCommitAfterResult: false
     property int calcPendingReeval: 0
+    property var calcPlotData: ({ ok: false, expr: "", points: [], xmin: -10, xmax: 10, ymin: -1, ymax: 1, error: "" })
+    property bool calcPlotBusy: false
+    property var calcBasesData: ({ ok: false, dec: "0", hex: "0x0", bin: "0b0", oct: "0o0" })
 
     readonly property bool calcUseQalc: Plasmoid.configuration.calcUseQalculate !== false
     readonly property string calcAngleUnit: String(Plasmoid.configuration.calcAngleUnit || "degrees")
@@ -324,6 +334,31 @@ PlasmoidItem {
         if (!calcExec.available || qalcRatesUpdating) return;
         qalcRatesUpdating = true;
         calcExec.run(["qalc-rates"]);
+    }
+
+    function plotCalcExpr(exprText, xminVal, xmaxVal) {
+        var e = String(exprText || calcExpr || "").trim();
+        if (!e || !calcExec.available) return;
+        calcPlotBusy = true;
+        calcExec.run(["qalc-plot", e, String(xminVal !== undefined ? xminVal : -10), String(xmaxVal !== undefined ? xmaxVal : 10), "65"]);
+    }
+
+    function evalCalcBases(exprText) {
+        var e = String(exprText || calcResult || calcExpr || "").trim();
+        if (!e || e === "ERR" || e === "…") {
+            calcBasesData = { ok: false, dec: "0", hex: "0x0", bin: "0b0", oct: "0o0" };
+            return;
+        }
+        if (calcExec.available) {
+            calcExec.run(["qalc-bases", e.split("≈")[0].trim()]);
+        }
+    }
+
+    function copyToClipboard(textVal, silent) {
+        var clean = String(textVal || "");
+        if (!clean || !sysBridgeExec.available) return;
+        sysBridgeExec.run(["clipboard-set", clean]);
+        if (!silent) showToast(uiLang === "en" ? "Copied to clipboard" : "Panoya kopyalandı");
     }
 
     function appendCalc(tok) {
@@ -448,9 +483,30 @@ PlasmoidItem {
         { date: "", focus: "", priorities: [] }
     )
     property var questionLogMap: Format.safeJsonParse(Plasmoid.configuration.questionLogJson, {})
+    property var questionSubjectLogMap: Format.safeJsonParse(Plasmoid.configuration.questionSubjectLogJson, {})
     property var topicsList: Format.safeJsonParse(Plasmoid.configuration.topicsJson, [])
     property var notesList: Format.safeJsonParse(Plasmoid.configuration.notesJson, [])
     property string activeNoteId: notesList.length > 0 ? String(notesList[0].id || "") : ""
+    property var mindMapList: Format.safeJsonParse(Plasmoid.configuration.mindMapJson, [])
+    property var clipboardHistory: []
+    property var clipboardPins: Format.safeJsonParse(Plasmoid.configuration.clipboardPinsJson, [])
+    property var examStages: Format.safeJsonParse(Plasmoid.configuration.examStagesJson, [
+        { id: "st_1", name: "Türkçe", minutes: 40 },
+        { id: "st_2", name: "Sosyal", minutes: 20 },
+        { id: "st_3", name: "Matematik", minutes: 70 },
+        { id: "st_4", name: "Fen", minutes: 35 }
+    ])
+    property int examStageIndex: 0
+    property bool examRunning: false
+    property double examStageElapsedMs: 0
+    property double examLastTs: 0
+    property var habitsList: Format.safeJsonParse(Plasmoid.configuration.habitsJson, [])
+    property string pendingCaptureNoteId: ""
+    property string lastAutoThemePeriod: ""
+    property int preBreakBrightness: -1
+    property string preBreakDisplayId: ""
+    property string compactExtraText: ""
+    property var zenMediaState: ({ title: "", artist: "", status: "Stopped", canControl: false })
 
     // Live Weather (Open-Meteo) & Prayer Times (Aladhan Diyanet method 13)
     property var weatherData: Format.safeJsonParse(Plasmoid.configuration.weatherCacheJson, {})
@@ -466,7 +522,7 @@ PlasmoidItem {
         if (toastVisible) toastTimer.restart();
     }
 
-    // Complete 21-widget Dashboard registry with web-parity wPct (width %) and hPx (height px)
+    // Complete 27-widget Dashboard registry with web-parity wPct (width %) and hPx (height px)
     readonly property var defaultDashboardLayout: [
         { id: "clock", visible: true, wPct: 50, hPx: 190 },
         { id: "countdown", visible: true, wPct: 50, hPx: 190 },
@@ -488,7 +544,13 @@ PlasmoidItem {
         { id: "media", visible: false, wPct: 25, hPx: 320 },
         { id: "audio", visible: false, wPct: 25, hPx: 320 },
         { id: "brightness", visible: false, wPct: 25, hPx: 320 },
-        { id: "kdeconnect", visible: false, wPct: 25, hPx: 240 }
+        { id: "kdeconnect", visible: false, wPct: 25, hPx: 240 },
+        { id: "mindmap", visible: false, wPct: 100, hPx: 380 },
+        { id: "clipboard", visible: false, wPct: 50, hPx: 290 },
+        { id: "powernet", visible: false, wPct: 50, hPx: 290 },
+        { id: "mixer", visible: false, wPct: 50, hPx: 280 },
+        { id: "examtimer", visible: false, wPct: 50, hPx: 300 },
+        { id: "habits", visible: false, wPct: 50, hPx: 270 }
     ]
 
     function legacyHeightToPx(hKey) {
@@ -1009,6 +1071,311 @@ PlasmoidItem {
         openTab(5);
     }
 
+    function openNoteByTitle(titleStr) {
+        var clean = String(titleStr || "").trim();
+        if (!clean) return;
+        var cur = Array.isArray(notesList) ? notesList : [];
+        for (var i = 0; i < cur.length; i++) {
+            if (cur[i] && String(cur[i].title || "").trim().toLowerCase() === clean.toLowerCase()) {
+                activeNoteId = String(cur[i].id);
+                openTab(5);
+                return;
+            }
+        }
+        var nid = addNote(clean, "# " + clean + "\n\n");
+        if (nid) openTab(5);
+    }
+
+    function openOrCreateDailyNote() {
+        var t = "📅 " + Format.dayKey(new Date());
+        var cur = Array.isArray(notesList) ? notesList : [];
+        for (var i = 0; i < cur.length; i++) {
+            if (cur[i] && String(cur[i].title || "").trim() === t) {
+                activeNoteId = String(cur[i].id);
+                openTab(5);
+                return;
+            }
+        }
+        var tpl = (uiLang === "en"
+            ? "# Daily Note (" + Format.dayKey(new Date()) + ")\n\n## Today's Focus\n- [ ] \n\n## Study Notes\n\n## Connected\n[[Odak HUD'a Hoş Geldin]]\n#daily"
+            : "# Günlük Not (" + Format.dayKey(new Date()) + ")\n\n## Bugünkü Odağım\n- [ ] \n\n## Çalışma Notları\n\n## Bağlantılar\n[[Odak HUD'a Hoş Geldin]]\n#günlük");
+        var nid = addNote(t, tpl);
+        if (nid) openTab(5);
+    }
+
+    function applyNoteTemplate(tplKey) {
+        var k = String(tplKey || "cornell");
+        var d = Format.dayKey(new Date());
+        var title = "";
+        var body = "";
+        if (k === "daily") {
+            openOrCreateDailyNote();
+            return;
+        } else if (k === "mistake") {
+            title = (uiLang === "en" ? "Wrong Question · " : "Yanlış Soru · ") + (Plasmoid.configuration.activeSubject || "");
+            body = "## " + title + "\n- **Tarih:** " + d + "\n- **Konu:** [[]]\n- **Hata Sebebi:** \n- **Doğru Çözüm:** \n\n#yanlış_soru";
+        } else if (k === "exam") {
+            title = (uiLang === "en" ? "Exam Analysis · " : "Deneme Analizi · ") + d;
+            body = "# " + title + "\n\n## Güçlü Alanlar\n- \n\n## Eksik Konular\n- [ ] [[]]\n\n#deneme";
+        } else {
+            title = (uiLang === "en" ? "Study Note · " : "Ders Notu · ") + (Plasmoid.configuration.activeSubject || "");
+            body = "# " + title + "\n\n## Anahtar Kavramlar\n- **Kavram:** \n\n## Özet\n\n## Sorular\n- \n#ders";
+        }
+        var nid = addNote(title, body);
+        if (nid) openTab(5);
+    }
+
+    function findNoteBacklinks(noteTitle) {
+        var t = String(noteTitle || "").trim().toLowerCase();
+        if (!t) return [];
+        var out = [];
+        var cur = Array.isArray(notesList) ? notesList : [];
+        for (var i = 0; i < cur.length; i++) {
+            var n = cur[i];
+            if (!n || String(n.title || "").trim().toLowerCase() === t) continue;
+            var body = String(n.body || "").toLowerCase();
+            if (body.indexOf("[[" + t + "]]") >= 0) {
+                out.push(n);
+            }
+        }
+        return out;
+    }
+
+    function captureNoteScreenshot(noteId) {
+        if (!sysBridgeExec.available) return;
+        pendingCaptureNoteId = String(noteId || activeNoteId || "");
+        showToast(uiLang === "en" ? "Select area with Spectacle..." : "Spectacle ile ekran alanı seçin...");
+        sysBridgeExec.run(["capture-screen"]);
+    }
+
+    // Mind Map CRUD (Freeplane-inspired)
+    function saveMindMap(list) {
+        mindMapList = list;
+        Plasmoid.configuration.mindMapJson = JSON.stringify(list);
+    }
+
+    function addMindMapNode(parentId, titleStr, statusStr) {
+        var t = String(titleStr || "").trim();
+        if (!t) return "";
+        var id = "mm_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 100);
+        var next = (Array.isArray(mindMapList) ? mindMapList.slice() : []);
+        next.push({
+            id: id,
+            parentId: String(parentId || ""),
+            title: t,
+            status: String(statusStr || "learning"),
+            collapsed: false,
+            noteTitle: ""
+        });
+        saveMindMap(next);
+        return id;
+    }
+
+    function updateMindMapNode(id, patch) {
+        var next = [];
+        var cur = Array.isArray(mindMapList) ? mindMapList : [];
+        for (var i = 0; i < cur.length; i++) {
+            var item = Object.assign({}, cur[i]);
+            if (String(item.id) === String(id)) {
+                for (var pk in patch) item[pk] = patch[pk];
+            }
+            next.push(item);
+        }
+        saveMindMap(next);
+    }
+
+    function deleteMindMapNode(id) {
+        var target = String(id || "");
+        var cur = Array.isArray(mindMapList) ? mindMapList : [];
+        var toDel = {};
+        toDel[target] = true;
+        var changed = true;
+        while (changed) {
+            changed = false;
+            for (var i = 0; i < cur.length; i++) {
+                var cid = String(cur[i].id || "");
+                var pid = String(cur[i].parentId || "");
+                if (!toDel[cid] && toDel[pid]) {
+                    toDel[cid] = true;
+                    changed = true;
+                }
+            }
+        }
+        var next = [];
+        for (var j = 0; j < cur.length; j++) {
+            if (!toDel[String(cur[j].id)]) next.push(cur[j]);
+        }
+        saveMindMap(next);
+    }
+
+    function toggleMindMapCollapse(id) {
+        var cur = Array.isArray(mindMapList) ? mindMapList : [];
+        for (var i = 0; i < cur.length; i++) {
+            if (String(cur[i].id) === String(id)) {
+                updateMindMapNode(id, { collapsed: !Boolean(cur[i].collapsed) });
+                return;
+            }
+        }
+    }
+
+    function linkMindMapNodeToNote(node) {
+        if (!node) return;
+        var targetTitle = String(node.noteTitle || node.title || "").trim();
+        if (!targetTitle) return;
+        updateMindMapNode(node.id, { noteTitle: targetTitle });
+        openNoteByTitle(targetTitle);
+    }
+
+    function sendMindMapNodeToTopics(node) {
+        if (!node || !node.title) return;
+        if (addTopic(node.title, Plasmoid.configuration.activeSubject)) {
+            showToast((uiLang === "en" ? "Added to Spaced Review: " : "Aralıklı tekrara eklendi: ") + node.title);
+        }
+    }
+
+    // Clipboard History & Pins
+    function refreshClipboard() {
+        if (sysBridgeExec.available) sysBridgeExec.run(["clipboard"]);
+    }
+
+    function togglePinClipboard(txt) {
+        var s = String(txt || "").trim();
+        if (!s) return;
+        var cur = Array.isArray(clipboardPins) ? clipboardPins.slice() : [];
+        var idx = cur.indexOf(s);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.unshift(s);
+        if (cur.length > 20) cur = cur.slice(0, 20);
+        clipboardPins = cur;
+        Plasmoid.configuration.clipboardPinsJson = JSON.stringify(cur);
+    }
+
+    // Staged Exam Timer (Aşamalı Deneme Sınavı)
+    function saveExamStages(list) {
+        examStages = list;
+        Plasmoid.configuration.examStagesJson = JSON.stringify(list);
+    }
+
+    function addExamStage(name, mins) {
+        var n = String(name || "").trim();
+        var m = Math.max(1, Math.min(240, parseInt(mins, 10) || 20));
+        if (!n) return false;
+        var next = (Array.isArray(examStages) ? examStages.slice() : []);
+        next.push({ id: "st_" + Date.now().toString(36), name: n, minutes: m });
+        saveExamStages(next);
+        return true;
+    }
+
+    function deleteExamStage(id) {
+        var cur = Array.isArray(examStages) ? examStages : [];
+        if (cur.length <= 1) return;
+        var next = [];
+        for (var i = 0; i < cur.length; i++) if (cur[i].id !== id) next.push(cur[i]);
+        if (examStageIndex >= next.length) examStageIndex = next.length - 1;
+        saveExamStages(next);
+    }
+
+    function startExamTimer() {
+        if (!examStages || examStages.length === 0) return;
+        examRunning = true;
+        examLastTs = Date.now();
+    }
+
+    function pauseExamTimer() {
+        tickExamTimer();
+        examRunning = false;
+        examLastTs = 0;
+    }
+
+    function nextExamStage() {
+        if (!examStages || examStages.length === 0) return;
+        examStageElapsedMs = 0;
+        if (examStageIndex + 1 < examStages.length) {
+            examStageIndex += 1;
+            examLastTs = examRunning ? Date.now() : 0;
+            showToast((uiLang === "en" ? "Next stage: " : "Sonraki ders: ") + examStages[examStageIndex].name);
+        } else {
+            examRunning = false;
+            examLastTs = 0;
+            showToast(uiLang === "en" ? "Mock exam completed!" : "Aşamalı deneme tamamlandı!");
+        }
+    }
+
+    function resetExamTimer() {
+        examRunning = false;
+        examStageIndex = 0;
+        examStageElapsedMs = 0;
+        examLastTs = 0;
+    }
+
+    function tickExamTimer() {
+        if (!examRunning || !examStages || examStages.length === 0) return;
+        var now = Date.now();
+        var delta = Math.max(0, now - (examLastTs || now));
+        examLastTs = now;
+        if (delta > 300000) delta = 0;
+        var st = examStages[Math.min(examStageIndex, examStages.length - 1)];
+        var targetMs = Math.max(60000, (Number(st.minutes) || 20) * 60000);
+        examStageElapsedMs += delta;
+        if (examStageElapsedMs >= targetMs) {
+            if (Boolean(Plasmoid.configuration.autoFocusSound) && sysBridgeExec.available) {
+                sysBridgeExec.run(["notify", "Odak HUD", st.name + (uiLang === "en" ? " time finished!" : " süresi doldu!"), "1"]);
+            }
+            nextExamStage();
+        }
+    }
+
+    // Daily Habits ("Zinciri Kırma")
+    function saveHabits(list) {
+        habitsList = list;
+        Plasmoid.configuration.habitsJson = JSON.stringify(list);
+    }
+
+    function addHabit(name) {
+        var n = String(name || "").trim();
+        if (!n) return false;
+        var next = (Array.isArray(habitsList) ? habitsList.slice() : []);
+        next.push({ id: "hb_" + Date.now().toString(36), name: n, days: {} });
+        saveHabits(next);
+        return true;
+    }
+
+    function toggleHabitDay(id, dateKey) {
+        var dk = String(dateKey || Format.dayKey(new Date()));
+        var next = [];
+        var cur = Array.isArray(habitsList) ? habitsList : [];
+        for (var i = 0; i < cur.length; i++) {
+            var h = Object.assign({}, cur[i]);
+            var dmap = Object.assign({}, h.days || {});
+            if (String(h.id) === String(id)) {
+                if (dmap[dk]) delete dmap[dk];
+                else dmap[dk] = true;
+                h.days = dmap;
+            }
+            next.push(h);
+        }
+        saveHabits(next);
+    }
+
+    function deleteHabit(id) {
+        var next = [];
+        var cur = Array.isArray(habitsList) ? habitsList : [];
+        for (var i = 0; i < cur.length; i++) if (cur[i].id !== id) next.push(cur[i]);
+        saveHabits(next);
+    }
+
+    function exportReportToFile(filename, content) {
+        if (!sysBridgeExec.available) return;
+        sysBridgeExec.run(["export-report", filename, content]);
+    }
+
+    function compactWheelStep(deltaSign) {
+        if (!sysBridgeExec.available) return;
+        var act = String(Plasmoid.configuration.compactWheelAction || "volume");
+        if (act === "none") return;
+        sysBridgeExec.run(["compact-step", act, String(deltaSign > 0 ? 5 : -5)]);
+    }
+
     // Helper for translation
     function tr(key) {
         return Format.tr(uiLang, key);
@@ -1047,6 +1414,24 @@ PlasmoidItem {
         if (now.getSeconds() === 0) {
             prayerTick += 1;
             checkPrayerAlert(now);
+            checkAutoDayNightTheme(h24);
+        }
+    }
+
+    function checkAutoDayNightTheme(h24) {
+        if (!Boolean(Plasmoid.configuration.autoDayNightTheme)) return;
+        var dayStart = Math.max(4, Math.min(12, Number(Plasmoid.configuration.autoDayStartHour) || 7));
+        var nightStart = Math.max(16, Math.min(23, Number(Plasmoid.configuration.autoNightStartHour) || 20));
+        var isDay = (h24 >= dayStart && h24 < nightStart);
+        var period = isDay ? "day" : "night";
+        if (lastAutoThemePeriod === period) return;
+        lastAutoThemePeriod = period;
+        var targetTheme = isDay
+            ? String(Plasmoid.configuration.autoDayThemePreset || "system")
+            : String(Plasmoid.configuration.autoNightThemePreset || "obsidian");
+        if (Plasmoid.configuration.themeMode !== targetTheme) {
+            Plasmoid.configuration.themeMode = targetTheme;
+            Plasmoid.configuration.accentColor = Theme.defaultAccentForTheme(targetTheme);
         }
     }
 
@@ -1221,18 +1606,30 @@ PlasmoidItem {
 
     function addQuestionDelta(delta) {
         var todayK = Format.dayKey(new Date());
+        var dVal = Number(delta) || 0;
         var copy = {};
         for (var k in questionLogMap) copy[k] = Number(questionLogMap[k]) || 0;
-        copy[todayK] = Math.max(0, (copy[todayK] || 0) + (Number(delta) || 0));
+        copy[todayK] = Math.max(0, (copy[todayK] || 0) + dVal);
         questionLogMap = copy;
         Plasmoid.configuration.questionLogJson = JSON.stringify(copy);
+
+        var subj = String(Plasmoid.configuration.activeSubject || "Genel").trim() || "Genel";
+        var sCopy = {};
+        for (var dk in questionSubjectLogMap) {
+            sCopy[dk] = Object.assign({}, questionSubjectLogMap[dk] || {});
+        }
+        var daySubj = sCopy[todayK] || {};
+        daySubj[subj] = Math.max(0, (Number(daySubj[subj]) || 0) + dVal);
+        sCopy[todayK] = daySubj;
+        questionSubjectLogMap = sCopy;
+        Plasmoid.configuration.questionSubjectLogJson = JSON.stringify(sCopy);
     }
 
     function addTopic(name, subject) {
         var n = String(name || "").trim();
         if (!n) return false;
         var s = String(subject || Plasmoid.configuration.activeSubject || "Genel").trim();
-        var next = [{ id: "t_" + Date.now().toString(36), name: n, subject: s, stage: 0, nextReview: Format.nextReviewDate(0) }];
+        var next = [{ id: "t_" + Date.now().toString(36), name: n, subject: s, stage: 0, reps: 0, lapses: 0, stability: 1.0, difficulty: 5.0, nextReview: Format.nextReviewDate(0) }];
         for (var i = 0; i < topicsList.length; i++) next.push(topicsList[i]);
         topicsList = next;
         Plasmoid.configuration.topicsJson = JSON.stringify(next);
@@ -1240,14 +1637,21 @@ PlasmoidItem {
     }
 
     function markTopicReviewed(id) {
+        rateTopicFsrs(id, 3);
+    }
+
+    function rateTopicFsrs(id, rating) {
         var next = [];
+        var infoDays = 1;
         for (var i = 0; i < topicsList.length; i++) {
             var item = topicsList[i];
             if (item.id === id) {
-                var nextStage = Math.min(4, (Number(item.stage) || 0) + 1);
+                var f = Format.computeFsrsNext(item, rating);
+                infoDays = f.intervalDays;
                 next.push({
                     id: item.id, name: item.name, subject: item.subject,
-                    stage: nextStage, nextReview: Format.nextReviewDate(nextStage)
+                    stage: f.stage, stability: f.stability, difficulty: f.difficulty,
+                    reps: f.reps, lapses: f.lapses, nextReview: f.nextReview
                 });
             } else {
                 next.push(item);
@@ -1255,6 +1659,9 @@ PlasmoidItem {
         }
         topicsList = next;
         Plasmoid.configuration.topicsJson = JSON.stringify(next);
+        showToast(uiLang === "en"
+            ? ("FSRS scheduled in " + infoDays + " day(s)")
+            : (infoDays === 0 ? "Bugün tekrar edilecek" : ("Sonraki tekrar: " + infoDays + " gün sonra")));
     }
 
     function addTopicToCalendar(topicItem) {
@@ -1399,6 +1806,7 @@ PlasmoidItem {
                         if (Boolean(Plasmoid.configuration.pomodoroNotify)) {
                             showToast(uiLang === "en" ? "Work session done — take a break!" : "Çalışma bitti — mola zamanı!");
                         }
+                        applyFocusAutomation("break", "work", true);
                     } else {
                         wbBreakMs += rem;
                         dailyLogsJsonLive = Format.addDailySeconds(dailyLogsJsonLive, key, "break", rem / 1000, false);
@@ -1406,6 +1814,7 @@ PlasmoidItem {
                         if (Boolean(Plasmoid.configuration.pomodoroNotify)) {
                             showToast(uiLang === "en" ? "Break finished — back to focus!" : "Mola bitti — odağa dön!");
                         }
+                        applyFocusAutomation("work", "break", true);
                     }
                     delta -= rem;
                     pomoPhaseMs = 0;
@@ -1423,7 +1832,29 @@ PlasmoidItem {
         }
     }
 
+    function applyFocusAutomation(newState, oldState, phaseCompleted) {
+        if (!sysBridgeExec.available || newState === oldState) return;
+        if (Boolean(Plasmoid.configuration.autoDndOnFocus)) {
+            sysBridgeExec.run(["dnd", newState === "work" ? "on" : "off"]);
+        }
+        if (phaseCompleted && Boolean(Plasmoid.configuration.autoFocusSound)) {
+            var msg = newState === "break"
+                ? (uiLang === "en" ? "Work done — Break started" : "Çalışma bitti — Mola başladı")
+                : (uiLang === "en" ? "Break ended — Back to Focus" : "Mola bitti — Odak zamanı");
+            sysBridgeExec.run(["notify", "Odak HUD", msg, "1"]);
+        }
+        if (Boolean(Plasmoid.configuration.autoBreakDimEnabled)) {
+            if (newState === "break") {
+                sysBridgeExec.run(["power"]);
+            } else if (oldState === "break" && preBreakDisplayId && preBreakBrightness >= 5) {
+                sysBridgeExec.run(["power-bright", preBreakDisplayId, String(preBreakBrightness), "1"]);
+                preBreakBrightness = -1;
+            }
+        }
+    }
+
     function switchFocus(target) {
+        var prevState = wbActive;
         tickFocus();
         if (target === "idle") {
             if (wbActive !== "idle") pomoResumePhase = wbActive;
@@ -1437,6 +1868,7 @@ PlasmoidItem {
         wbActive = target;
         wbLastTs = target === "idle" ? 0 : Date.now();
         persistTimers();
+        applyFocusAutomation(target, prevState, false);
     }
 
     function toggleFocus() {
@@ -1450,9 +1882,11 @@ PlasmoidItem {
     function pauseFocus() { switchFocus("idle"); }
 
     function resetFocus() {
+        var prev = wbActive;
         wbWorkMs = 0; wbBreakMs = 0; wbActive = "idle"; wbLastTs = 0;
         pomoPhaseMs = 0; pomoCompleted = 0; pomoBreakIsLong = false; pomoResumePhase = "work";
         persistTimers();
+        applyFocusAutomation("idle", prev, false);
     }
 
     function setPomodoroMode(enabled) {
@@ -1573,6 +2007,15 @@ PlasmoidItem {
                 }
                 return;
             }
+            if (cmd.indexOf("qalc-plot") >= 0) {
+                root.calcPlotBusy = false;
+                root.calcPlotData = d;
+                return;
+            }
+            if (cmd.indexOf("qalc-bases") >= 0) {
+                if (d.ok) root.calcBasesData = d;
+                return;
+            }
             if (isQalcEval) {
                 if (root.calcDispatchedExpr && cmd.indexOf(calcExec.shellQuote(root.calcDispatchedExpr)) < 0) {
                     return;
@@ -1582,6 +2025,7 @@ PlasmoidItem {
                     root.calcResult = String(d.result || "0");
                     root.calcError = "";
                     root.calcWarning = (d.warnings && d.warnings.length > 0) ? String(d.warnings[0]) : "";
+                    root.evalCalcBases(root.calcResult);
                     if (root.calcCommitAfterResult) {
                         root.pushCalcHistory(root.calcDispatchedExpr, root.calcResult);
                         root.calcCommitAfterResult = false;
@@ -1592,10 +2036,101 @@ PlasmoidItem {
                     if (fb.ok) {
                         root.calcResult = fb.value;
                         root.calcError = "";
+                        root.evalCalcBases(root.calcResult);
                     } else {
                         root.calcError = String(d.error || "Hata");
                     }
                 }
+            }
+        }
+    }
+
+    SystemExec {
+        id: sysBridgeExec
+        onFinished: function(cmd, stdout) {
+            if (!stdout) return;
+            var d = Format.safeJsonParse(stdout, null);
+            if (!d) return;
+            if (cmd.indexOf("'clipboard'") >= 0) {
+                if (d.ok && Array.isArray(d.items)) root.clipboardHistory = d.items;
+                return;
+            }
+            if (cmd.indexOf("capture-screen") >= 0) {
+                if (d.ok && d.fileUrl) {
+                    var targetId = root.pendingCaptureNoteId || root.activeNoteId;
+                    var notes = Array.isArray(root.notesList) ? root.notesList : [];
+                    var found = null;
+                    for (var i = 0; i < notes.length; i++) {
+                        if (String(notes[i].id) === String(targetId)) { found = notes[i]; break; }
+                    }
+                    var imgMd = "\n![Ekran Görüntüsü](" + d.fileUrl + ")\n";
+                    if (found) {
+                        root.updateNoteField(found.id, "body", String(found.body || "") + imgMd);
+                    } else {
+                        root.addNote("📷 Ekran Görüntüsü", imgMd);
+                    }
+                    root.openTab(5);
+                    root.showToast(root.uiLang === "en" ? "Screenshot inserted into Note" : "Ekran görüntüsü nota eklendi");
+                } else {
+                    root.showToast(String(d.error || "Ekran görüntüsü alınamadı"));
+                }
+                return;
+            }
+            if (cmd.indexOf("export-report") >= 0) {
+                if (d.ok && d.path) {
+                    root.showToast((root.uiLang === "en" ? "Saved: " : "Rapor kaydedildi: ") + d.path);
+                } else {
+                    root.showToast(String(d.error || "Rapor kaydedilemedi"));
+                }
+                return;
+            }
+            if (cmd.indexOf("'power'") >= 0) {
+                if (d.ok && Array.isArray(d.displays) && d.displays.length > 0 && root.wbActive === "break" && Boolean(Plasmoid.configuration.autoBreakDimEnabled)) {
+                    var disp = d.displays[0];
+                    if (root.preBreakBrightness < 0) root.preBreakBrightness = Number(disp.percent) || 70;
+                    root.preBreakDisplayId = String(disp.id || "");
+                    var dimPct = Math.max(10, Math.min(80, Number(Plasmoid.configuration.autoBreakDimPct) || 25));
+                    if (disp.id && Number(disp.percent) > dimPct) {
+                        sysBridgeExec.run(["power-bright", disp.id, String(dimPct), "1"]);
+                    }
+                }
+                return;
+            }
+            if (cmd.indexOf("'media'") >= 0) {
+                if (d.ok) {
+                    var tracks = Array.isArray(d.players) ? d.players : [];
+                    var firstTrack = tracks.length > 0 ? tracks[0] : null;
+                    var mTitle = String(d.title || (firstTrack && firstTrack.title) || "");
+                    var mArtist = String(d.artist || "");
+                    var mStatus = String(d.status || (firstTrack && firstTrack.status) || "Stopped");
+                    var mId = String(d.selectedId || (firstTrack && firstTrack.id) || "");
+                    if (d.active || mTitle || mId) {
+                        root.zenMediaState = {
+                            id: mId,
+                            title: mTitle,
+                            artist: mArtist,
+                            status: mStatus,
+                            canControl: (mId !== "" || mTitle !== "")
+                        };
+                        if (String(Plasmoid.configuration.compactExtraInfo) === "media" && mTitle) {
+                            root.compactExtraText = "♪ " + mTitle.slice(0, 18);
+                        } else if (String(Plasmoid.configuration.compactExtraInfo) === "media") {
+                            root.compactExtraText = "";
+                        }
+                    } else {
+                        root.zenMediaState = { id: "", title: "", artist: "", status: "Stopped", canControl: false };
+                        if (String(Plasmoid.configuration.compactExtraInfo) === "media") root.compactExtraText = "";
+                    }
+                }
+                return;
+            }
+            if (cmd.indexOf("'stats'") >= 0) {
+                if (d.ok && String(Plasmoid.configuration.compactExtraInfo) === "sys") {
+                    var c = Math.round(Number(d.cpu && d.cpu.percent) || 0);
+                    var r = Math.round(Number(d.memory && d.memory.percent) || 0);
+                    root.compactExtraText = "CPU " + c + "% · RAM " + r + "%";
+                }
+                return;
             }
         }
     }
@@ -1616,6 +2151,20 @@ PlasmoidItem {
             root.countdown = Format.computeCountdown(Plasmoid.configuration.startTimestamp, Plasmoid.configuration.targetTimestamp);
             root.refreshClock();
             root.tickFocus();
+            root.tickExamTimer();
+        }
+    }
+
+    // Compact / Zen lightweight telemetry poller
+    Timer {
+        interval: 3000
+        running: sysBridgeExec.available && (root.zenOpen || String(Plasmoid.configuration.compactExtraInfo || "none") !== "none")
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            var extra = String(Plasmoid.configuration.compactExtraInfo || "none");
+            if (root.zenOpen || extra === "media") sysBridgeExec.run(["media"]);
+            if (extra === "sys") sysBridgeExec.run(["stats"]);
         }
     }
 

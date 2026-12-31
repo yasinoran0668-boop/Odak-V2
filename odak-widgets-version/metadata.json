@@ -6,12 +6,12 @@
       }
     ],
     "Category": "Date and Time",
-    "Description": "Odak HUD — Geri sayım, flip saat, kronometre, Pomodoro/Odak, Zen modu, Takvim, Markdown Notlar, 21 widget'lı Pano ve libqalculate destekli Türkçe Hesap Makinesi (türev/integral, denklem çözme, birim & döviz çevirisi, kesir modu, fizik sabitleri, Numpad desteği).",
+    "Description": "Odak HUD — Zihin Haritası, Günlük Not & [[Bağlantılar]] + Spectacle yakalama, FSRS Flashcard, Ctrl+K Komut Paleti, Klipper Pano Geçmişi, Güç/Bluetooth/Ağ kartı, Ortam Sesi Mikseri, Aşamalı Deneme Zamanlayıcısı, Alışkanlık Zinciri, Yıllık Odak Isı Haritası, Net Trend Grafiği, Dışa Aktarım ve Grafik Çizicili libqalculate Hesap Makinesi.",
     "Icon": "preferences-system-time",
     "Id": "org.odak.hud",
     "License": "MIT",
     "Name": "Odak HUD",
-    "Version": "2.8.0"
+    "Version": "2.9.0"
   },
   "KPackageStructure": "Plasma/Applet",
   "X-Plasma-API-Minimum-Version": "6.0",

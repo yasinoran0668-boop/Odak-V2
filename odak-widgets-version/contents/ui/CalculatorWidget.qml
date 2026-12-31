@@ -8,11 +8,13 @@ Item {
     id: calcRoot
     required property var hud
 
-    // 0: Tuşlar (compact only), 1: Cebir & Kalkülüs, 2: Birim & Döviz, 3: Fizik Sabitleri, 4: Geçmiş
+    // 0: Tuşlar (compact only), 1: Cebir & Kalkülüs, 2: Birim & Döviz, 3: Fizik Sabitleri, 4: Geçmiş, 5: Grafik
     property int subTab: 0
     property string convFromVal: "1"
     property string convFromUnit: "USD"
     property string convToUnit: "TRY"
+    property string plotXmin: "-10"
+    property string plotXmax: "10"
 
     readonly property bool isCompact: height < 245 || width < 320
     readonly property bool wideSplit: width >= 580 && height >= 280
@@ -242,10 +244,10 @@ Item {
             }
         }
 
-        // 2. Display Card (Expression + Live Result)
+        // 2. Display Card (Expression + Live Result + Copy + Bases)
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: calcRoot.isCompact ? 58 : 78
+            Layout.preferredHeight: calcRoot.isCompact ? 58 : (hud.calcBasesData && hud.calcBasesData.ok ? 102 : 80)
             radius: 10
             color: hud.palette.rowAlt
             border.width: 1
@@ -353,7 +355,72 @@ Item {
                         color: "#F59E0B"
                         font.pixelSize: hud.fs(10)
                         elide: Text.ElideRight
-                        Layout.maximumWidth: calcRoot.width * 0.38
+                        Layout.maximumWidth: calcRoot.width * 0.28
+                    }
+
+                    Rectangle {
+                        visible: Boolean(hud.calcResult && hud.calcResult !== "ERR" && hud.calcResult !== "…")
+                        height: 24
+                        width: copyResLbl.implicitWidth + 12
+                        radius: 6
+                        color: Theme.rgba(hud.palette.accent, 0.14)
+                        border.width: 1
+                        border.color: Theme.rgba(hud.palette.accent, 0.35)
+                        Text {
+                            id: copyResLbl
+                            anchors.centerIn: parent
+                            text: calcRoot.isEn ? "📋 Copy" : "📋 Kopyala"
+                            color: hud.palette.accent
+                            font.pixelSize: hud.fs(10)
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                hud.copyToClipboard(hud.calcResult);
+                                calcRoot.forceActiveFocus();
+                            }
+                        }
+                    }
+                }
+
+                // Programmer Base Conversion Strip (DEC / HEX / BIN / OCT)
+                RowLayout {
+                    visible: !calcRoot.isCompact && Boolean(hud.calcBasesData && hud.calcBasesData.ok)
+                    Layout.fillWidth: true
+                    spacing: 5
+                    Repeater {
+                        model: [
+                            { k: "DEC", v: String((hud.calcBasesData && hud.calcBasesData.dec) || "0") },
+                            { k: "HEX", v: String((hud.calcBasesData && hud.calcBasesData.hex) || "0x0") },
+                            { k: "BIN", v: String((hud.calcBasesData && hud.calcBasesData.bin) || "0b0") },
+                            { k: "OCT", v: String((hud.calcBasesData && hud.calcBasesData.oct) || "0o0") }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            height: 20
+                            radius: 5
+                            color: hud.palette.subCardBg
+                            border.width: 1
+                            border.color: hud.palette.cardBorder
+                            Text {
+                                anchors.centerIn: parent
+                                width: parent.width - 8
+                                horizontalAlignment: Text.AlignHCenter
+                                text: modelData.k + ": " + modelData.v
+                                color: hud.palette.textSecondary
+                                font.pixelSize: hud.fs(9)
+                                font.family: "monospace"
+                                elide: Text.ElideRight
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: hud.copyToClipboard(modelData.v)
+                            }
+                        }
                     }
                 }
             }
@@ -371,6 +438,7 @@ Item {
                     { idx: 1, tr: "Cebir",    en: "CAS" },
                     { idx: 2, tr: "Birim/Kur",en: "Units" },
                     { idx: 3, tr: "Sabitler", en: "Const" },
+                    { idx: 5, tr: "Grafik",   en: "Plot" },
                     { idx: 4, tr: "Geçmiş",   en: "Hist" }
                 ]
                 delegate: Rectangle {
@@ -397,6 +465,10 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             calcRoot.subTab = modelData.idx;
+                            if (modelData.idx === 5) {
+                                var e = String(hud.calcExpr || "").trim() || "sin(x)";
+                                hud.plotCalcExpr(e, calcRoot.plotXmin, calcRoot.plotXmax);
+                            }
                             calcRoot.forceActiveFocus();
                         }
                     }
@@ -653,6 +725,7 @@ Item {
                                 { idx: 1, tr: "Cebir & Türev/İnt", en: "CAS & Calculus" },
                                 { idx: 2, tr: "Birim & Döviz",     en: "Units & FX" },
                                 { idx: 3, tr: "Fizik Sabitleri",   en: "Constants" },
+                                { idx: 5, tr: "Grafik",            en: "Graph" },
                                 { idx: 4, tr: "Geçmiş (" + hud.calcHistory.length + ")", en: "History (" + hud.calcHistory.length + ")" }
                             ]
                             delegate: Rectangle {
@@ -679,6 +752,10 @@ Item {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         calcRoot.subTab = modelData.idx;
+                                        if (modelData.idx === 5) {
+                                            var e = String(hud.calcExpr || "").trim() || "sin(x)";
+                                            hud.plotCalcExpr(e, calcRoot.plotXmin, calcRoot.plotXmax);
+                                        }
                                         calcRoot.forceActiveFocus();
                                     }
                                 }
@@ -1146,6 +1223,214 @@ Item {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: calcRoot.runPresetExpr(String(modelData.expr || ""))
                                     }
+                                }
+                            }
+                        }
+
+                        // TAB 5: Function Graph Plotter (Canvas + qalc)
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: calcRoot.activeRightTab === 5
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 5
+
+                                Text {
+                                    text: "x:"
+                                    color: hud.palette.textMuted
+                                    font.pixelSize: hud.fs(11)
+                                    font.bold: true
+                                }
+                                QQC2.TextField {
+                                    Layout.preferredWidth: 52
+                                    height: 26
+                                    text: calcRoot.plotXmin
+                                    color: hud.palette.textPrimary
+                                    font.pixelSize: hud.fs(11)
+                                    font.family: "monospace"
+                                    background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
+                                    onTextEdited: calcRoot.plotXmin = text
+                                    onAccepted: hud.plotCalcExpr(hud.calcExpr || "sin(x)", calcRoot.plotXmin, calcRoot.plotXmax)
+                                }
+                                Text {
+                                    text: ".."
+                                    color: hud.palette.textMuted
+                                    font.pixelSize: hud.fs(11)
+                                }
+                                QQC2.TextField {
+                                    Layout.preferredWidth: 52
+                                    height: 26
+                                    text: calcRoot.plotXmax
+                                    color: hud.palette.textPrimary
+                                    font.pixelSize: hud.fs(11)
+                                    font.family: "monospace"
+                                    background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
+                                    onTextEdited: calcRoot.plotXmax = text
+                                    onAccepted: hud.plotCalcExpr(hud.calcExpr || "sin(x)", calcRoot.plotXmin, calcRoot.plotXmax)
+                                }
+
+                                Rectangle {
+                                    height: 26
+                                    width: plotGoLbl.implicitWidth + 16
+                                    radius: 6
+                                    color: hud.palette.accent
+                                    Text {
+                                        id: plotGoLbl
+                                        anchors.centerIn: parent
+                                        text: hud.calcPlotBusy ? "…" : (calcRoot.isEn ? "Plot f(x)" : "📈 Çiz")
+                                        color: hud.palette.onAccent
+                                        font.pixelSize: hud.fs(11)
+                                        font.bold: true
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            var e = String(hud.calcExpr || "").trim() || "sin(x)";
+                                            if (!String(hud.calcExpr || "").trim()) hud.setCalcExpr(e, false, false);
+                                            hud.plotCalcExpr(e, calcRoot.plotXmin, calcRoot.plotXmax);
+                                        }
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Repeater {
+                                    model: ["sin(x)", "x^2 - 4", "türev(x^3 - 3x; x)"]
+                                    delegate: Rectangle {
+                                        required property string modelData
+                                        height: 24
+                                        width: pExLbl.implicitWidth + 10
+                                        radius: 5
+                                        color: hud.palette.buttonBg
+                                        border.width: 1
+                                        border.color: hud.palette.cardBorder
+                                        Text { id: pExLbl; anchors.centerIn: parent; text: modelData; color: hud.palette.textSecondary; font.pixelSize: hud.fs(10); font.family: "monospace" }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                hud.setCalcExpr(modelData, true, false);
+                                                hud.plotCalcExpr(modelData, calcRoot.plotXmin, calcRoot.plotXmax);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 8
+                                color: hud.palette.subCardBg
+                                border.width: 1
+                                border.color: hud.palette.cardBorder
+                                clip: true
+
+                                Canvas {
+                                    id: plotCanvas
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+
+                                    Connections {
+                                        target: calcRoot.hud
+                                        function onCalcPlotDataChanged() { plotCanvas.requestPaint(); }
+                                    }
+                                    onVisibleChanged: if (visible) requestPaint()
+
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.reset();
+                                        var w = width;
+                                        var h = height;
+                                        if (w < 20 || h < 20) return;
+
+                                        var d = hud.calcPlotData;
+                                        var xmin = (d && d.xmin !== undefined) ? Number(d.xmin) : -10;
+                                        var xmax = (d && d.xmax !== undefined) ? Number(d.xmax) : 10;
+                                        var ymin = (d && d.ymin !== undefined) ? Number(d.ymin) : -5;
+                                        var ymax = (d && d.ymax !== undefined) ? Number(d.ymax) : 5;
+                                        if (xmax <= xmin) xmax = xmin + 1;
+                                        if (ymax <= ymin) { ymin -= 1; ymax += 1; }
+                                        var padY = (ymax - ymin) * 0.1;
+                                        ymin -= padY;
+                                        ymax += padY;
+
+                                        function mapX(vx) { return ((vx - xmin) / (xmax - xmin)) * w; }
+                                        function mapY(vy) { return h - ((vy - ymin) / (ymax - ymin)) * h; }
+
+                                        // Grid
+                                        ctx.strokeStyle = String(hud.palette.cardBorder);
+                                        ctx.lineWidth = 0.6;
+                                        for (var g = 1; g < 4; g++) {
+                                            var gx = (w * g) / 4;
+                                            var gy = (h * g) / 4;
+                                            ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+                                            ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+                                        }
+
+                                        // Axes (x=0, y=0)
+                                        ctx.strokeStyle = String(hud.palette.textMuted);
+                                        ctx.lineWidth = 1.1;
+                                        if (ymin <= 0 && ymax >= 0) {
+                                            var y0 = mapY(0);
+                                            ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(w, y0); ctx.stroke();
+                                        }
+                                        if (xmin <= 0 && xmax >= 0) {
+                                            var x0 = mapX(0);
+                                            ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0, h); ctx.stroke();
+                                        }
+
+                                        // Curve
+                                        if (d && d.ok && d.points && d.points.length > 1) {
+                                            ctx.strokeStyle = String(hud.palette.accent);
+                                            ctx.lineWidth = 2.4;
+                                            ctx.beginPath();
+                                            var started = false;
+                                            for (var i = 0; i < d.points.length; i++) {
+                                                var pt = d.points[i];
+                                                if (!pt || pt.y === null || pt.y === undefined || isNaN(pt.y)) {
+                                                    started = false;
+                                                    continue;
+                                                }
+                                                var px = mapX(Number(pt.x));
+                                                var py = mapY(Number(pt.y));
+                                                if (!started) {
+                                                    ctx.moveTo(px, py);
+                                                    started = true;
+                                                } else {
+                                                    ctx.lineTo(px, py);
+                                                }
+                                            }
+                                            ctx.stroke();
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.margins: 8
+                                    visible: Boolean(hud.calcPlotData && hud.calcPlotData.ok)
+                                    text: "f(x) = " + String((hud.calcPlotData && hud.calcPlotData.expr) || "") + "   [" + Number((hud.calcPlotData && hud.calcPlotData.ymin) || 0).toFixed(2) + " .. " + Number((hud.calcPlotData && hud.calcPlotData.ymax) || 0).toFixed(2) + "]"
+                                    color: hud.palette.textMuted
+                                    font.pixelSize: hud.fs(10)
+                                    font.family: "monospace"
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 24
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.WordWrap
+                                    visible: !hud.calcPlotData || !hud.calcPlotData.ok
+                                    text: (hud.calcPlotData && hud.calcPlotData.error)
+                                        ? String(hud.calcPlotData.error)
+                                        : (calcRoot.isEn ? "Enter an expression in x (e.g. sin(x)) and click Plot." : "Grafiği görmek için x içeren bir ifade yazıp Çiz'e basın.")
+                                    color: hud.palette.textMuted
+                                    font.pixelSize: hud.fs(11)
                                 }
                             }
                         }

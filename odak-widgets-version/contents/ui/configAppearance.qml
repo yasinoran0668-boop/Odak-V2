@@ -15,6 +15,11 @@ KCM.SimpleKCM {
     property alias cfg_atmosphericTint: atmosBox.checked
     property alias cfg_uiFontScale: fontScaleSlider.value
     property alias cfg_quoteFontSize: quoteFontSlider.value
+    property alias cfg_autoDayNightTheme: autoThemeBox.checked
+    property alias cfg_autoDayStartHour: dayHourSpin.value
+    property alias cfg_autoNightStartHour: nightHourSpin.value
+    property string cfg_autoDayThemePreset
+    property string cfg_autoNightThemePreset
 
     readonly property var menuMeta: [
         { id: "countdown",  label: "Geri Sayım",          core: true },
@@ -23,13 +28,19 @@ KCM.SimpleKCM {
         { id: "focus",      label: "Odak",                core: true },
         { id: "calendar",   label: "Takvim",              core: true },
         { id: "notes",      label: "Notlar",              core: true },
+        { id: "mindmap",    label: "Zihin Haritası",      core: false },
         { id: "dashboard",  label: "Pano",                core: true },
         { id: "progress",   label: "İlerleme",            core: true },
         { id: "sysmon",     label: "Sistem Monitörü",     core: false },
+        { id: "powernet",   label: "Güç, BT & Ağ",        core: false },
         { id: "brightness", label: "Parlaklık & Renk",    core: false },
         { id: "audio",      label: "Ses Düzeyi",          core: false },
         { id: "media",      label: "Ortam Denetleyicisi", core: false },
+        { id: "mixer",      label: "Ses Mikseri",         core: false },
+        { id: "clipboard",  label: "Pano Geçmişi",        core: false },
         { id: "kdeconnect", label: "KDE Connect",         core: false },
+        { id: "examtimer",  label: "Aşamalı Deneme",      core: false },
+        { id: "habits",     label: "Alışkanlıklar",       core: false },
         { id: "questions",  label: "Soru Sayacı",         core: false },
         { id: "calculator", label: "Hesap Makinesi",      core: false },
         { id: "weather",    label: "Hava Durumu",         core: false },
@@ -127,10 +138,10 @@ KCM.SimpleKCM {
         if (mode === "core8") {
             for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: menuMeta[i].core });
         } else if (mode === "system") {
-            var sysSet = { dashboard: 1, focus: 1, clock: 1, sysmon: 1, brightness: 1, audio: 1, media: 1, kdeconnect: 1, calculator: 1 };
+            var sysSet = { dashboard: 1, focus: 1, clock: 1, sysmon: 1, powernet: 1, brightness: 1, audio: 1, media: 1, clipboard: 1, kdeconnect: 1, calculator: 1 };
             for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: Boolean(sysSet[menuMeta[i].id]) });
         } else if (mode === "study") {
-            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, dashboard: 1, progress: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1 };
+            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, mindmap: 1, dashboard: 1, progress: 1, examtimer: 1, habits: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1, mixer: 1 };
             for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: Boolean(stSet[menuMeta[i].id]) });
         } else {
             for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: true });
@@ -330,6 +341,47 @@ KCM.SimpleKCM {
             Kirigami.FormData.label: i18n("Atmosferik Işıklandırma:")
         }
 
+        QQC2.CheckBox {
+            id: autoThemeBox
+            Kirigami.FormData.label: i18n("Zamana Göre Otomatik Tema:")
+            text: i18n("Gündüz açık, akşam otomatik koyu temaya geç")
+        }
+
+        RowLayout {
+            visible: autoThemeBox.checked
+            Kirigami.FormData.label: i18n("Gündüz / Gece Saatleri:")
+            spacing: 8
+            QQC2.Label { text: i18n("Gündüz:") }
+            QQC2.SpinBox { id: dayHourSpin; from: 4; to: 12 }
+            QQC2.Label { text: i18n("Gece:") }
+            QQC2.SpinBox { id: nightHourSpin; from: 16; to: 23 }
+        }
+
+        RowLayout {
+            visible: autoThemeBox.checked
+            Kirigami.FormData.label: i18n("Otomatik Temalar:")
+            spacing: 8
+            QQC2.ComboBox {
+                model: Theme.THEME_PRESETS
+                textRole: "name"
+                currentIndex: {
+                    for (var i = 0; i < Theme.THEME_PRESETS.length; i++) if (Theme.THEME_PRESETS[i].id === cfg_autoDayThemePreset) return i;
+                    return 6;
+                }
+                onActivated: cfg_autoDayThemePreset = Theme.THEME_PRESETS[currentIndex].id
+            }
+            QQC2.Label { text: "→" }
+            QQC2.ComboBox {
+                model: Theme.THEME_PRESETS
+                textRole: "name"
+                currentIndex: {
+                    for (var i = 0; i < Theme.THEME_PRESETS.length; i++) if (Theme.THEME_PRESETS[i].id === cfg_autoNightThemePreset) return i;
+                    return 0;
+                }
+                onActivated: cfg_autoNightThemePreset = Theme.THEME_PRESETS[currentIndex].id
+            }
+        }
+
         Item {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: i18n("Menü Öğeleri & Sıralama")
@@ -338,7 +390,7 @@ KCM.SimpleKCM {
         RowLayout {
             Kirigami.FormData.label: i18n("Hızlı Paket:")
             spacing: 6
-            QQC2.Button { text: i18n("Hepsi (22)"); onClicked: applyMenuPreset("all") }
+            QQC2.Button { text: i18n("Hepsi (28)"); onClicked: applyMenuPreset("all") }
             QQC2.Button { text: i18n("Ana 8 Sekme"); onClicked: applyMenuPreset("core8") }
             QQC2.Button { text: i18n("Çalışma"); onClicked: applyMenuPreset("study") }
             QQC2.Button { text: i18n("Sistem"); onClicked: applyMenuPreset("system") }

@@ -28,7 +28,7 @@
       <default></default>
     </entry>
     <entry name="menuItemsJson" type="String">
-      <default>[{"id":"countdown","visible":true},{"id":"clock","visible":true},{"id":"stopwatch","visible":true},{"id":"focus","visible":true},{"id":"calendar","visible":true},{"id":"notes","visible":true},{"id":"dashboard","visible":true},{"id":"progress","visible":true},{"id":"sysmon","visible":true},{"id":"brightness","visible":true},{"id":"audio","visible":true},{"id":"media","visible":true},{"id":"kdeconnect","visible":true},{"id":"questions","visible":true},{"id":"calculator","visible":true},{"id":"weather","visible":true},{"id":"prayer","visible":true},{"id":"today","visible":true},{"id":"goals","visible":true},{"id":"intentions","visible":true},{"id":"topics","visible":true},{"id":"ambient","visible":true}]</default>
+      <default>[{"id":"countdown","visible":true},{"id":"clock","visible":true},{"id":"stopwatch","visible":true},{"id":"focus","visible":true},{"id":"calendar","visible":true},{"id":"notes","visible":true},{"id":"mindmap","visible":true},{"id":"dashboard","visible":true},{"id":"progress","visible":true},{"id":"sysmon","visible":true},{"id":"powernet","visible":true},{"id":"brightness","visible":true},{"id":"audio","visible":true},{"id":"media","visible":true},{"id":"mixer","visible":true},{"id":"clipboard","visible":true},{"id":"kdeconnect","visible":true},{"id":"examtimer","visible":true},{"id":"habits","visible":true},{"id":"questions","visible":true},{"id":"calculator","visible":true},{"id":"weather","visible":true},{"id":"prayer","visible":true},{"id":"today","visible":true},{"id":"goals","visible":true},{"id":"intentions","visible":true},{"id":"topics","visible":true},{"id":"ambient","visible":true}]</default>
     </entry>
     <entry name="activeSubject" type="String">
       <default>Matematik</default>
@@ -50,6 +50,15 @@
     </entry>
     <entry name="bookUrl" type="String">
       <default>https://ais-pre-jzl6u2nsumbwphhklaxjn4-435401433926.europe-west2.run.app/book/index.html</default>
+    </entry>
+    <entry name="compactShowProgress" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="compactExtraInfo" type="String">
+      <default>none</default>
+    </entry>
+    <entry name="compactWheelAction" type="String">
+      <default>volume</default>
     </entry>
   </group>
 
@@ -102,6 +111,21 @@
     <entry name="quoteFontSize" type="Int">
       <default>16</default>
     </entry>
+    <entry name="autoDayNightTheme" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="autoDayStartHour" type="Int">
+      <default>7</default>
+    </entry>
+    <entry name="autoNightStartHour" type="Int">
+      <default>20</default>
+    </entry>
+    <entry name="autoDayThemePreset" type="String">
+      <default>system</default>
+    </entry>
+    <entry name="autoNightThemePreset" type="String">
+      <default>obsidian</default>
+    </entry>
   </group>
 
   <group name="Pomodoro">
@@ -137,6 +161,18 @@
     </entry>
     <entry name="examTargetNet" type="Double">
       <default>80</default>
+    </entry>
+    <entry name="autoDndOnFocus" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="autoFocusSound" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="autoBreakDimEnabled" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="autoBreakDimPct" type="Int">
+      <default>25</default>
     </entry>
   </group>
 
@@ -211,7 +247,7 @@
       <default>{}</default>
     </entry>
     <entry name="dashboardLayoutJson" type="String">
-      <default>[{"id":"clock","visible":true,"wPct":50,"hPx":190},{"id":"countdown","visible":true,"wPct":50,"hPx":190},{"id":"today","visible":true,"wPct":33.33,"hPx":270},{"id":"focus","visible":true,"wPct":66.67,"hPx":270},{"id":"calendar","visible":false,"wPct":50,"hPx":270},{"id":"tasks","visible":false,"wPct":50,"hPx":270},{"id":"stopwatch","visible":false,"wPct":50,"hPx":270},{"id":"progress","visible":false,"wPct":50,"hPx":270},{"id":"weather","visible":false,"wPct":50,"hPx":220},{"id":"prayer","visible":false,"wPct":50,"hPx":220},{"id":"calculator","visible":false,"wPct":25,"hPx":320},{"id":"goals","visible":false,"wPct":50,"hPx":270},{"id":"intentions","visible":false,"wPct":50,"hPx":270},{"id":"topics","visible":false,"wPct":50,"hPx":270},{"id":"questions","visible":false,"wPct":50,"hPx":190},{"id":"ambient","visible":false,"wPct":50,"hPx":190},{"id":"sysmon","visible":false,"wPct":50,"hPx":320},{"id":"media","visible":false,"wPct":25,"hPx":320},{"id":"audio","visible":false,"wPct":25,"hPx":320},{"id":"brightness","visible":false,"wPct":25,"hPx":320},{"id":"kdeconnect","visible":false,"wPct":25,"hPx":240}]</default>
+      <default>[{"id":"clock","visible":true,"wPct":50,"hPx":190},{"id":"countdown","visible":true,"wPct":50,"hPx":190},{"id":"today","visible":true,"wPct":33.33,"hPx":270},{"id":"focus","visible":true,"wPct":66.67,"hPx":270},{"id":"calendar","visible":false,"wPct":50,"hPx":270},{"id":"tasks","visible":false,"wPct":50,"hPx":270},{"id":"stopwatch","visible":false,"wPct":50,"hPx":270},{"id":"progress","visible":false,"wPct":50,"hPx":270},{"id":"weather","visible":false,"wPct":50,"hPx":220},{"id":"prayer","visible":false,"wPct":50,"hPx":220},{"id":"calculator","visible":false,"wPct":25,"hPx":320},{"id":"goals","visible":false,"wPct":50,"hPx":270},{"id":"intentions","visible":false,"wPct":50,"hPx":270},{"id":"topics","visible":false,"wPct":50,"hPx":270},{"id":"questions","visible":false,"wPct":50,"hPx":190},{"id":"ambient","visible":false,"wPct":50,"hPx":190},{"id":"sysmon","visible":false,"wPct":50,"hPx":320},{"id":"media","visible":false,"wPct":25,"hPx":320},{"id":"audio","visible":false,"wPct":25,"hPx":320},{"id":"brightness","visible":false,"wPct":25,"hPx":320},{"id":"kdeconnect","visible":false,"wPct":25,"hPx":240},{"id":"mindmap","visible":false,"wPct":100,"hPx":380},{"id":"clipboard","visible":false,"wPct":50,"hPx":290},{"id":"powernet","visible":false,"wPct":50,"hPx":290},{"id":"mixer","visible":false,"wPct":50,"hPx":280},{"id":"examtimer","visible":false,"wPct":50,"hPx":300},{"id":"habits","visible":false,"wPct":50,"hPx":270}]</default>
     </entry>
     <entry name="dashboardProfilesJson" type="String">
       <default>[]</default>
@@ -221,6 +257,21 @@
     </entry>
     <entry name="activeDashboardProfileId" type="String">
       <default>preset_default</default>
+    </entry>
+    <entry name="mindMapJson" type="String">
+      <default>[{"id":"mm_root","parentId":"","title":"Çalışma Haritam","status":"learning","collapsed":false,"noteTitle":""},{"id":"mm_mat","parentId":"mm_root","title":"Matematik","status":"learning","collapsed":false,"noteTitle":""},{"id":"mm_tur","parentId":"mm_mat","title":"Türev &amp; İntegral","status":"review","collapsed":false,"noteTitle":""},{"id":"mm_fen","parentId":"mm_root","title":"Fen Bilimleri","status":"mastered","collapsed":false,"noteTitle":""}]</default>
+    </entry>
+    <entry name="clipboardPinsJson" type="String">
+      <default>[]</default>
+    </entry>
+    <entry name="examStagesJson" type="String">
+      <default>[{"id":"st_1","name":"Türkçe","minutes":40},{"id":"st_2","name":"Sosyal","minutes":20},{"id":"st_3","name":"Matematik","minutes":70},{"id":"st_4","name":"Fen","minutes":35}]</default>
+    </entry>
+    <entry name="habitsJson" type="String">
+      <default>[{"id":"hb_1","name":"20 Paragraf","days":{}},{"id":"hb_2","name":"Günlük Tekrar","days":{}},{"id":"hb_3","name":"2L Su","days":{}}]</default>
+    </entry>
+    <entry name="questionSubjectLogJson" type="String">
+      <default>{}</default>
     </entry>
   </group>
 

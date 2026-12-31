@@ -61,7 +61,17 @@ Item {
     }
 
     Keys.onPressed: function(event) {
+        if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_K) {
+            hud.commandPaletteOpen = !hud.commandPaletteOpen;
+            event.accepted = true;
+            return;
+        }
         if (event.key === Qt.Key_Escape) {
+            if (hud.commandPaletteOpen) {
+                hud.commandPaletteOpen = false;
+                event.accepted = true;
+                return;
+            }
             if (hud.menuCustomizerOpen) {
                 hud.menuCustomizerOpen = false;
                 event.accepted = true;
@@ -84,9 +94,9 @@ Item {
         if (event.modifiers & Qt.KeypadModifier) return;
         var fi = Window.window ? Window.window.activeFocusItem : null;
         if (fi && ("text" in fi) && ("cursorPosition" in fi)) return;
-        if (full.activeTabId === "calculator" && !hud.zenOpen && !hud.shortcutsOpen && !hud.menuCustomizerOpen) return;
+        if (full.activeTabId === "calculator" && !hud.zenOpen && !hud.shortcutsOpen && !hud.menuCustomizerOpen && !hud.commandPaletteOpen) return;
 
-        if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9 && !hud.zenOpen && !hud.shortcutsOpen && !hud.menuCustomizerOpen) {
+        if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9 && !hud.zenOpen && !hud.shortcutsOpen && !hud.menuCustomizerOpen && !hud.commandPaletteOpen) {
             var vis = hud.visibleMenuItems || [];
             var kIdx = event.key - Qt.Key_1;
             if (kIdx < vis.length) {
@@ -97,17 +107,17 @@ Item {
             event.accepted = true;
             return;
         }
-        if (event.key === Qt.Key_Z && !hud.shortcutsOpen && !hud.menuCustomizerOpen) {
+        if (event.key === Qt.Key_Z && !hud.shortcutsOpen && !hud.menuCustomizerOpen && !hud.commandPaletteOpen) {
             hud.zenOpen = !hud.zenOpen;
             event.accepted = true;
             return;
         }
-        if (event.text === "?" && !hud.menuCustomizerOpen) {
+        if (event.text === "?" && !hud.menuCustomizerOpen && !hud.commandPaletteOpen) {
             hud.shortcutsOpen = !hud.shortcutsOpen;
             event.accepted = true;
             return;
         }
-        if (event.key === Qt.Key_Space && (hud.zenOpen || activeTabId === "focus") && !hud.shortcutsOpen && !hud.menuCustomizerOpen) {
+        if (event.key === Qt.Key_Space && (hud.zenOpen || activeTabId === "focus") && !hud.shortcutsOpen && !hud.menuCustomizerOpen && !hud.commandPaletteOpen) {
             hud.toggleFocus();
             event.accepted = true;
             return;
@@ -176,6 +186,33 @@ Item {
                     font.family: "monospace"
                     visible: full.activeTabId !== "clock"
                     Layout.rightMargin: 4
+                }
+
+                // Command Palette button (Ctrl+K)
+                Rectangle {
+                    height: 28
+                    width: cmdLbl.implicitWidth + 14
+                    radius: 7
+                    color: hud.commandPaletteOpen || cmdMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
+                    border.width: 1
+                    border.color: hud.commandPaletteOpen || cmdMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+
+                    Text {
+                        id: cmdLbl
+                        anchors.centerIn: parent
+                        text: "⌘K"
+                        color: hud.commandPaletteOpen ? hud.palette.accent : hud.palette.textSecondary
+                        font.pixelSize: hud.fs(11)
+                        font.bold: true
+                        font.family: "monospace"
+                    }
+                    MouseArea {
+                        id: cmdMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: hud.commandPaletteOpen = !hud.commandPaletteOpen
+                    }
                 }
 
                 // Zen quick button
@@ -506,6 +543,12 @@ Item {
         // Live menu item toggle & reorder overlay
         MenuCustomizerOverlay {
             visible: hud.menuCustomizerOpen
+            hud: full.hud
+        }
+
+        // Ctrl+K Quick Command Palette overlay
+        CommandPaletteOverlay {
+            visible: hud.commandPaletteOpen
             hud: full.hud
         }
     }
