@@ -212,36 +212,148 @@ PlasmoidItem {
     property bool toastVisible: false
     property string lastPrayerAlertKey: ""
 
-    // Shared Calculator state (persists between Dashboard & standalone Calculator tab)
+    // Shared Calculator state (libqalculate/qalc + instant MathEval fallback)
     property string calcExpr: ""
     property string calcResult: "0"
+    property string calcError: ""
+    property string calcWarning: ""
     property var calcHistory: []
-    function evalCalc() {
-        var res = MathEval.evaluate(calcExpr);
-        calcResult = res.ok ? res.value : res.error;
+    property bool qalcAvailable: false
+    property string qalcVersion: ""
+    property bool qalcRatesUpdating: false
+    property bool calcBusy: false
+    property string calcDispatchedExpr: ""
+    property bool calcCommitAfterResult: false
+    property int calcPendingReeval: 0
+
+    readonly property bool calcUseQalc: Plasmoid.configuration.calcUseQalculate !== false
+    readonly property string calcAngleUnit: String(Plasmoid.configuration.calcAngleUnit || "degrees")
+    readonly property string calcApproxMode: String(Plasmoid.configuration.calcApproxMode || "auto")
+    readonly property string calcFractionMode: String(Plasmoid.configuration.calcFractionMode || "auto")
+
+    function pushCalcHistory(exprStr, resStr) {
+        var e = String(exprStr || "").trim();
+        var r = String(resStr || "").trim();
+        if (!e || !r || r === "ERR") return;
+        if (calcHistory.length > 0 && calcHistory[0].expr === e && calcHistory[0].result === r) return;
+        var next = [{ expr: e, result: r }];
+        for (var i = 0; i < calcHistory.length && i < 14; i++) {
+            next.push(calcHistory[i]);
+        }
+        calcHistory = next;
     }
+
+    function runQalcNow(commitHistory) {
+        var trimmed = String(calcExpr || "").trim();
+        if (!trimmed) {
+            calcBusy = false;
+            calcResult = "0";
+            calcError = "";
+            calcWarning = "";
+            calcCommitAfterResult = false;
+            return;
+        }
+        if (!(calcUseQalc && qalcAvailable && calcExec.available)) {
+            var localRes = MathEval.evaluate(trimmed);
+            calcBusy = false;
+            calcWarning = "";
+            if (localRes.ok) {
+                calcResult = localRes.value;
+                calcError = "";
+                if (commitHistory) pushCalcHistory(trimmed, calcResult);
+            } else {
+                calcResult = "ERR";
+                calcError = uiLang === "en" ? "Install libqalculate (qalc) for symbolic math & units" : "Sembolik işlem ve birimler için qalc (libqalculate) gerekli";
+            }
+            return;
+        }
+        calcDispatchedExpr = trimmed;
+        calcCommitAfterResult = Boolean(commitHistory);
+        calcBusy = true;
+        calcExec.run(["qalc", trimmed, calcAngleUnit, calcApproxMode, calcFractionMode]);
+    }
+
+    function evalCalc(immediate, commitHistory) {
+        var trimmed = String(calcExpr || "").trim();
+        if (!trimmed) {
+            calcDebounceTimer.stop();
+            calcBusy = false;
+            calcResult = "0";
+            calcError = "";
+            calcWarning = "";
+            calcCommitAfterResult = false;
+            return;
+        }
+        // Instant zero-latency local preview when expression is pure arithmetic
+        var quick = MathEval.evaluate(trimmed);
+        if (quick.ok && !immediate && calcFractionMode === "auto" && calcApproxMode === "auto") {
+            calcResult = quick.value;
+            calcError = "";
+        }
+        if (immediate || commitHistory) {
+            calcDebounceTimer.stop();
+            runQalcNow(Boolean(commitHistory));
+        } else if (calcUseQalc && qalcAvailable && calcExec.available) {
+            calcDebounceTimer.restart();
+        } else if (!quick.ok) {
+            calcResult = "…";
+        }
+    }
+
+    function setCalcExpr(exprText, immediateEval, commitHistory) {
+        calcExpr = String(exprText || "");
+        evalCalc(Boolean(immediateEval), Boolean(commitHistory));
+    }
+
+    function setCalcAngle(val) {
+        Plasmoid.configuration.calcAngleUnit = String(val || "degrees");
+        if (String(calcExpr || "").trim().length > 0) evalCalc(true, false);
+    }
+
+    function setCalcApprox(val) {
+        Plasmoid.configuration.calcApproxMode = String(val || "auto");
+        if (String(calcExpr || "").trim().length > 0) evalCalc(true, false);
+    }
+
+    function setCalcFraction(val) {
+        Plasmoid.configuration.calcFractionMode = String(val || "auto");
+        if (String(calcExpr || "").trim().length > 0) evalCalc(true, false);
+    }
+
+    function updateCalcRates() {
+        if (!calcExec.available || qalcRatesUpdating) return;
+        qalcRatesUpdating = true;
+        calcExec.run(["qalc-rates"]);
+    }
+
     function appendCalc(tok) {
         if (tok === "AC") {
+            calcDebounceTimer.stop();
             calcExpr = "";
             calcResult = "0";
+            calcError = "";
+            calcWarning = "";
             calcHistory = [];
         } else if (tok === "C") {
+            calcDebounceTimer.stop();
             calcExpr = "";
             calcResult = "0";
+            calcError = "";
+            calcWarning = "";
         } else if (tok === "⌫") {
             calcExpr = calcExpr.slice(0, Math.max(0, calcExpr.length - 1));
-            evalCalc();
-        } else if (tok === "=") {
-            evalCalc();
-            if (calcResult !== "ERR" && calcExpr.length > 0) {
-                var next = [calcExpr + " = " + calcResult];
-                for (var i = 0; i < calcHistory.length && i < 3; i++) next.push(calcHistory[i]);
-                calcHistory = next;
-                calcExpr = calcResult;
+            evalCalc(false, false);
+        } else if (tok === "Ans") {
+            if (calcResult && calcResult !== "ERR" && calcResult !== "…") {
+                var cleanAns = String(calcResult).split("≈")[0].trim();
+                calcExpr += cleanAns;
+                evalCalc(false, false);
             }
+        } else if (tok === "=") {
+            evalCalc(true, true);
         } else {
             calcExpr += tok;
-            evalCalc();
+            evalCalc(false, false);
         }
     }
 
@@ -1212,6 +1324,77 @@ PlasmoidItem {
                 root.menuItems = parsed;
             }
         }
+        function onCalcAngleUnitChanged() { if (root.calcExpr.trim().length > 0) root.evalCalc(true, false); }
+        function onCalcApproxModeChanged() { if (root.calcExpr.trim().length > 0) root.evalCalc(true, false); }
+        function onCalcFractionModeChanged() { if (root.calcExpr.trim().length > 0) root.evalCalc(true, false); }
+        function onCalcUseQalculateChanged() { if (root.calcExpr.trim().length > 0) root.evalCalc(true, false); }
+    }
+
+    SystemExec {
+        id: calcExec
+        onAvailableChanged: {
+            if (available) calcExec.run(["qalc-info"]);
+        }
+        onFinished: function(cmd, stdout) {
+            var isQalcEval = cmd.indexOf("'qalc'") >= 0;
+            if (!stdout) {
+                if (cmd.indexOf("qalc-rates") >= 0) root.qalcRatesUpdating = false;
+                if (isQalcEval) root.calcBusy = false;
+                return;
+            }
+            var d = Format.safeJsonParse(stdout, null);
+            if (!d) {
+                if (isQalcEval) root.calcBusy = false;
+                return;
+            }
+            if (cmd.indexOf("qalc-info") >= 0) {
+                root.qalcAvailable = Boolean(d.available);
+                root.qalcVersion = String(d.version || "");
+                return;
+            }
+            if (cmd.indexOf("qalc-rates") >= 0) {
+                root.qalcRatesUpdating = false;
+                if (d.ok) {
+                    var info = "1 USD = " + (d.usdTry || "?") + (d.eurTry ? (" · 1 EUR = " + d.eurTry) : "");
+                    root.showToast((root.uiLang === "en" ? "Exchange rates updated: " : "Döviz kurları güncellendi: ") + info);
+                    if (root.calcExpr.trim().length > 0) root.evalCalc(true, false);
+                } else {
+                    root.showToast(root.uiLang === "en" ? "Failed to update rates" : "Kurlar güncellenemedi");
+                }
+                return;
+            }
+            if (isQalcEval) {
+                if (root.calcDispatchedExpr && cmd.indexOf(calcExec.shellQuote(root.calcDispatchedExpr)) < 0) {
+                    return;
+                }
+                root.calcBusy = false;
+                if (d.ok) {
+                    root.calcResult = String(d.result || "0");
+                    root.calcError = "";
+                    root.calcWarning = (d.warnings && d.warnings.length > 0) ? String(d.warnings[0]) : "";
+                    if (root.calcCommitAfterResult) {
+                        root.pushCalcHistory(root.calcDispatchedExpr, root.calcResult);
+                        root.calcCommitAfterResult = false;
+                    }
+                } else {
+                    root.calcCommitAfterResult = false;
+                    var fb = MathEval.evaluate(root.calcDispatchedExpr);
+                    if (fb.ok) {
+                        root.calcResult = fb.value;
+                        root.calcError = "";
+                    } else {
+                        root.calcError = String(d.error || "Hata");
+                    }
+                }
+            }
+        }
+    }
+
+    Timer {
+        id: calcDebounceTimer
+        interval: 180
+        repeat: false
+        onTriggered: root.runQalcNow(false)
     }
 
     // 1-second main ticker

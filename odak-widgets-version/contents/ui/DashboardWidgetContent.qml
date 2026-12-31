@@ -197,80 +197,12 @@ Item {
         }
     }
 
-    // 4. CALCULATOR
+    // 4. CALCULATOR (libqalculate + Numpad)
     Component {
         id: compCalculator
-        ColumnLayout {
-            id: calcRoot
+        CalculatorWidget {
             anchors.fill: parent
-            anchors.margins: height < 230 ? 8 : 12
-            spacing: height < 230 ? 4 : 6
-            Text { text: hud.tr("CALC"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
-            Rectangle {
-                Layout.fillWidth: true; height: calcRoot.height < 230 ? 34 : 46; radius: 8; color: hud.palette.rowAlt
-                RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 6
-                    Text { text: hud.calcExpr || " "; color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.family: "monospace"; elide: Text.ElideLeft; Layout.fillWidth: true }
-                    Text { text: hud.calcResult; color: hud.palette.accent; font.pixelSize: hud.fs(calcRoot.height < 230 ? 16 : 22); font.bold: true; font.family: "monospace" }
-                    Rectangle {
-                        width: 28; height: 26; radius: 5
-                        color: hud.palette.buttonBg
-                        Text { anchors.centerIn: parent; text: "⌫"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(12) }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.appendCalc("⌫") }
-                    }
-                }
-            }
-            RowLayout {
-                visible: Plasmoid.configuration.calcShowHistory !== false && hud.calcHistory.length > 0 && calcRoot.height >= 250
-                Layout.fillWidth: true
-                spacing: 8
-                Repeater {
-                    model: hud.calcHistory
-                    delegate: Text { required property string modelData; text: modelData; color: hud.palette.textMuted; font.pixelSize: hud.fs(11); font.family: "monospace" }
-                }
-            }
-            GridLayout {
-                Layout.fillWidth: true; Layout.fillHeight: true
-                columns: 4; columnSpacing: 5; rowSpacing: 5
-                Repeater {
-                    model: [
-                        { t: "C",  k: "clr" }, { t: "÷", k: "op" }, { t: "×", k: "op" }, { t: "AC", k: "clr" },
-                        { t: "7",  k: "num" }, { t: "8", k: "num" }, { t: "9", k: "num" }, { t: "−",  k: "op" },
-                        { t: "4",  k: "num" }, { t: "5", k: "num" }, { t: "6", k: "num" }, { t: "+",  k: "op" },
-                        { t: "1",  k: "num" }, { t: "2", k: "num" }, { t: "3", k: "num" }, { t: "=",  k: "eq", rs: 2 },
-                        { t: "0",  k: "num", cs: 2 }, { t: ",", k: "num" }
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: modelData.cs || 1
-                        Layout.preferredHeight: modelData.rs || 1
-                        Layout.minimumWidth: 0
-                        Layout.minimumHeight: 22
-                        Layout.columnSpan: modelData.cs || 1
-                        Layout.rowSpan: modelData.rs || 1
-                        radius: 6
-                        color: modelData.k === "eq" ? hud.palette.accent
-                             : modelData.k === "clr" ? Qt.rgba(0.9, 0.25, 0.25, 0.22)
-                             : modelData.k === "op" ? Theme.rgba(hud.palette.accent, 0.14)
-                             : hud.palette.buttonBg
-                        border.width: modelData.k === "op" ? 1 : 0
-                        border.color: Theme.rgba(hud.palette.accent, 0.30)
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData.t
-                            color: modelData.k === "eq" ? hud.palette.onAccent
-                                 : modelData.k === "op" ? hud.palette.accent
-                                 : hud.palette.textPrimary
-                            font.pixelSize: hud.fs(calcRoot.height < 230 ? 13 : 17)
-                            font.bold: true
-                            font.family: "monospace"
-                        }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.appendCalc(modelData.t) }
-                    }
-                }
-            }
+            hud: widgetHost.hud
         }
     }
 

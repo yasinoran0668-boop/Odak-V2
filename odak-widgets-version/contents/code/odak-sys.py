@@ -14,6 +14,9 @@ Provides safe JSON endpoints for Dashboard cards:
   power-theme <dark|light>      -> Switch Breeze Dark / Light scheme
   kdeconnect                    -> Paired/reachable KDE Connect devices
   kdeconnect-ring <device_id>   -> Ring phone via Find My Phone
+  qalc-info                     -> Check libqalculate (qalc) availability/version
+  qalc <expr> [angle] [appr] [frac] -> Evaluate via libqalculate (with TR aliases)
+  qalc-rates                    -> Update exchange rates via qalc -e
   launch <key>                  -> Launch whitelisted KDE tool
 """
 
@@ -1417,6 +1420,209 @@ def cmd_kdeconnect_ring(dev_id):
     return {"ok": True}
 
 
+def _strip_ansi(s):
+    return re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", str(s or ""))
+
+
+def _normalize_tr_qalc_expr(raw):
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    s = (
+        s.replace("×", "*")
+        .replace("÷", "/")
+        .replace("−", "-")
+        .replace("–", "-")
+        .replace("π", "pi")
+        .replace("√", "sqrt")
+        .replace("²", "^2")
+        .replace("³", "^3")
+        .replace("→", " to ")
+        .replace("->", " to ")
+    )
+    # Temperature symbols before bare degree sign
+    s = re.sub(r"°\s*C\b", " degC", s, flags=re.IGNORECASE)
+    s = re.sub(r"°\s*F\b", " degF", s, flags=re.IGNORECASE)
+    s = re.sub(r"°", " deg", s)
+
+    # Turkish decimal commas (3,14 -> 3.14), then remaining commas -> semicolons for qalc args
+    s = re.sub(r"(\d),(\d)", r"\1.\2", s)
+    s = s.replace(",", ";")
+
+    # Turkish math/CAS function names (word boundary safe, case-insensitive)
+    fn_map = [
+        (r"\btürev\b|\bturev\b", "diff"),
+        (r"\bintegral\b", "integrate"),
+        (r"\bçöz\b|\bcoz\b|\bdenklem\b", "solve"),
+        (r"\bçarpan\b|\bcarpan\b", "factor"),
+        (r"\bsadeleştir\b|\bsadelestir\b", "simplify"),
+        (r"\bgenişlet\b|\bgenislet\b", "expand"),
+        (r"\bkök\b|\bkok\b|\bkarekök\b|\bkarekok\b", "sqrt"),
+        (r"\bküpkök\b|\bkupkok\b", "cbrt"),
+        (r"\bmutlak\b", "abs"),
+        (r"\byuvarla\b", "round"),
+        (r"\btavan\b", "ceil"),
+        (r"\btaban\b", "floor"),
+        (r"\bfaktöriyel\b|\bfaktoriyel\b", "factorial"),
+        (r"\bkombinasyon\b", "comb"),
+        (r"\bpermütasyon\b|\bpermutasyon\b", "perm"),
+        (r"\bebob\b", "gcd"),
+        (r"\bekok\b", "lcm"),
+        (r"\btoplam\b", "sum"),
+        (r"\bortalama\b|\bort\b", "mean"),
+    ]
+    for pat, repl in fn_map:
+        s = re.sub(pat, repl, s, flags=re.IGNORECASE)
+
+    # Turkish conversion keywords & common units
+    s = re.sub(r"\b(kaç|kac|olarak|çevir|cevir)\b", "to", s, flags=re.IGNORECASE)
+    unit_map = [
+        (r"\bkm/sa\b|\bkm/saat\b", "km/h"),
+        (r"\bm/sn\b", "m/s"),
+        (r"\bsaat\b", "h"),
+        (r"\bdakika\b|\bdk\b", "min"),
+        (r"\bsaniye\b|\bsn\b", "s"),
+        (r"\bmil\b", "mile"),
+        (r"\binç\b|\binc\b", "inch"),
+        (r"\blibre\b", "lb"),
+        (r"\bons\b", "oz"),
+        (r"\bderece\b", "deg"),
+        (r"\bradyan\b", "rad"),
+        (r"\bgram\b", "g"),
+        (r"\blitre\b", "L"),
+        (r"\bTL\b", "TRY"),
+    ]
+    for pat, repl in unit_map:
+        s = re.sub(pat, repl, s, flags=re.IGNORECASE)
+
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def cmd_qalc_info():
+    qalc_bin = shutil.which("qalc")
+    if not qalc_bin:
+        return {"ok": True, "available": False, "version": ""}
+    rc, out = run_cmd([qalc_bin, "--version"], timeout=1.5)
+    ver = out.splitlines()[0].strip() if rc == 0 and out else ""
+    return {"ok": True, "available": True, "version": ver}
+
+
+def cmd_qalc(expr, angle="degrees", approx="auto", frac="auto"):
+    qalc_bin = shutil.which("qalc")
+    if not qalc_bin:
+        return {"ok": False, "available": False, "error": "qalc not installed"}
+
+    cleaned = _normalize_tr_qalc_expr(expr)
+    if not cleaned:
+        return {"ok": True, "available": True, "expr": "", "result": "0", "warnings": []}
+    if len(cleaned) > 400:
+        return {"ok": False, "available": True, "error": "İfade çok uzun"}
+
+    angle_map = {
+        "degrees": "degrees",
+        "radians": "radians",
+        "gradians": "gradians",
+        "none": "none",
+    }
+    appr_map = {
+        "auto": "auto",
+        "exact": "exact",
+        "approximate": "approximate",
+        "dual": "dual",
+    }
+    frac_map = {
+        "auto": "auto",
+        "off": "off",
+        "on": "on",
+        "exact": "exact",
+        "mixed": "mixed",
+        "long": "long",
+        "dual": "dual",
+    }
+    ang_val = angle_map.get(str(angle or "").lower(), "degrees")
+    appr_val = appr_map.get(str(approx or "").lower(), "auto")
+    frac_val = frac_map.get(str(frac or "").lower(), "auto")
+
+    env = os.environ.copy()
+    env["NO_COLOR"] = "1"
+    env["TERM"] = "dumb"
+
+    args = [
+        qalc_bin,
+        "-t",
+        "+u8",
+        "-s", f"angle {ang_val}",
+        "-s", f"approximation {appr_val}",
+        "-s", f"fractions {frac_val}",
+        "--",
+        cleaned,
+    ]
+    try:
+        res = subprocess.run(
+            args,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=3.0,
+            env=env,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "available": True, "expr": cleaned, "error": "Zaman aşımı"}
+    except Exception as e:
+        return {"ok": False, "available": True, "expr": cleaned, "error": str(e)}
+
+    stdout_lines = [_strip_ansi(ln).strip() for ln in res.stdout.splitlines() if _strip_ansi(ln).strip()]
+    stderr_lines = [_strip_ansi(ln).strip() for ln in res.stderr.splitlines() if _strip_ansi(ln).strip()]
+
+    result_txt = " ".join(stdout_lines).strip()
+    if not result_txt and stderr_lines:
+        return {
+            "ok": False,
+            "available": True,
+            "expr": cleaned,
+            "error": stderr_lines[0],
+            "warnings": stderr_lines,
+        }
+    return {
+        "ok": res.returncode == 0 and bool(result_txt),
+        "available": True,
+        "expr": cleaned,
+        "result": result_txt or "ERR",
+        "warnings": stderr_lines,
+        "error": "" if result_txt else "Hesaplanamadı",
+    }
+
+
+def cmd_qalc_rates():
+    qalc_bin = shutil.which("qalc")
+    if not qalc_bin:
+        return {"ok": False, "available": False, "error": "qalc not installed"}
+    env = os.environ.copy()
+    env["NO_COLOR"] = "1"
+    env["TERM"] = "dumb"
+    try:
+        res = subprocess.run(
+            [qalc_bin, "-e", "-t", "+u8", "--", "1 USD to TRY"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=8.0,
+            env=env,
+            check=False,
+        )
+        usd_try = _strip_ansi(res.stdout).strip()
+        _, eur_try = run_cmd([qalc_bin, "-t", "+u8", "--", "1 EUR to TRY"], timeout=2.0)
+        return {
+            "ok": res.returncode == 0,
+            "available": True,
+            "usdTry": usd_try,
+            "eurTry": _strip_ansi(eur_try).strip(),
+        }
+    except Exception as e:
+        return {"ok": False, "available": True, "error": str(e)}
+
+
 def cmd_launch(key):
     mapping = {
         "sysmon": ["plasma-systemmonitor"],
@@ -1482,6 +1688,15 @@ def main():
         out = cmd_kdeconnect()
     elif c == "kdeconnect-ring" and len(argv) >= 2:
         out = cmd_kdeconnect_ring(argv[1])
+    elif c == "qalc-info":
+        out = cmd_qalc_info()
+    elif c == "qalc" and len(argv) >= 2:
+        ang = argv[2] if len(argv) >= 3 else "degrees"
+        app = argv[3] if len(argv) >= 4 else "auto"
+        frc = argv[4] if len(argv) >= 5 else "auto"
+        out = cmd_qalc(argv[1], angle=ang, approx=app, frac=frc)
+    elif c == "qalc-rates":
+        out = cmd_qalc_rates()
     elif c == "launch" and len(argv) >= 2:
         out = cmd_launch(argv[1])
     else:

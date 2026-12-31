@@ -315,6 +315,18 @@
     <entry name="calcShowHistory" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="calcUseQalculate" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="calcAngleUnit" type="String">
+      <default>degrees</default>
+    </entry>
+    <entry name="calcApproxMode" type="String">
+      <default>auto</default>
+    </entry>
+    <entry name="calcFractionMode" type="String">
+      <default>auto</default>
+    </entry>
     <entry name="questionsShowQuickButtons" type="Bool">
       <default>true</default>
     </entry>

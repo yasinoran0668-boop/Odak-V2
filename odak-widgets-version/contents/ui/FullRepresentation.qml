@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 import org.kde.plasma.plasmoid
 import "../code/Theme.js" as Theme
 
@@ -78,8 +79,12 @@ Item {
             }
             return;
         }
-        // Ignore shortcuts with Ctrl/Alt/Meta modifiers
+        // Ignore shortcuts with Ctrl/Alt/Meta modifiers, Numpad keys, editable text inputs, or dedicated Calculator view
         if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return;
+        if (event.modifiers & Qt.KeypadModifier) return;
+        var fi = Window.window ? Window.window.activeFocusItem : null;
+        if (fi && ("text" in fi) && ("cursorPosition" in fi)) return;
+        if (full.activeTabId === "calculator" && !hud.zenOpen && !hud.shortcutsOpen && !hud.menuCustomizerOpen) return;
 
         if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9 && !hud.zenOpen && !hud.shortcutsOpen && !hud.menuCustomizerOpen) {
             var vis = hud.visibleMenuItems || [];

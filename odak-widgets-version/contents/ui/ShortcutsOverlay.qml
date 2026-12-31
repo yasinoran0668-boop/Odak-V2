@@ -58,6 +58,7 @@ Rectangle {
             Repeater {
                 model: [
                     { k: "1 – 9", d: hud.uiLang === "en" ? "Switch between visible menu items" : "Görünür menü öğeleri arasında geçiş yap" },
+                    { k: "Numpad / Enter", d: hud.uiLang === "en" ? "Type & evaluate in Calculator (0-9, +-*/, Del)" : "Hesap Makinesinde tuşla ve hesapla (0-9, +-*/, Del)" },
                     { k: "Z", d: hud.uiLang === "en" ? "Toggle Zen Focus mode" : "Zen Odak modunu aç/kapat" },
                     { k: "Space", d: hud.uiLang === "en" ? "Start / pause focus timer (Focus or Zen)" : "Odak sayacını başlat / duraklat (Odak veya Zen)" },
                     { k: "?", d: hud.uiLang === "en" ? "Show keyboard shortcuts" : "Kısayol rehberini aç/kapat" },
