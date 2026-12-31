@@ -28,13 +28,19 @@ Item {
         onTriggered: view.resetArmed = false
     }
 
+    readonly property int blockMaxW: Math.max(480, Math.min(920, Math.round(width * 0.78)))
+    readonly property int pomoPx: Math.max(52, Math.min(112, Math.round(Math.min(width / 10, height / 3.4))))
+    readonly property int freePx: Math.max(36, Math.min(78, Math.round(Math.min(width / 14, height / 4.2))))
+
     ColumnLayout {
         anchors.fill: parent
-        spacing: 8
+        spacing: 10
 
         // Mode switch (Serbest / Pomodoro)
         RowLayout {
             Layout.fillWidth: true
+            Layout.maximumWidth: view.blockMaxW
+            Layout.alignment: Qt.AlignHCenter
             spacing: 6
 
             Repeater {
@@ -47,7 +53,7 @@ Item {
                     readonly property bool sel: view.isPomodoro === modelData.pomo
 
                     Layout.fillWidth: true
-                    height: 28
+                    height: 30
                     radius: 7
                     color: sel ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.buttonBg
                     border.width: 1
@@ -57,7 +63,7 @@ Item {
                         anchors.centerIn: parent
                         text: hud.tr(modelData.key)
                         color: sel ? hud.palette.accent : hud.palette.textSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                         font.bold: true
                         font.letterSpacing: 1
                     }
@@ -74,7 +80,9 @@ Item {
         // Subject selector strip + inline "+ Ders"
         Flow {
             Layout.fillWidth: true
-            spacing: 4
+            Layout.maximumWidth: view.blockMaxW
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 5
 
             Repeater {
                 model: hud.subjectsList
@@ -82,9 +90,9 @@ Item {
                     required property string modelData
                     readonly property bool active: Plasmoid.configuration.activeSubject === modelData
 
-                    height: 22
+                    height: 24
                     width: subjLabel.implicitWidth + 16
-                    radius: 11
+                    radius: 12
                     color: active ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.buttonBg
                     border.width: 1
                     border.color: active ? hud.palette.accent : hud.palette.cardBorder
@@ -94,7 +102,7 @@ Item {
                         anchors.centerIn: parent
                         text: modelData
                         color: active ? hud.palette.accent : hud.palette.textSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                         font.bold: active
                     }
 
@@ -107,9 +115,9 @@ Item {
             }
 
             Rectangle {
-                height: 22
+                height: 24
                 width: plusSubjLbl.implicitWidth + 14
-                radius: 11
+                radius: 12
                 color: hud.palette.subCardBg
                 border.width: 1
                 border.color: hud.palette.cardBorder
@@ -120,7 +128,7 @@ Item {
                     anchors.centerIn: parent
                     text: "+ " + hud.tr("ADD_SUBJECT")
                     color: hud.palette.textMuted
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -135,11 +143,11 @@ Item {
             QQC2.TextField {
                 id: newSubjField
                 visible: view.addingSubject
-                width: 116
+                width: 124
                 height: 24
                 placeholderText: hud.tr("SUBJECT")
                 color: hud.palette.textPrimary
-                font.pixelSize: 10
+                font.pixelSize: 11
                 background: Rectangle {
                     radius: 10
                     color: hud.palette.rowAlt
@@ -161,16 +169,18 @@ Item {
         Rectangle {
             visible: view.isPomodoro
             Layout.fillWidth: true
+            Layout.maximumWidth: view.blockMaxW
+            Layout.alignment: Qt.AlignHCenter
             Layout.fillHeight: true
-            radius: 10
+            radius: 12
             color: hud.palette.subCardBg
             border.width: 1
             border.color: !view.isIdle ? hud.palette.accent : hud.palette.cardBorder
 
             ColumnLayout {
                 anchors.centerIn: parent
-                width: parent.width - 32
-                spacing: 8
+                width: parent.width - 40
+                spacing: 10
 
                 Text {
                     Layout.alignment: Qt.AlignHCenter
@@ -178,16 +188,16 @@ Item {
                         : hud.pomoBreakIsLong ? hud.tr("LONG BREAK") : hud.tr("SHORT BREAK"))
                         + " · " + (view.isIdle ? (hud.pomoPhaseMs > 0 ? hud.tr("PAUSED") : hud.tr("READY")) : hud.tr("RUNNING"))
                     color: hud.palette.accent
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                     font.bold: true
-                    font.letterSpacing: 1.2
+                    font.letterSpacing: 1.4
                 }
 
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: hud.wbPhaseRemaining
                     color: !view.isIdle ? hud.palette.accent : hud.palette.textPrimary
-                    font.pixelSize: 52
+                    font.pixelSize: view.pomoPx
                     font.bold: true
                     font.family: "monospace"
                 }
@@ -199,9 +209,9 @@ Item {
                         model: view.perSet
                         delegate: Rectangle {
                             required property int index
-                            width: 8
-                            height: 8
-                            radius: 4
+                            width: 9
+                            height: 9
+                            radius: 5
                             color: index < view.sessionsDone ? hud.palette.accent : hud.palette.rowAlt
                             border.width: 1
                             border.color: index < view.sessionsDone ? hud.palette.accent : hud.palette.cardBorder
@@ -211,7 +221,7 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 5
+                    height: 6
                     radius: 3
                     color: hud.palette.rowAlt
                     clip: true
@@ -230,8 +240,10 @@ Item {
         RowLayout {
             visible: !view.isPomodoro
             Layout.fillWidth: true
+            Layout.maximumWidth: view.blockMaxW
+            Layout.alignment: Qt.AlignHCenter
             Layout.fillHeight: true
-            spacing: 8
+            spacing: 10
 
             Repeater {
                 model: [
@@ -242,27 +254,27 @@ Item {
                     required property var modelData
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 10
+                    radius: 12
                     color: hud.palette.subCardBg
                     border.width: 1
                     border.color: modelData.act ? hud.palette.accent : hud.palette.cardBorder
 
                     ColumnLayout {
                         anchors.centerIn: parent
-                        spacing: 6
+                        spacing: 8
                         Text {
                             Layout.alignment: Qt.AlignHCenter
                             text: hud.tr(modelData.key)
                             color: modelData.act ? hud.palette.accent : hud.palette.textMuted
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                             font.bold: true
-                            font.letterSpacing: 1.4
+                            font.letterSpacing: 1.6
                         }
                         Text {
                             Layout.alignment: Qt.AlignHCenter
                             text: Format.formatHms(modelData.ms)
                             color: modelData.act ? hud.palette.accent : hud.palette.textPrimary
-                            font.pixelSize: 34
+                            font.pixelSize: view.freePx
                             font.bold: true
                             font.family: "monospace"
                         }
@@ -274,7 +286,9 @@ Item {
         // Control buttons (+ Zen button)
         RowLayout {
             Layout.fillWidth: true
-            spacing: 6
+            Layout.maximumWidth: view.blockMaxW
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 8
 
             Rectangle {
                 Layout.fillWidth: true
@@ -384,7 +398,9 @@ Item {
         // Totals footer
         Rectangle {
             Layout.fillWidth: true
-            height: 26
+            Layout.maximumWidth: view.blockMaxW
+            Layout.alignment: Qt.AlignHCenter
+            height: 28
             radius: 7
             color: hud.palette.subCardBg
             border.width: 1

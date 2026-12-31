@@ -10,17 +10,20 @@ Item {
     required property var hud
     readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
     property bool showAddGoal: false
+    readonly property int flipSize: Math.max(58, Math.min(132, Math.round(Math.min(width / 10.5, height / 3.0))))
+    readonly property int plainSize: Math.max(44, Math.min(108, Math.round(Math.min(width / 11, height / 3.2))))
+    readonly property int barMaxW: Math.max(480, Math.min(920, Math.round(width * 0.72)))
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 10
+        spacing: 14
 
         Item { Layout.fillHeight: true }
 
         // Main Flip / Plain countdown
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 12
+            spacing: Math.max(12, Math.round(view.flipSize * 0.22))
 
             Repeater {
                 model: [
@@ -31,12 +34,12 @@ Item {
                 ]
                 delegate: ColumnLayout {
                     required property var modelData
-                    spacing: 6
+                    spacing: 8
                     Layout.alignment: Qt.AlignHCenter
 
                     RowLayout {
                         visible: view.useFlip
-                        spacing: 4
+                        spacing: Math.max(4, Math.round(view.flipSize * 0.08))
                         Layout.alignment: Qt.AlignHCenter
 
                         Repeater {
@@ -44,7 +47,7 @@ Item {
                             delegate: FlipDigit {
                                 required property int index
                                 digit: String(modelData.val)[index]
-                                cardSize: 60
+                                cardSize: view.flipSize
                                 cardBg: hud.palette.flipBg
                                 textColor: modelData.hi ? hud.palette.accent : hud.palette.flipText
                                 accentBorder: modelData.hi ? Theme.rgba(hud.palette.accent, 0.45) : "transparent"
@@ -56,7 +59,7 @@ Item {
                         visible: !view.useFlip
                         text: modelData.val
                         color: modelData.hi ? hud.palette.accent : hud.palette.textPrimary
-                        font.pixelSize: 44
+                        font.pixelSize: view.plainSize
                         font.bold: true
                         font.family: "monospace"
                         Layout.alignment: Qt.AlignHCenter
@@ -65,9 +68,9 @@ Item {
                     Text {
                         text: hud.tr(modelData.key)
                         color: modelData.hi ? hud.palette.accent : hud.palette.textMuted
-                        font.pixelSize: 10
+                        font.pixelSize: view.flipSize >= 96 ? 12 : 10
                         font.bold: true
-                        font.letterSpacing: 1.2
+                        font.letterSpacing: 1.5
                         Layout.alignment: Qt.AlignHCenter
                     }
                 }
@@ -78,9 +81,9 @@ Item {
         ColumnLayout {
             visible: Boolean(Plasmoid.configuration.showProgress)
             Layout.fillWidth: true
-            Layout.maximumWidth: 560
+            Layout.maximumWidth: view.barMaxW
             Layout.alignment: Qt.AlignHCenter
-            spacing: 4
+            spacing: 5
 
             RowLayout {
                 Layout.fillWidth: true
@@ -89,13 +92,13 @@ Item {
                         ? hud.tr("TARGET_REACHED")
                         : (Plasmoid.configuration.startTimestamp + " → " + Plasmoid.configuration.targetTimestamp)
                     color: hud.palette.textMuted
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                     Layout.fillWidth: true
                 }
                 Text {
                     text: hud.countdown.percent
                     color: hud.palette.accent
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     font.bold: true
                     font.family: "monospace"
                 }
@@ -103,8 +106,8 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 6
-                radius: 3
+                height: 7
+                radius: 4
                 color: hud.palette.rowAlt
                 clip: true
 
@@ -113,7 +116,7 @@ Item {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: Math.max(4, parent.width * hud.countdown.ratio)
-                    radius: 3
+                    radius: 4
                     color: hud.palette.accent
                 }
             }
@@ -122,9 +125,9 @@ Item {
         // Multi-goal countdown strip
         Rectangle {
             Layout.fillWidth: true
-            Layout.maximumWidth: 680
+            Layout.maximumWidth: view.barMaxW
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredHeight: view.showAddGoal ? 114 : (hud.goalsList.length > 0 ? 74 : 36)
+            Layout.preferredHeight: view.showAddGoal ? 118 : (hud.goalsList.length > 0 ? 78 : 38)
             radius: 10
             color: hud.palette.subCardBg
             border.width: 1

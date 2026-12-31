@@ -224,17 +224,17 @@ Item {
                                     color: modelData.isOfficial ? "#F87171"
                                          : sel ? hud.palette.accent
                                          : hud.palette.textPrimary
-                                    font.pixelSize: 11
+                                    font.pixelSize: 13
                                     font.bold: modelData.isToday || sel || modelData.isOfficial
                                 }
 
                                 RowLayout {
                                     Layout.alignment: Qt.AlignHCenter
-                                    spacing: 2
+                                    spacing: 3
                                     visible: modelData.isOfficial || modelData.isSpecial || modelData.hasEvent
-                                    Rectangle { visible: modelData.isOfficial; width: 4; height: 4; radius: 2; color: "#EF4444" }
-                                    Rectangle { visible: modelData.isSpecial; width: 4; height: 4; radius: 2; color: "#F5A623" }
-                                    Rectangle { visible: modelData.hasEvent; width: 4; height: 4; radius: 2; color: hud.palette.accent }
+                                    Rectangle { visible: modelData.isOfficial; width: 5; height: 5; radius: 3; color: "#EF4444" }
+                                    Rectangle { visible: modelData.isSpecial; width: 5; height: 5; radius: 3; color: "#F5A623" }
+                                    Rectangle { visible: modelData.hasEvent; width: 5; height: 5; radius: 3; color: hud.palette.accent }
                                 }
                             }
 
@@ -251,7 +251,9 @@ Item {
 
         // Right: Selected day details & custom event form
         Rectangle {
-            Layout.preferredWidth: 230
+            Layout.fillWidth: false
+            Layout.minimumWidth: 230
+            Layout.preferredWidth: 270
             Layout.fillHeight: true
             radius: 10
             color: hud.palette.subCardBg

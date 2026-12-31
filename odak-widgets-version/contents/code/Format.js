@@ -165,6 +165,13 @@ function weekdayName(lang, idx) {
     return arr[idx % 7] || "";
 }
 
+function weekdayShort(lang, idx) {
+    var tr = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
+    var en = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var arr = lang === "en" ? en : tr;
+    return arr[idx % 7] || "";
+}
+
 function weekdayShortMon(lang) {
     if (lang === "en") return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     return ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];

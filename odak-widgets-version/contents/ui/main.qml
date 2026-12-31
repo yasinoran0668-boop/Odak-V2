@@ -97,6 +97,117 @@ PlasmoidItem {
     property bool prayerLoading: false
     property int prayerTick: 0
 
+    // Customizable Dashboard layout (order, visibility, half/full width)
+    readonly property var defaultDashboardLayout: [
+        { id: "today", visible: true, full: false },
+        { id: "questions", visible: true, full: false },
+        { id: "weather", visible: true, full: false },
+        { id: "prayer", visible: true, full: false },
+        { id: "intentions", visible: true, full: false },
+        { id: "calculator", visible: true, full: false },
+        { id: "topics", visible: true, full: false },
+        { id: "goals", visible: true, full: false }
+    ]
+    property var dashboardLayout: normalizeDashboardLayout(
+        Format.safeJsonParse(Plasmoid.configuration.dashboardLayoutJson, defaultDashboardLayout)
+    )
+
+    function normalizeDashboardLayout(raw) {
+        var defs = defaultDashboardLayout;
+        var out = [];
+        var seen = {};
+        var i;
+        if (Array.isArray(raw)) {
+            for (i = 0; i < raw.length; i++) {
+                var item = raw[i];
+                if (!item || !item.id || seen[item.id]) continue;
+                var valid = false;
+                for (var j = 0; j < defs.length; j++) {
+                    if (defs[j].id === item.id) { valid = true; break; }
+                }
+                if (!valid) continue;
+                seen[item.id] = true;
+                out.push({
+                    id: String(item.id),
+                    visible: item.visible !== false,
+                    full: Boolean(item.full)
+                });
+            }
+        }
+        for (i = 0; i < defs.length; i++) {
+            if (!seen[defs[i].id]) {
+                out.push({ id: defs[i].id, visible: true, full: false });
+            }
+        }
+        return out;
+    }
+
+    function saveDashboardLayout(next) {
+        dashboardLayout = next;
+        Plasmoid.configuration.dashboardLayoutJson = JSON.stringify(next);
+    }
+
+    function setDashboardWidgetVisible(id, vis) {
+        var next = [];
+        for (var i = 0; i < dashboardLayout.length; i++) {
+            var w = dashboardLayout[i];
+            next.push({
+                id: w.id,
+                visible: w.id === id ? Boolean(vis) : w.visible,
+                full: w.full
+            });
+        }
+        saveDashboardLayout(next);
+    }
+
+    function toggleDashboardWidgetFull(id) {
+        var next = [];
+        for (var i = 0; i < dashboardLayout.length; i++) {
+            var w = dashboardLayout[i];
+            next.push({
+                id: w.id,
+                visible: w.visible,
+                full: w.id === id ? !w.full : w.full
+            });
+        }
+        saveDashboardLayout(next);
+    }
+
+    function moveDashboardWidget(id, delta) {
+        var visIdx = [];
+        var i;
+        for (i = 0; i < dashboardLayout.length; i++) {
+            if (dashboardLayout[i].visible) visIdx.push(i);
+        }
+        var targetRaw = -1;
+        for (i = 0; i < dashboardLayout.length; i++) {
+            if (dashboardLayout[i].id === id) { targetRaw = i; break; }
+        }
+        var posInVis = visIdx.indexOf(targetRaw);
+        if (posInVis < 0) return;
+        var swapPos = posInVis + delta;
+        if (swapPos < 0 || swapPos >= visIdx.length) return;
+        var next = dashboardLayout.slice();
+        var a = visIdx[posInVis];
+        var b = visIdx[swapPos];
+        var tmp = next[a];
+        next[a] = next[b];
+        next[b] = tmp;
+        saveDashboardLayout(next);
+    }
+
+    function resetDashboardLayout() {
+        var next = [];
+        for (var i = 0; i < defaultDashboardLayout.length; i++) {
+            next.push({
+                id: defaultDashboardLayout[i].id,
+                visible: true,
+                full: false
+            });
+        }
+        saveDashboardLayout(next);
+    }
+
     // Helper for translation
     function tr(key) {
         return Format.tr(uiLang, key);
@@ -104,8 +215,11 @@ PlasmoidItem {
 
     function openExternal(url) {
         var clean = String(url || "").trim();
-        if (clean.indexOf("https://") === 0 || clean.indexOf("http://") === 0) {
+        if (!clean) return;
+        if (clean.indexOf("https://") === 0 || clean.indexOf("http://") === 0 || clean.indexOf("file://") === 0) {
             Qt.openUrlExternally(clean);
+        } else if (clean.indexOf("/") === 0) {
+            Qt.openUrlExternally("file://" + clean);
         }
     }
 

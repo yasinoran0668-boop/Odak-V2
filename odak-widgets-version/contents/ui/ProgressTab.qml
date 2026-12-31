@@ -38,7 +38,7 @@ Item {
             weekQ += Number(hud.questionLogMap[k]) || 0;
             if (sec > maxSec) maxSec = sec;
             arr.push({
-                label: Format.weekdayName(hud.uiLang, d.getDay()).slice(0, 3),
+                label: Format.weekdayShort(hud.uiLang, d.getDay()),
                 sec: sec,
                 isToday: (i === 0)
             });

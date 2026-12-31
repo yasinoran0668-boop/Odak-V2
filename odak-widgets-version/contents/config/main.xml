@@ -177,5 +177,8 @@
     <entry name="prayerCacheJson" type="String">
       <default>{}</default>
     </entry>
+    <entry name="dashboardLayoutJson" type="String">
+      <default>[{"id":"today","visible":true,"full":false},{"id":"questions","visible":true,"full":false},{"id":"weather","visible":true,"full":false},{"id":"prayer","visible":true,"full":false},{"id":"intentions","visible":true,"full":false},{"id":"calculator","visible":true,"full":false},{"id":"topics","visible":true,"full":false},{"id":"goals","visible":true,"full":false}]</default>
+    </entry>
   </group>
 </kcfg>

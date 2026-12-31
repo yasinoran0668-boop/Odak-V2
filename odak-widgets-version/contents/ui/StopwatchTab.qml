@@ -14,15 +14,20 @@ Item {
         onTriggered: view.resetArmed = false
     }
 
+    readonly property int displayPx: Math.max(46, Math.min(96, Math.round(Math.min(width / 10, height / 3.8))))
+    readonly property int maxBlockW: Math.max(480, Math.min(820, Math.round(width * 0.72)))
+
     ColumnLayout {
         anchors.fill: parent
-        spacing: 10
+        spacing: 12
 
         // Big stopwatch display
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 104
-            radius: 10
+            Layout.maximumWidth: view.maxBlockW
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredHeight: Math.max(108, Math.round(view.displayPx * 1.9))
+            radius: 12
             color: hud.palette.subCardBg
             border.width: 1
             border.color: hud.swRunning ? hud.palette.accent : hud.palette.cardBorder
@@ -31,7 +36,7 @@ Item {
                 anchors.centerIn: parent
                 text: hud.swDisplay
                 color: hud.swRunning ? hud.palette.accent : hud.palette.textPrimary
-                font.pixelSize: 48
+                font.pixelSize: view.displayPx
                 font.bold: true
                 font.family: "monospace"
             }
@@ -40,6 +45,8 @@ Item {
         // Buttons
         RowLayout {
             Layout.fillWidth: true
+            Layout.maximumWidth: view.maxBlockW
+            Layout.alignment: Qt.AlignHCenter
             spacing: 8
 
             Rectangle {
@@ -125,6 +132,8 @@ Item {
         // Lap list
         ListView {
             Layout.fillWidth: true
+            Layout.maximumWidth: view.maxBlockW
+            Layout.alignment: Qt.AlignHCenter
             Layout.fillHeight: true
             clip: true
             model: hud.swLaps

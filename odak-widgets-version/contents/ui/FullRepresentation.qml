@@ -49,6 +49,7 @@ Item {
             // Header bar
             RowLayout {
                 Layout.fillWidth: true
+                Layout.preferredHeight: 28
                 spacing: 6
 
                 Rectangle {
@@ -63,7 +64,7 @@ Item {
                 Text {
                     text: (Plasmoid.configuration.customTitle || "ODAK").toUpperCase()
                     color: hud.palette.textPrimary
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     font.bold: true
                     font.letterSpacing: 1.6
                     elide: Text.ElideRight
@@ -73,7 +74,7 @@ Item {
                 Text {
                     text: hud.clockHours + ":" + hud.clockMinutes
                     color: hud.palette.textMuted
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     font.family: "monospace"
                     visible: full.activeTab !== 1
                     Layout.rightMargin: 4
@@ -196,7 +197,7 @@ Item {
                         readonly property bool selected: full.activeTab === modelData.idx
 
                         Layout.fillWidth: true
-                        height: 26
+                        height: 30
                         radius: 7
                         color: selected ? Theme.rgba(hud.palette.accent, 0.16)
                              : tabMouse.containsMouse ? hud.palette.buttonHover : "transparent"
@@ -209,7 +210,7 @@ Item {
                             horizontalAlignment: Text.AlignHCenter
                             text: hud.tr(modelData.key)
                             color: selected ? hud.palette.accent : hud.palette.textSecondary
-                            font.pixelSize: 10
+                            font.pixelSize: 11
                             font.bold: true
                             elide: Text.ElideRight
                         }

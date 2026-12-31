@@ -1,5 +1,7 @@
 import QtQuick
+import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs as Dialogs
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
 
@@ -13,6 +15,17 @@ KCM.SimpleKCM {
     property alias cfg_webAppUrl: webUrlField.text
     property alias cfg_bookUrl: bookUrlField.text
     property string cfg_language
+
+    readonly property string defaultBookUrl: "https://ais-pre-jzl6u2nsumbwphhklaxjn4-435401433926.europe-west2.run.app/book/index.html"
+
+    Dialogs.FileDialog {
+        id: htmlPicker
+        title: i18n("Kitap HTML Dosyasını Seç")
+        nameFilters: [i18n("HTML Dosyaları (*.html *.htm)"), i18n("Tüm Dosyalar (*)")]
+        onAccepted: {
+            cfg_bookUrl = selectedFile.toString();
+        }
+    }
 
     Kirigami.FormLayout {
         QQC2.TextField {
@@ -59,13 +72,45 @@ KCM.SimpleKCM {
         QQC2.TextField {
             id: webUrlField
             Kirigami.FormData.label: i18n("Odak Web URL:")
+            Layout.preferredWidth: 380
             placeholderText: "https://..."
         }
 
-        QQC2.TextField {
-            id: bookUrlField
-            Kirigami.FormData.label: i18n("Kitap Modülü URL:")
-            placeholderText: "https://.../book/index.html"
+        ColumnLayout {
+            Kirigami.FormData.label: i18n("Kitap HTML / Dosya:")
+            spacing: 6
+            Layout.fillWidth: true
+
+            QQC2.TextField {
+                id: bookUrlField
+                Layout.fillWidth: true
+                Layout.preferredWidth: 380
+                placeholderText: "file:///home/.../yanlis-sorular-kitabim.html"
+            }
+
+            RowLayout {
+                spacing: 6
+
+                QQC2.Button {
+                    text: i18n("HTML Dosyası Seç…")
+                    icon.name: "document-open"
+                    onClicked: htmlPicker.open()
+                }
+
+                QQC2.Button {
+                    text: i18n("Varsayılan")
+                    icon.name: "edit-undo"
+                    onClicked: cfg_bookUrl = defaultBookUrl
+                }
+            }
+
+            QQC2.Label {
+                text: i18n("Masaüstündeki .html dosyasını seçebilir veya https:// / /home/... yolu yazabilirsin.")
+                wrapMode: Text.WordWrap
+                opacity: 0.72
+                Layout.maximumWidth: 360
+                font.pixelSize: 11
+            }
         }
     }
 }

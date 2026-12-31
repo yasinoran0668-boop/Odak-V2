@@ -89,7 +89,10 @@ Item {
 
         // Left list + search + archive toggle
         ColumnLayout {
-            Layout.preferredWidth: 205
+            Layout.fillWidth: false
+            Layout.minimumWidth: 220
+            Layout.preferredWidth: 270
+            Layout.maximumWidth: 340
             Layout.fillHeight: true
             spacing: 6
 
@@ -207,6 +210,7 @@ Item {
         // Right note editor
         Rectangle {
             Layout.fillWidth: true
+            Layout.minimumWidth: 260
             Layout.fillHeight: true
             radius: 10
             color: hud.palette.subCardBg
