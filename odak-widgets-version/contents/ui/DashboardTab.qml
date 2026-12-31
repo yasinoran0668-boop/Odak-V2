@@ -17,16 +17,84 @@ Item {
     property string calcResult: "0"
     property var calcHistory: []
 
-    // Drag-to-reorder & corner drag-to-resize state
+    // Drag-to-reorder & corner/edge drag-to-resize state
     property string draggingId: ""
     property string dragOverId: ""
     property string resizingId: ""
+    property string resizeMode: "se"
     property real resizePct: 50
     property int resizePx: 270
     property real resizeStartX: 0
     property real resizeStartY: 0
     property real resizeStartW: 300
     property real resizeStartH: 270
+
+    onEditingChanged: if (!editing) cancelInteractions()
+    onVisibleChanged: if (!visible) cancelInteractions()
+
+    function cancelInteractions() {
+        draggingId = "";
+        dragOverId = "";
+        resizingId = "";
+    }
+
+    function finishResize() {
+        if (!resizingId) return;
+        var id = resizingId;
+        var pct = resizePct;
+        var px = resizePx;
+        resizingId = "";
+        Qt.callLater(function() {
+            hud.setDashboardWidgetSize(id, pct, px);
+        });
+    }
+
+    function finishDrag() {
+        if (!draggingId) return;
+        var fromId = draggingId;
+        var toId = dragOverId;
+        draggingId = "";
+        dragOverId = "";
+        if (toId && toId !== fromId) {
+            Qt.callLater(function() {
+                hud.moveDashboardWidgetTo(fromId, toId);
+            });
+        }
+    }
+
+    function startResize(id, mode, viewX, viewY, startW, startH, curPct, curPx) {
+        draggingId = "";
+        dragOverId = "";
+        resizingId = String(id);
+        resizeMode = mode || "se";
+        resizeStartX = viewX;
+        resizeStartY = viewY;
+        resizeStartW = startW;
+        resizeStartH = startH;
+        resizePct = Number(curPct) || 50;
+        resizePx = Number(curPx) || 270;
+    }
+
+    function updateResize(viewX, viewY) {
+        if (!resizingId) return;
+        var dx = viewX - resizeStartX;
+        var dy = viewY - resizeStartY;
+        if (resizeMode === "e" || resizeMode === "se") {
+            var rawPct = ((resizeStartW + dx) / Math.max(200, cardsFlow.width)) * 100;
+            var snaps = [25, 33.33, 50, 66.67, 75, 100];
+            var snapped = Math.max(20, Math.min(100, Math.round(rawPct)));
+            for (var s = 0; s < snaps.length; s++) {
+                if (Math.abs(rawPct - snaps[s]) < 2.2) {
+                    snapped = snaps[s];
+                    break;
+                }
+            }
+            resizePct = snapped;
+        }
+        if (resizeMode === "s" || resizeMode === "se") {
+            resizePx = Math.max(130, Math.min(820, Math.round(resizeStartH + dy)));
+        }
+    }
 
     readonly property string todayK: Format.dayKey(new Date())
     readonly property var dailyMap: Format.safeJsonParse(hud.dailyLogsJsonLive, {})
@@ -132,11 +200,11 @@ Item {
         return Math.abs(Number(a) - Number(b)) < 1.2;
     }
 
-    function findDropTarget(sceneX, sceneY) {
+    function findDropTarget(viewX, viewY) {
         for (var i = 0; i < cardsRepeater.count; i++) {
             var it = cardsRepeater.itemAt(i);
             if (!it) continue;
-            var local = it.mapFromItem(null, sceneX, sceneY);
+            var local = it.mapFromItem(view, viewX, viewY);
             if (local.x >= 0 && local.x <= it.width && local.y >= 0 && local.y <= it.height) {
                 return String(it.widgetId || "");
             }
@@ -484,15 +552,16 @@ Item {
                         required property int index
                         required property var modelData
                         readonly property string widgetId: String(modelData.id)
-                        readonly property real activeWPct: view.resizingId === widgetId ? view.resizePct : Number(modelData.wPct || 50)
-                        readonly property int activeHPx: view.resizingId === widgetId ? view.resizePx : Number(modelData.hPx || 270)
-                        readonly property bool isDragSource: view.draggingId === widgetId
-                        readonly property bool isDropTarget: view.draggingId !== "" && view.draggingId !== widgetId && view.dragOverId === widgetId
+                        readonly property bool isResizing: view.editing && view.resizingId === widgetId
+                        readonly property real activeWPct: isResizing ? view.resizePct : Number(modelData.wPct || 50)
+                        readonly property int activeHPx: isResizing ? view.resizePx : Number(modelData.hPx || 270)
+                        readonly property bool isDragSource: view.editing && view.draggingId === widgetId
+                        readonly property bool isDropTarget: view.editing && view.draggingId !== "" && view.draggingId !== widgetId && view.dragOverId === widgetId
 
                         width: view.cardWidthFor(activeWPct, cardsFlow.width, cardsFlow.spacing)
                         height: (view.editing ? editBar.height + 4 : 0) + activeHPx
                         opacity: isDragSource ? 0.55 : 1.0
-                        z: isDragSource || view.resizingId === widgetId ? 20 : 1
+                        z: isDragSource || isResizing ? 20 : 1
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -512,7 +581,9 @@ Item {
 
                                 Flow {
                                     id: editBarFlow
-                                    anchors.fill: parent
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
                                     anchors.margins: 5
                                     spacing: 4
 
@@ -549,26 +620,22 @@ Item {
                                             preventStealing: true
                                             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                                             onPressed: {
+                                                view.resizingId = "";
                                                 view.draggingId = cardWrap.widgetId;
                                                 view.dragOverId = cardWrap.widgetId;
                                             }
                                             onPositionChanged: function(mouse) {
                                                 if (view.draggingId !== cardWrap.widgetId) return;
-                                                var pt = dragHandleArea.mapToItem(null, mouse.x, mouse.y);
+                                                if (!(mouse.buttons & Qt.LeftButton)) {
+                                                    view.finishDrag();
+                                                    return;
+                                                }
+                                                var pt = dragHandleArea.mapToItem(view, mouse.x, mouse.y);
                                                 var target = view.findDropTarget(pt.x, pt.y);
                                                 if (target) view.dragOverId = target;
                                             }
-                                            onReleased: {
-                                                if (view.draggingId === cardWrap.widgetId && view.dragOverId && view.dragOverId !== cardWrap.widgetId) {
-                                                    hud.moveDashboardWidgetTo(cardWrap.widgetId, view.dragOverId);
-                                                }
-                                                view.draggingId = "";
-                                                view.dragOverId = "";
-                                            }
-                                            onCanceled: {
-                                                view.draggingId = "";
-                                                view.dragOverId = "";
-                                            }
+                                            onReleased: view.finishDrag()
+                                            onCanceled: view.cancelInteractions()
                                         }
                                     }
 
@@ -583,7 +650,7 @@ Item {
                                             anchors.centerIn: parent
                                             text: Math.round(cardWrap.activeWPct) + "% · " + cardWrap.activeHPx + "px"
                                             color: hud.palette.accent
-                                            font.pixelSize: hud.fs(10)
+                                            font.pixelSize: hud.fs(11)
                                             font.bold: true
                                             font.family: "monospace"
                                         }
@@ -614,7 +681,7 @@ Item {
                                                 font.pixelSize: hud.fs(11)
                                                 font.bold: true
                                             }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.setDashboardWidgetWidth(cardWrap.widgetId, modelData.pct) }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); hud.setDashboardWidgetWidth(cardWrap.widgetId, modelData.pct); } }
                                         }
                                     }
 
@@ -622,15 +689,15 @@ Item {
                                     Rectangle {
                                         height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
                                         Text { anchors.centerIn: parent; text: "−"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.adjustDashboardWidgetWidth(cardWrap.widgetId, -5) }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); hud.adjustDashboardWidgetWidth(cardWrap.widgetId, -5); } }
                                     }
                                     Rectangle {
                                         height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
                                         Text { anchors.centerIn: parent; text: "+"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.adjustDashboardWidgetWidth(cardWrap.widgetId, 5) }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); hud.adjustDashboardWidgetWidth(cardWrap.widgetId, 5); } }
                                     }
 
-                                    // Height presets: 1x (K=180), 2x (O=270), 3x (U=380) + fine ↕− / ↕+
+                                    // Height presets: 1x (K=180), 2x (O=280), 3x (U=390) + fine ↕− / ↕+
                                     Repeater {
                                         model: [
                                             { label: "1x", px: 180, match: cardWrap.activeHPx <= 220 },
@@ -651,18 +718,18 @@ Item {
                                                 font.pixelSize: hud.fs(11)
                                                 font.bold: true
                                             }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.setDashboardWidgetHeightPx(cardWrap.widgetId, modelData.px) }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); hud.setDashboardWidgetHeightPx(cardWrap.widgetId, modelData.px); } }
                                         }
                                     }
                                     Rectangle {
                                         height: 22; width: 28; radius: 4; color: hud.palette.buttonBg
                                         Text { anchors.centerIn: parent; text: "↕−"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.adjustDashboardWidgetHeight(cardWrap.widgetId, -25) }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); hud.adjustDashboardWidgetHeight(cardWrap.widgetId, -25); } }
                                     }
                                     Rectangle {
                                         height: 22; width: 28; radius: 4; color: hud.palette.buttonBg
                                         Text { anchors.centerIn: parent; text: "↕+"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.adjustDashboardWidgetHeight(cardWrap.widgetId, 25) }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); hud.adjustDashboardWidgetHeight(cardWrap.widgetId, 25); } }
                                     }
 
                                     // Reorder ← / → / ↑ / ↓
@@ -670,32 +737,32 @@ Item {
                                         height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
                                         opacity: cardWrap.index > 0 ? 1.0 : 0.35
                                         Text { anchors.centerIn: parent; text: "←"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
-                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index > 0; cursorShape: Qt.PointingHandCursor; onClicked: hud.moveDashboardWidget(cardWrap.widgetId, -1) }
+                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index > 0; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); hud.moveDashboardWidget(cardWrap.widgetId, -1); } }
                                     }
                                     Rectangle {
                                         height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
                                         opacity: cardWrap.index < view.visibleWidgets.length - 1 ? 1.0 : 0.35
                                         Text { anchors.centerIn: parent; text: "→"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
-                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index < view.visibleWidgets.length - 1; cursorShape: Qt.PointingHandCursor; onClicked: hud.moveDashboardWidget(cardWrap.widgetId, 1) }
+                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index < view.visibleWidgets.length - 1; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); hud.moveDashboardWidget(cardWrap.widgetId, 1); } }
                                     }
                                     Rectangle {
                                         height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
                                         opacity: cardWrap.index > 0 ? 1.0 : 0.35
                                         Text { anchors.centerIn: parent; text: "↑"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
-                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index > 0; cursorShape: Qt.PointingHandCursor; onClicked: view.moveVertical(cardWrap.widgetId, -1) }
+                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index > 0; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); view.moveVertical(cardWrap.widgetId, -1); } }
                                     }
                                     Rectangle {
                                         height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
                                         opacity: cardWrap.index < view.visibleWidgets.length - 1 ? 1.0 : 0.35
                                         Text { anchors.centerIn: parent; text: "↓"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
-                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index < view.visibleWidgets.length - 1; cursorShape: Qt.PointingHandCursor; onClicked: view.moveVertical(cardWrap.widgetId, 1) }
+                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index < view.visibleWidgets.length - 1; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); view.moveVertical(cardWrap.widgetId, 1); } }
                                     }
 
                                     // Hide button
                                     Rectangle {
                                         height: 22; width: 22; radius: 4; color: Qt.rgba(0.9, 0.25, 0.25, 0.22)
                                         Text { anchors.centerIn: parent; text: "×"; color: "#F87171"; font.pixelSize: hud.fs(13); font.bold: true }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.setDashboardWidgetVisible(cardWrap.widgetId, false) }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { view.cancelInteractions(); hud.setDashboardWidgetVisible(cardWrap.widgetId, false); } }
                                     }
                                 }
                             }
@@ -707,8 +774,8 @@ Item {
                                 Layout.preferredHeight: cardWrap.activeHPx
                                 radius: 12
                                 color: hud.palette.subCardBg
-                                border.width: cardWrap.isDropTarget ? 2 : 1
-                                border.color: cardWrap.isDropTarget || view.resizingId === cardWrap.widgetId
+                                border.width: cardWrap.isDropTarget || cardWrap.isResizing ? 2 : 1
+                                border.color: cardWrap.isDropTarget || cardWrap.isResizing
                                     ? hud.palette.accent
                                     : (view.editing ? Theme.rgba(hud.palette.accent, 0.40) : hud.palette.cardBorder)
                                 clip: true
@@ -718,9 +785,9 @@ Item {
                                     sourceComponent: view.componentForId(cardWrap.widgetId)
                                 }
 
-                                // Live resize HUD badge
+                                // Live resize HUD badge (ONLY visible while actively resizing in Customize mode)
                                 Rectangle {
-                                    visible: view.resizingId === cardWrap.widgetId
+                                    visible: cardWrap.isResizing
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
                                     anchors.topMargin: 8
@@ -738,6 +805,74 @@ Item {
                                         font.bold: true
                                         font.family: "monospace"
                                     }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: view.cancelInteractions()
+                                    }
+                                }
+
+                                // Right-edge drag-to-resize width handle
+                                Rectangle {
+                                    visible: view.editing
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 24
+                                    width: 7
+                                    color: resizeRightArea.pressed || resizeRightArea.containsMouse ? Theme.rgba(hud.palette.accent, 0.35) : "transparent"
+                                    z: 34
+
+                                    MouseArea {
+                                        id: resizeRightArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        preventStealing: true
+                                        cursorShape: Qt.SizeHorCursor
+                                        onPressed: function(mouse) {
+                                            var pt = resizeRightArea.mapToItem(view, mouse.x, mouse.y);
+                                            view.startResize(cardWrap.widgetId, "e", pt.x, pt.y, cardWrap.width, cardBody.height, cardWrap.modelData.wPct, cardWrap.modelData.hPx);
+                                        }
+                                        onPositionChanged: function(mouse) {
+                                            if (view.resizingId !== cardWrap.widgetId) return;
+                                            if (!(mouse.buttons & Qt.LeftButton)) { view.finishResize(); return; }
+                                            var pt = resizeRightArea.mapToItem(view, mouse.x, mouse.y);
+                                            view.updateResize(pt.x, pt.y);
+                                        }
+                                        onReleased: view.finishResize()
+                                        onCanceled: view.cancelInteractions()
+                                    }
+                                }
+
+                                // Bottom-edge drag-to-resize height handle
+                                Rectangle {
+                                    visible: view.editing
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 24
+                                    anchors.bottom: parent.bottom
+                                    height: 7
+                                    color: resizeBottomArea.pressed || resizeBottomArea.containsMouse ? Theme.rgba(hud.palette.accent, 0.35) : "transparent"
+                                    z: 34
+
+                                    MouseArea {
+                                        id: resizeBottomArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        preventStealing: true
+                                        cursorShape: Qt.SizeVerCursor
+                                        onPressed: function(mouse) {
+                                            var pt = resizeBottomArea.mapToItem(view, mouse.x, mouse.y);
+                                            view.startResize(cardWrap.widgetId, "s", pt.x, pt.y, cardWrap.width, cardBody.height, cardWrap.modelData.wPct, cardWrap.modelData.hPx);
+                                        }
+                                        onPositionChanged: function(mouse) {
+                                            if (view.resizingId !== cardWrap.widgetId) return;
+                                            if (!(mouse.buttons & Qt.LeftButton)) { view.finishResize(); return; }
+                                            var pt = resizeBottomArea.mapToItem(view, mouse.x, mouse.y);
+                                            view.updateResize(pt.x, pt.y);
+                                        }
+                                        onReleased: view.finishResize()
+                                        onCanceled: view.cancelInteractions()
+                                    }
                                 }
 
                                 // Bottom-right diagonal corner drag-to-resize handle
@@ -748,7 +883,7 @@ Item {
                                     width: 24
                                     height: 24
                                     radius: 6
-                                    color: Theme.rgba(hud.palette.accent, resizeCornerArea.pressed ? 0.45 : 0.22)
+                                    color: Theme.rgba(hud.palette.accent, resizeCornerArea.pressed ? 0.50 : 0.24)
                                     border.width: 1
                                     border.color: hud.palette.accent
                                     z: 35
@@ -766,42 +901,17 @@ Item {
                                         preventStealing: true
                                         cursorShape: Qt.SizeFDiagCursor
                                         onPressed: function(mouse) {
-                                            var pt = resizeCornerArea.mapToItem(null, mouse.x, mouse.y);
-                                            view.resizingId = cardWrap.widgetId;
-                                            view.resizeStartX = pt.x;
-                                            view.resizeStartY = pt.y;
-                                            view.resizeStartW = cardWrap.width;
-                                            view.resizeStartH = cardBody.height;
-                                            view.resizePct = Number(cardWrap.modelData.wPct || 50);
-                                            view.resizePx = Number(cardWrap.modelData.hPx || 270);
+                                            var pt = resizeCornerArea.mapToItem(view, mouse.x, mouse.y);
+                                            view.startResize(cardWrap.widgetId, "se", pt.x, pt.y, cardWrap.width, cardBody.height, cardWrap.modelData.wPct, cardWrap.modelData.hPx);
                                         }
                                         onPositionChanged: function(mouse) {
                                             if (view.resizingId !== cardWrap.widgetId) return;
-                                            var pt = resizeCornerArea.mapToItem(null, mouse.x, mouse.y);
-                                            var dx = pt.x - view.resizeStartX;
-                                            var dy = pt.y - view.resizeStartY;
-                                            var rawPct = ((view.resizeStartW + dx) / Math.max(200, cardsFlow.width)) * 100;
-                                            // Snap gently to standard fractions when close
-                                            var snaps = [25, 33.33, 50, 66.67, 75, 100];
-                                            var snapped = Math.max(20, Math.min(100, Math.round(rawPct)));
-                                            for (var s = 0; s < snaps.length; s++) {
-                                                if (Math.abs(rawPct - snaps[s]) < 2.2) {
-                                                    snapped = snaps[s];
-                                                    break;
-                                                }
-                                            }
-                                            view.resizePct = snapped;
-                                            view.resizePx = Math.max(130, Math.min(820, Math.round(view.resizeStartH + dy)));
+                                            if (!(mouse.buttons & Qt.LeftButton)) { view.finishResize(); return; }
+                                            var pt = resizeCornerArea.mapToItem(view, mouse.x, mouse.y);
+                                            view.updateResize(pt.x, pt.y);
                                         }
-                                        onReleased: {
-                                            if (view.resizingId === cardWrap.widgetId) {
-                                                hud.setDashboardWidgetSize(cardWrap.widgetId, view.resizePct, view.resizePx);
-                                                view.resizingId = "";
-                                            }
-                                        }
-                                        onCanceled: {
-                                            view.resizingId = "";
-                                        }
+                                        onReleased: view.finishResize()
+                                        onCanceled: view.cancelInteractions()
                                     }
                                 }
                             }
@@ -1047,7 +1157,8 @@ Item {
                 var first = new Date(cYear, cMonth, 1);
                 var startCol = (first.getDay() + 6) % 7;
                 var dim = new Date(cYear, cMonth + 1, 0).getDate();
-                for (var i = 0; i < 35; i++) {
+                var totalCells = Math.ceil((startCol + dim) / 7) * 7;
+                for (var i = 0; i < totalCells; i++) {
                     var dayNum = i - startCol + 1;
                     var valid = dayNum >= 1 && dayNum <= dim;
                     var hol = valid ? Holidays.forDate(cYear, cMonth + 1, dayNum, hud.uiLang, true, true) : { official: [], special: [] };
@@ -1069,9 +1180,20 @@ Item {
             }
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 2
                 Repeater {
                     model: Format.weekdayShortMon(hud.uiLang)
-                    delegate: Text { required property string modelData; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData; color: hud.palette.textMuted; font.pixelSize: hud.fs(11); font.bold: true }
+                    delegate: Text {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.minimumWidth: 0
+                        horizontalAlignment: Text.AlignHCenter
+                        text: modelData
+                        color: hud.palette.textMuted
+                        font.pixelSize: hud.fs(11)
+                        font.bold: true
+                    }
                 }
             }
             GridLayout {
@@ -1081,14 +1203,20 @@ Item {
                     model: miniCells
                     delegate: Rectangle {
                         required property var modelData
-                        Layout.fillWidth: true; Layout.fillHeight: true; radius: 4
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 1
+                        Layout.minimumWidth: 0
+                        Layout.minimumHeight: 0
+                        radius: 4
                         color: modelData.isToday ? Theme.rgba(hud.palette.accent, 0.25) : (modelData.d > 0 ? hud.palette.rowAlt : "transparent")
                         border.width: modelData.isToday ? 1 : 0; border.color: hud.palette.accent
                         Text {
                             anchors.centerIn: parent
                             text: modelData.d > 0 ? String(modelData.d) : ""
                             color: modelData.off ? "#F87171" : (modelData.isToday ? hud.palette.accent : hud.palette.textPrimary)
-                            font.pixelSize: hud.fs(12); font.bold: modelData.isToday || modelData.off
+                            font.pixelSize: hud.fs(11); font.bold: modelData.isToday || modelData.off
                         }
                     }
                 }
@@ -1379,6 +1507,7 @@ Item {
     Component {
         id: compWeather
         ColumnLayout {
+            id: weatherRoot
             anchors.fill: parent
             anchors.margins: 14
             spacing: 8
@@ -1394,13 +1523,13 @@ Item {
             Item { Layout.fillHeight: true }
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 16
-                Text { text: view.wDesc.icon; font.pixelSize: 44; color: hud.palette.textPrimary }
+                spacing: weatherRoot.width < 260 ? 10 : 16
+                Text { text: view.wDesc.icon; font.pixelSize: weatherRoot.width < 260 ? 32 : 44; color: hud.palette.textPrimary }
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 3
                     Text {
                         text: (hud.weatherData && hud.weatherData.temp !== undefined) ? (hud.weatherData.temp + "°C") : "--°C"
-                        color: hud.palette.textPrimary; font.pixelSize: hud.fs(32); font.bold: true
+                        color: hud.palette.textPrimary; font.pixelSize: hud.fs(weatherRoot.width < 260 ? 24 : 32); font.bold: true
                     }
                     Text {
                         text: view.wDesc.label + ((hud.weatherData && hud.weatherData.feels !== undefined) ? ("  ·  " + (hud.uiLang === "en" ? "Feels " : "Hissedilen ") + hud.weatherData.feels + "°C  ·  " + hud.weatherData.wind + " km/s") : "")
@@ -1416,15 +1545,19 @@ Item {
     Component {
         id: compPrayer
         ColumnLayout {
+            id: prayerRoot
             anchors.fill: parent
-            anchors.margins: 14
+            anchors.margins: 12
             spacing: 8
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: hud.tr("PRAYER") + " · " + (Plasmoid.configuration.cityName || "İstanbul"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; Layout.fillWidth: true }
+                spacing: 6
+                Text { text: hud.tr("PRAYER") + " · " + (Plasmoid.configuration.cityName || "İstanbul"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
                 Text {
                     text: view.nextPrayer ? (hud.tr("NEXT_PRAYER") + ": " + view.nextPrayer.name + " (" + view.nextPrayer.remain + ")") : ""
-                    color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true
+                    color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true
+                    elide: Text.ElideRight
+                    Layout.maximumWidth: prayerRoot.width * 0.50
                 }
                 Text {
                     text: hud.prayerLoading ? "..." : "↻"
@@ -1434,7 +1567,7 @@ Item {
             }
             GridLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true
-                columns: 3; columnSpacing: 6; rowSpacing: 6
+                columns: prayerRoot.width >= 340 ? 3 : 2; columnSpacing: 6; rowSpacing: 6
                 Repeater {
                     model: [
                         { k: "Fajr", l: hud.uiLang === "en" ? "Fajr" : "İmsak" },
@@ -1447,7 +1580,7 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool isNext: view.nextPrayer && view.nextPrayer.key === modelData.k
-                        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 36; radius: 7
+                        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 30; radius: 7
                         color: isNext ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.rowAlt
                         border.width: isNext ? 1 : 0; border.color: hud.palette.accent
                         RowLayout {
@@ -1469,20 +1602,21 @@ Item {
     Component {
         id: compCalculator
         ColumnLayout {
+            id: calcRoot
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 5
+            anchors.margins: height < 230 ? 8 : 10
+            spacing: height < 230 ? 4 : 5
             Text { text: hud.tr("CALC"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
             Rectangle {
-                Layout.fillWidth: true; height: 40; radius: 7; color: hud.palette.rowAlt
+                Layout.fillWidth: true; height: calcRoot.height < 230 ? 30 : 40; radius: 7; color: hud.palette.rowAlt
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
-                    Text { text: view.calcExpr || " "; color: hud.palette.textMuted; font.pixelSize: hud.fs(13); font.family: "monospace"; elide: Text.ElideLeft; Layout.fillWidth: true }
-                    Text { text: view.calcResult; color: hud.palette.accent; font.pixelSize: hud.fs(18); font.bold: true; font.family: "monospace" }
+                    Text { text: view.calcExpr || " "; color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.family: "monospace"; elide: Text.ElideLeft; Layout.fillWidth: true }
+                    Text { text: view.calcResult; color: hud.palette.accent; font.pixelSize: hud.fs(calcRoot.height < 230 ? 15 : 18); font.bold: true; font.family: "monospace" }
                 }
             }
             RowLayout {
-                visible: view.calcHistory.length > 0
+                visible: view.calcHistory.length > 0 && calcRoot.height >= 235
                 Layout.fillWidth: true
                 spacing: 8
                 Repeater {
@@ -1492,14 +1626,14 @@ Item {
             }
             GridLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true
-                columns: 4; columnSpacing: 5; rowSpacing: 5
+                columns: 4; columnSpacing: 4; rowSpacing: 4
                 Repeater {
                     model: ["7","8","9","/", "4","5","6","*", "1","2","3","-", "C","0","=","+"]
                     delegate: Rectangle {
                         required property string modelData
-                        Layout.fillWidth: true; Layout.fillHeight: true; radius: 6
+                        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 20; radius: 6
                         color: modelData === "=" ? hud.palette.accent : (modelData === "C" ? Qt.rgba(0.9, 0.25, 0.25, 0.22) : hud.palette.buttonBg)
-                        Text { anchors.centerIn: parent; text: modelData; color: modelData === "=" ? hud.palette.onAccent : hud.palette.textPrimary; font.pixelSize: hud.fs(15); font.bold: true; font.family: "monospace" }
+                        Text { anchors.centerIn: parent; text: modelData; color: modelData === "=" ? hud.palette.onAccent : hud.palette.textPrimary; font.pixelSize: hud.fs(calcRoot.height < 230 ? 13 : 15); font.bold: true; font.family: "monospace" }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.appendCalc(modelData) }
                     }
                 }

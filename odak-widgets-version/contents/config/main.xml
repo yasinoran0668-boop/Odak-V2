@@ -93,6 +93,9 @@
     <entry name="uiFontScale" type="Double">
       <default>1.0</default>
     </entry>
+    <entry name="quoteFontSize" type="Int">
+      <default>16</default>
+    </entry>
   </group>
 
   <group name="Pomodoro">

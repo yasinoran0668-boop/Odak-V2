@@ -11,7 +11,7 @@
     "Id": "org.odak.hud",
     "License": "MIT",
     "Name": "Odak HUD",
-    "Version": "2.3.0"
+    "Version": "2.3.1"
   },
   "KPackageStructure": "Plasma/Applet",
   "X-Plasma-API-Minimum-Version": "6.0",

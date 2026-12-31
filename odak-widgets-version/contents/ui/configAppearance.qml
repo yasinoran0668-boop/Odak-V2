@@ -17,6 +17,7 @@ KCM.SimpleKCM {
     property alias cfg_calendarShowOfficial: calOffBox.checked
     property alias cfg_calendarShowSpecial: calSpecBox.checked
     property alias cfg_uiFontScale: fontScaleSlider.value
+    property alias cfg_quoteFontSize: quoteFontSlider.value
 
     Kirigami.FormLayout {
         QQC2.ComboBox {
@@ -87,6 +88,21 @@ KCM.SimpleKCM {
             }
             QQC2.Label {
                 text: Math.round(fontScaleSlider.value * 100) + "%"
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Motivasyon Sözü Boyutu:")
+            spacing: 8
+            QQC2.Slider {
+                id: quoteFontSlider
+                from: 12
+                to: 32
+                stepSize: 1
+                Layout.preferredWidth: 180
+            }
+            QQC2.Label {
+                text: Math.round(quoteFontSlider.value) + "px"
             }
         }
 

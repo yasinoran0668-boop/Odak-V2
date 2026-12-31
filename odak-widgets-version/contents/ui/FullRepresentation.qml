@@ -431,11 +431,11 @@ Item {
                 sourceComponent: horizTabsComp
             }
 
-            // Quote footer bar (larger, wrapped, easy to read)
+            // Quote footer bar (adjustable via Settings -> Görünüm -> Motivasyon Sözü Boyutu)
             Rectangle {
                 visible: Boolean(Plasmoid.configuration.showQuoteBar)
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.max(42, quoteRow.implicitHeight + 16)
+                Layout.preferredHeight: Math.max(46, quoteRow.implicitHeight + 18)
                 radius: 10
                 color: hud.palette.subCardBg
                 border.width: 1
@@ -444,19 +444,19 @@ Item {
                 RowLayout {
                     id: quoteRow
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 16
+                    anchors.leftMargin: 18
+                    anchors.rightMargin: 18
                     anchors.topMargin: 8
                     anchors.bottomMargin: 8
-                    spacing: 12
+                    spacing: 14
 
                     Text {
                         text: "\"" + hud.currentQuote.text + "\""
                         color: hud.palette.textPrimary
-                        font.pixelSize: hud.fs(14)
+                        font.pixelSize: hud.quoteFontPx
                         font.italic: true
                         wrapMode: Text.WordWrap
-                        maximumLineCount: 2
+                        maximumLineCount: 3
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
@@ -464,7 +464,7 @@ Item {
                     Text {
                         text: "— " + hud.currentQuote.author
                         color: hud.palette.accent
-                        font.pixelSize: hud.fs(12)
+                        font.pixelSize: Math.max(12, hud.quoteFontPx - 2)
                         font.bold: true
                     }
                 }

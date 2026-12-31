@@ -18,6 +18,11 @@ PlasmoidItem {
     function fs(basePx) {
         return Math.max(10, Math.round(Number(basePx) * uiFontScale));
     }
+    readonly property int quoteFontPx: {
+        var q = Number(Plasmoid.configuration.quoteFontSize);
+        if (isNaN(q) || q < 10) return 16;
+        return Math.max(12, Math.min(36, Math.round(q)));
+    }
     readonly property var palette: Theme.buildPalette(
         Plasmoid.configuration.themeMode,
         Plasmoid.configuration.accentColor,
