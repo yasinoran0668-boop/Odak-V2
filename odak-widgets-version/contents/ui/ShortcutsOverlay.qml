@@ -41,7 +41,7 @@ Rectangle {
                 Text {
                     text: hud.uiLang === "en" ? "KEYBOARD SHORTCUTS" : "KLAVYE KISAYOLLARI"
                     color: hud.palette.accent
-                    font.pixelSize: 12
+                    font.pixelSize: hud.fs(13)
                     font.bold: true
                     font.letterSpacing: 1.4
                     Layout.fillWidth: true
@@ -50,7 +50,7 @@ Rectangle {
                     width: 26; height: 26; radius: 7
                     color: hud.palette.buttonBg
                     border.width: 1; border.color: hud.palette.cardBorder
-                    Text { anchors.centerIn: parent; text: "×"; color: hud.palette.textPrimary; font.pixelSize: 14 }
+                    Text { anchors.centerIn: parent; text: "×"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(15) }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.shortcutsOpen = false }
                 }
             }
@@ -73,7 +73,7 @@ Rectangle {
                         anchors.fill: parent
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
-                        Text { text: modelData.d; color: hud.palette.textSecondary; font.pixelSize: 11; Layout.fillWidth: true }
+                        Text { text: modelData.d; color: hud.palette.textSecondary; font.pixelSize: hud.fs(12); Layout.fillWidth: true }
                         Rectangle {
                             height: 20
                             width: kLbl.implicitWidth + 14
@@ -86,7 +86,7 @@ Rectangle {
                                 anchors.centerIn: parent
                                 text: modelData.k
                                 color: hud.palette.accent
-                                font.pixelSize: 10
+                                font.pixelSize: hud.fs(12)
                                 font.bold: true
                                 font.family: "monospace"
                             }

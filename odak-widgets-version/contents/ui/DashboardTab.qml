@@ -17,6 +17,17 @@ Item {
     property string calcResult: "0"
     property var calcHistory: []
 
+    // Drag-to-reorder & corner drag-to-resize state
+    property string draggingId: ""
+    property string dragOverId: ""
+    property string resizingId: ""
+    property real resizePct: 50
+    property int resizePx: 270
+    property real resizeStartX: 0
+    property real resizeStartY: 0
+    property real resizeStartW: 300
+    property real resizeStartH: 270
+
     readonly property string todayK: Format.dayKey(new Date())
     readonly property var dailyMap: Format.safeJsonParse(hud.dailyLogsJsonLive, {})
     readonly property double todaySec: (dailyMap[todayK] && Number(dailyMap[todayK].workSeconds)) || 0
@@ -35,7 +46,19 @@ Item {
             : null;
     }
     readonly property var wDesc: Format.weatherDesc(hud.weatherData ? hud.weatherData.code : -1, hud.uiLang)
-    readonly property var allNotes: Format.safeJsonParse(Plasmoid.configuration.notesJson, [])
+
+    readonly property var activeNotes: {
+        var src = hud.notesList || [];
+        var pinned = [];
+        var rest = [];
+        for (var i = 0; i < src.length; i++) {
+            var n = src[i];
+            if (!n || n.archived) continue;
+            if (n.pinned) pinned.push(n);
+            else rest.push(n);
+        }
+        return pinned.concat(rest);
+    }
 
     readonly property var weekBars: {
         var arr = [];
@@ -97,16 +120,58 @@ Item {
         return id;
     }
 
-    function heightPxFor(hKey) {
-        if (hKey === "s") return 156;
-        if (hKey === "l") return 300;
-        return 222;
+    function cardWidthFor(wPct, containerW, gap) {
+        var fw = Math.max(200, Number(containerW) || 600);
+        var pct = Math.max(20, Math.min(100, Number(wPct) || 50));
+        if (fw < 460 || pct >= 99) return fw;
+        var gapDeduct = gap * (1 - pct / 100);
+        return Math.max(150, Math.floor(fw * (pct / 100) - gapDeduct - 1));
     }
 
-    function heightLabel(hKey) {
-        if (hKey === "s") return hud.uiLang === "en" ? "S" : "K";
-        if (hKey === "l") return hud.uiLang === "en" ? "L" : "U";
-        return hud.uiLang === "en" ? "M" : "O";
+    function nearPct(a, b) {
+        return Math.abs(Number(a) - Number(b)) < 1.2;
+    }
+
+    function findDropTarget(sceneX, sceneY) {
+        for (var i = 0; i < cardsRepeater.count; i++) {
+            var it = cardsRepeater.itemAt(i);
+            if (!it) continue;
+            var local = it.mapFromItem(null, sceneX, sceneY);
+            if (local.x >= 0 && local.x <= it.width && local.y >= 0 && local.y <= it.height) {
+                return String(it.widgetId || "");
+            }
+        }
+        return "";
+    }
+
+    function moveVertical(id, dir) {
+        // Find real visual card above (dir < 0) or below (dir > 0) based on Flow coordinates
+        var cur = null;
+        for (var i = 0; i < cardsRepeater.count; i++) {
+            var it = cardsRepeater.itemAt(i);
+            if (it && String(it.widgetId) === String(id)) { cur = it; break; }
+        }
+        if (!cur) {
+            hud.moveDashboardWidget(id, dir < 0 ? -2 : 2);
+            return;
+        }
+        var cx = cur.x + cur.width / 2;
+        var bestId = "";
+        var bestScore = 1e9;
+        for (var j = 0; j < cardsRepeater.count; j++) {
+            var other = cardsRepeater.itemAt(j);
+            if (!other || String(other.widgetId) === String(id)) continue;
+            var dy = other.y - cur.y;
+            if (dir < 0 && dy >= -10) continue;
+            if (dir > 0 && dy <= 10) continue;
+            var ox = other.x + other.width / 2;
+            var score = Math.abs(dy) * 1.6 + Math.abs(ox - cx);
+            if (score < bestScore) {
+                bestScore = score;
+                bestId = String(other.widgetId);
+            }
+        }
+        if (bestId) hud.moveDashboardWidgetTo(id, bestId);
     }
 
     function componentForId(id) {
@@ -154,30 +219,30 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 6
+        spacing: 8
 
-        // Top presets & customization bar (matching Odak Web!)
+        // Top presets & customization bar
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
 
             QQC2.ScrollView {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 28
+                Layout.preferredHeight: 34
                 clip: true
                 QQC2.ScrollBar.vertical.policy: QQC2.ScrollBar.AlwaysOff
                 QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
                 RowLayout {
-                    spacing: 4
+                    spacing: 5
 
                     Repeater {
                         model: view.allProfiles
                         delegate: Rectangle {
                             required property var modelData
-                            height: 24
-                            width: profRow.implicitWidth + 14
-                            radius: 6
+                            height: 28
+                            width: profRow.implicitWidth + 16
+                            radius: 7
                             color: profMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.buttonBg
                             border.width: 1
                             border.color: profMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
@@ -185,18 +250,18 @@ Item {
                             RowLayout {
                                 id: profRow
                                 anchors.centerIn: parent
-                                spacing: 4
+                                spacing: 5
                                 Text {
                                     text: modelData.name
                                     color: hud.palette.textSecondary
-                                    font.pixelSize: 10
+                                    font.pixelSize: hud.fs(12)
                                     font.bold: true
                                 }
                                 Text {
                                     visible: !modelData.builtin && view.editing
                                     text: "×"
                                     color: "#F87171"
-                                    font.pixelSize: 11
+                                    font.pixelSize: hud.fs(13)
                                     font.bold: true
                                     MouseArea {
                                         anchors.fill: parent
@@ -218,9 +283,9 @@ Item {
                     // Save profile trigger / form
                     Rectangle {
                         visible: !view.savingProfile
-                        height: 24
-                        width: saveProfTxt.implicitWidth + 14
-                        radius: 6
+                        height: 28
+                        width: saveProfTxt.implicitWidth + 16
+                        radius: 7
                         color: "transparent"
                         border.width: 1
                         border.color: hud.palette.cardBorder
@@ -229,7 +294,7 @@ Item {
                             anchors.centerIn: parent
                             text: hud.uiLang === "en" ? "+ Save profile" : "+ Profil kaydet"
                             color: hud.palette.textMuted
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -244,11 +309,11 @@ Item {
                     QQC2.TextField {
                         id: profNameInput
                         visible: view.savingProfile
-                        Layout.preferredWidth: 120
-                        height: 24
+                        Layout.preferredWidth: 140
+                        height: 28
                         placeholderText: hud.uiLang === "en" ? "Profile name" : "Profil adı"
                         color: hud.palette.textPrimary
-                        font.pixelSize: 10
+                        font.pixelSize: hud.fs(12)
                         background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.accent }
                         onAccepted: {
                             if (hud.saveDashboardProfile(text)) {
@@ -259,8 +324,8 @@ Item {
                     }
                     Rectangle {
                         visible: view.savingProfile
-                        height: 24; width: 46; radius: 6; color: hud.palette.accent
-                        Text { anchors.centerIn: parent; text: hud.uiLang === "en" ? "Save" : "Kaydet"; color: hud.palette.onAccent; font.pixelSize: 9; font.bold: true }
+                        height: 28; width: 58; radius: 6; color: hud.palette.accent
+                        Text { anchors.centerIn: parent; text: hud.uiLang === "en" ? "Save" : "Kaydet"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: {
@@ -273,8 +338,8 @@ Item {
                     }
                     Rectangle {
                         visible: view.savingProfile
-                        height: 24; width: 22; radius: 6; color: hud.palette.buttonBg
-                        Text { anchors.centerIn: parent; text: "×"; color: hud.palette.textSecondary; font.pixelSize: 11 }
+                        height: 28; width: 26; radius: 6; color: hud.palette.buttonBg
+                        Text { anchors.centerIn: parent; text: "×"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(13) }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.savingProfile = false }
                     }
                 }
@@ -282,20 +347,20 @@ Item {
 
             Rectangle {
                 visible: view.editing
-                height: 24
-                width: resetTxt.implicitWidth + 14
-                radius: 6
+                height: 28
+                width: resetTxt.implicitWidth + 16
+                radius: 7
                 color: hud.palette.buttonBg
                 border.width: 1
                 border.color: hud.palette.cardBorder
-                Text { id: resetTxt; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Reset" : "Sıfırla"; color: hud.palette.textSecondary; font.pixelSize: 10; font.bold: true }
+                Text { id: resetTxt; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Reset" : "Sıfırla"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(12); font.bold: true }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.resetDashboardLayout() }
             }
 
             Rectangle {
-                height: 24
-                width: editTxt.implicitWidth + 18
-                radius: 6
+                height: 28
+                width: editTxt.implicitWidth + 20
+                radius: 7
                 color: view.editing ? hud.palette.accent : hud.palette.buttonBg
                 border.width: 1
                 border.color: view.editing ? hud.palette.accent : hud.palette.cardBorder
@@ -306,7 +371,7 @@ Item {
                         ? (hud.uiLang === "en" ? "Done" : "Bitti")
                         : (hud.uiLang === "en" ? "Customize (" + view.visibleWidgets.length + "/16)" : "Özelleştir (" + view.visibleWidgets.length + "/16)")
                     color: view.editing ? hud.palette.onAccent : hud.palette.textPrimary
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                 }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.editing = !view.editing }
@@ -317,8 +382,8 @@ Item {
         Rectangle {
             visible: view.editing
             Layout.fillWidth: true
-            Layout.preferredHeight: hiddenFlow.implicitHeight + 14
-            radius: 9
+            Layout.preferredHeight: hiddenFlow.implicitHeight + 16
+            radius: 10
             color: Theme.rgba(hud.palette.accent, 0.08)
             border.width: 1
             border.color: Theme.rgba(hud.palette.accent, 0.35)
@@ -326,22 +391,24 @@ Item {
             Flow {
                 id: hiddenFlow
                 anchors.fill: parent
-                anchors.margins: 7
-                spacing: 5
+                anchors.margins: 8
+                spacing: 6
 
                 Text {
                     visible: view.hiddenWidgets.length === 0
-                    text: hud.uiLang === "en" ? "All 16 widgets are visible." : "Tüm 16 widget görünür durumda."
+                    text: hud.uiLang === "en"
+                        ? "All 16 widgets are visible. Drag ⋮⋮ to reorder or the bottom-right corner to resize."
+                        : "Tüm 16 widget görünür. Sıralamak için ⋮⋮ tutamacını sürükleyin, boyutlandırmak için sağ alt köşeden çekin."
                     color: hud.palette.textMuted
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                 }
 
                 Repeater {
                     model: view.hiddenWidgets
                     delegate: Rectangle {
                         required property var modelData
-                        height: 24
-                        width: addLbl.implicitWidth + 16
+                        height: 28
+                        width: addLbl.implicitWidth + 18
                         radius: 6
                         color: hud.palette.subCardBg
                         border.width: 1
@@ -352,7 +419,7 @@ Item {
                             anchors.centerIn: parent
                             text: "+ " + view.widgetTitle(modelData.id)
                             color: hud.palette.accent
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                         }
                         MouseArea {
@@ -370,131 +437,373 @@ Item {
             visible: view.visibleWidgets.length === 0
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 10
+            radius: 11
             color: hud.palette.subCardBg
             border.width: 1
             border.color: hud.palette.cardBorder
 
             ColumnLayout {
                 anchors.centerIn: parent
-                spacing: 8
+                spacing: 10
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: hud.uiLang === "en" ? "All dashboard widgets are hidden" : "Tüm pano kartları gizli"
                     color: hud.palette.textPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: hud.fs(15)
                     font.bold: true
                 }
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    height: 28; width: restoreTxt.implicitWidth + 20; radius: 7; color: hud.palette.accent
-                    Text { id: restoreTxt; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Restore defaults" : "Varsayılana dön"; color: hud.palette.onAccent; font.pixelSize: 11; font.bold: true }
+                    height: 32; width: restoreTxt.implicitWidth + 24; radius: 7; color: hud.palette.accent
+                    Text { id: restoreTxt; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Restore defaults" : "Varsayılana dön"; color: hud.palette.onAccent; font.pixelSize: hud.fs(13); font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.resetDashboardLayout() }
                 }
             }
         }
 
-        // Scrollable 2-column grid of active widgets
+        // Scrollable flexible Flow grid matching Odak Web sizing (1/4, 1/3, 1/2, 2/3, 3/4, Tam, ↕, drag & drop, corner resize)
         QQC2.ScrollView {
+            id: dashScroll
             visible: view.visibleWidgets.length > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            contentWidth: availableWidth
             QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
-            GridLayout {
-                width: view.width - 12
-                columns: view.width >= 600 ? 2 : 1
-                columnSpacing: 8
-                rowSpacing: 8
+            Flow {
+                id: cardsFlow
+                width: Math.max(200, dashScroll.availableWidth - 2)
+                spacing: 8
 
                 Repeater {
+                    id: cardsRepeater
                     model: view.visibleWidgets
-                    delegate: ColumnLayout {
+                    delegate: Item {
+                        id: cardWrap
                         required property int index
                         required property var modelData
-                        readonly property int cols: view.width >= 600 ? 2 : 1
-                        readonly property bool isFull: Boolean(modelData.full) && cols === 2
+                        readonly property string widgetId: String(modelData.id)
+                        readonly property real activeWPct: view.resizingId === widgetId ? view.resizePct : Number(modelData.wPct || 50)
+                        readonly property int activeHPx: view.resizingId === widgetId ? view.resizePx : Number(modelData.hPx || 270)
+                        readonly property bool isDragSource: view.draggingId === widgetId
+                        readonly property bool isDropTarget: view.draggingId !== "" && view.draggingId !== widgetId && view.dragOverId === widgetId
 
-                        Layout.fillWidth: true
-                        Layout.columnSpan: isFull ? 2 : 1
-                        spacing: 3
+                        width: view.cardWidthFor(activeWPct, cardsFlow.width, cardsFlow.spacing)
+                        height: (view.editing ? editBar.height + 4 : 0) + activeHPx
+                        opacity: isDragSource ? 0.55 : 1.0
+                        z: isDragSource || view.resizingId === widgetId ? 20 : 1
 
-                        // Edit strip above card
-                        Rectangle {
-                            visible: view.editing
-                            Layout.fillWidth: true
-                            height: 22
-                            radius: 6
-                            color: Theme.rgba(hud.palette.accent, 0.14)
-                            border.width: 1
-                            border.color: Theme.rgba(hud.palette.accent, 0.40)
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: 4
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 6
-                                anchors.rightMargin: 4
-                                spacing: 4
+                            // Web-parity edit bar (drag handle, title, %·px badge, ← → ↑ ↓, 1/4 1/3 1/2 2/3 3/4 1/1 − +, height 1x/2x/3x ↕−/↕+, ×)
+                            Rectangle {
+                                id: editBar
+                                visible: view.editing
+                                Layout.fillWidth: true
+                                implicitHeight: editBarFlow.implicitHeight + 10
+                                height: implicitHeight
+                                radius: 7
+                                color: Theme.rgba(hud.palette.accent, 0.14)
+                                border.width: 1
+                                border.color: Theme.rgba(hud.palette.accent, 0.42)
 
-                                Text {
-                                    text: view.widgetTitle(modelData.id)
-                                    color: hud.palette.textPrimary
-                                    font.pixelSize: 10
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
+                                Flow {
+                                    id: editBarFlow
+                                    anchors.fill: parent
+                                    anchors.margins: 5
+                                    spacing: 4
 
-                                // Move ←
-                                Rectangle {
-                                    width: 18; height: 16; radius: 4; color: hud.palette.buttonBg
-                                    opacity: index > 0 ? 1.0 : 0.35
-                                    Text { anchors.centerIn: parent; text: "←"; color: hud.palette.textPrimary; font.pixelSize: 10 }
-                                    MouseArea { anchors.fill: parent; enabled: index > 0; cursorShape: Qt.PointingHandCursor; onClicked: hud.moveDashboardWidget(modelData.id, -1) }
-                                }
-                                // Move →
-                                Rectangle {
-                                    width: 18; height: 16; radius: 4; color: hud.palette.buttonBg
-                                    opacity: index < view.visibleWidgets.length - 1 ? 1.0 : 0.35
-                                    Text { anchors.centerIn: parent; text: "→"; color: hud.palette.textPrimary; font.pixelSize: 10 }
-                                    MouseArea { anchors.fill: parent; enabled: index < view.visibleWidgets.length - 1; cursorShape: Qt.PointingHandCursor; onClicked: hud.moveDashboardWidget(modelData.id, 1) }
-                                }
-                                // Height K/O/U
-                                Rectangle {
-                                    width: 22; height: 16; radius: 4; color: hud.palette.buttonBg
-                                    Text { anchors.centerIn: parent; text: view.heightLabel(modelData.h); color: hud.palette.accent; font.pixelSize: 9; font.bold: true }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.cycleDashboardWidgetHeight(modelData.id) }
-                                }
-                                // Width 1/2 <-> Full
-                                Rectangle {
-                                    visible: cols === 2
-                                    height: 16; width: spanTxt.implicitWidth + 8; radius: 4
-                                    color: modelData.full ? hud.palette.accent : hud.palette.buttonBg
-                                    Text { id: spanTxt; anchors.centerIn: parent; text: modelData.full ? "Tam" : "1/2"; color: modelData.full ? hud.palette.onAccent : hud.palette.textSecondary; font.pixelSize: 9; font.bold: true }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.toggleDashboardWidgetFull(modelData.id) }
-                                }
-                                // Hide
-                                Rectangle {
-                                    width: 18; height: 16; radius: 4; color: Qt.rgba(0.9, 0.25, 0.25, 0.22)
-                                    Text { anchors.centerIn: parent; text: "×"; color: "#F87171"; font.pixelSize: 11; font.bold: true }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.setDashboardWidgetVisible(modelData.id, false) }
+                                    // Drag handle (press & drag onto another card to reorder)
+                                    Rectangle {
+                                        height: 22
+                                        width: dragGripRow.implicitWidth + 10
+                                        radius: 5
+                                        color: dragHandleArea.pressed ? hud.palette.accent : hud.palette.buttonBg
+                                        border.width: 1
+                                        border.color: Theme.rgba(hud.palette.accent, 0.45)
+
+                                        RowLayout {
+                                            id: dragGripRow
+                                            anchors.centerIn: parent
+                                            spacing: 4
+                                            Text {
+                                                text: "⋮⋮"
+                                                color: dragHandleArea.pressed ? hud.palette.onAccent : hud.palette.accent
+                                                font.pixelSize: hud.fs(12)
+                                                font.bold: true
+                                            }
+                                            Text {
+                                                text: view.widgetTitle(cardWrap.widgetId)
+                                                color: dragHandleArea.pressed ? hud.palette.onAccent : hud.palette.textPrimary
+                                                font.pixelSize: hud.fs(11)
+                                                font.bold: true
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: dragHandleArea
+                                            anchors.fill: parent
+                                            preventStealing: true
+                                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                            onPressed: {
+                                                view.draggingId = cardWrap.widgetId;
+                                                view.dragOverId = cardWrap.widgetId;
+                                            }
+                                            onPositionChanged: function(mouse) {
+                                                if (view.draggingId !== cardWrap.widgetId) return;
+                                                var pt = dragHandleArea.mapToItem(null, mouse.x, mouse.y);
+                                                var target = view.findDropTarget(pt.x, pt.y);
+                                                if (target) view.dragOverId = target;
+                                            }
+                                            onReleased: {
+                                                if (view.draggingId === cardWrap.widgetId && view.dragOverId && view.dragOverId !== cardWrap.widgetId) {
+                                                    hud.moveDashboardWidgetTo(cardWrap.widgetId, view.dragOverId);
+                                                }
+                                                view.draggingId = "";
+                                                view.dragOverId = "";
+                                            }
+                                            onCanceled: {
+                                                view.draggingId = "";
+                                                view.dragOverId = "";
+                                            }
+                                        }
+                                    }
+
+                                    // Live dimension badge
+                                    Rectangle {
+                                        height: 22
+                                        width: dimLbl.implicitWidth + 10
+                                        radius: 5
+                                        color: Theme.rgba(hud.palette.accent, 0.12)
+                                        Text {
+                                            id: dimLbl
+                                            anchors.centerIn: parent
+                                            text: Math.round(cardWrap.activeWPct) + "% · " + cardWrap.activeHPx + "px"
+                                            color: hud.palette.accent
+                                            font.pixelSize: hud.fs(10)
+                                            font.bold: true
+                                            font.family: "monospace"
+                                        }
+                                    }
+
+                                    // Width presets (1/4, 1/3, 1/2, 2/3, 3/4, Tam)
+                                    Repeater {
+                                        model: [
+                                            { label: "1/4", pct: 25 },
+                                            { label: "1/3", pct: 33.33 },
+                                            { label: "1/2", pct: 50 },
+                                            { label: "2/3", pct: 66.67 },
+                                            { label: "3/4", pct: 75 },
+                                            { label: hud.uiLang === "en" ? "Full" : "Tam", pct: 100 }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            readonly property bool active: view.nearPct(cardWrap.activeWPct, modelData.pct)
+                                            height: 22
+                                            width: wBtnLbl.implicitWidth + 10
+                                            radius: 4
+                                            color: active ? hud.palette.accent : hud.palette.buttonBg
+                                            Text {
+                                                id: wBtnLbl
+                                                anchors.centerIn: parent
+                                                text: modelData.label
+                                                color: active ? hud.palette.onAccent : hud.palette.textSecondary
+                                                font.pixelSize: hud.fs(11)
+                                                font.bold: true
+                                            }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.setDashboardWidgetWidth(cardWrap.widgetId, modelData.pct) }
+                                        }
+                                    }
+
+                                    // Fine width − / +
+                                    Rectangle {
+                                        height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
+                                        Text { anchors.centerIn: parent; text: "−"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.adjustDashboardWidgetWidth(cardWrap.widgetId, -5) }
+                                    }
+                                    Rectangle {
+                                        height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
+                                        Text { anchors.centerIn: parent; text: "+"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.adjustDashboardWidgetWidth(cardWrap.widgetId, 5) }
+                                    }
+
+                                    // Height presets: 1x (K=180), 2x (O=270), 3x (U=380) + fine ↕− / ↕+
+                                    Repeater {
+                                        model: [
+                                            { label: "1x", px: 180, match: cardWrap.activeHPx <= 220 },
+                                            { label: "2x", px: 280, match: cardWrap.activeHPx > 220 && cardWrap.activeHPx <= 330 },
+                                            { label: "3x", px: 390, match: cardWrap.activeHPx > 330 }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            height: 22
+                                            width: hBtnLbl.implicitWidth + 10
+                                            radius: 4
+                                            color: modelData.match ? hud.palette.accent : hud.palette.buttonBg
+                                            Text {
+                                                id: hBtnLbl
+                                                anchors.centerIn: parent
+                                                text: modelData.label
+                                                color: modelData.match ? hud.palette.onAccent : hud.palette.textSecondary
+                                                font.pixelSize: hud.fs(11)
+                                                font.bold: true
+                                            }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.setDashboardWidgetHeightPx(cardWrap.widgetId, modelData.px) }
+                                        }
+                                    }
+                                    Rectangle {
+                                        height: 22; width: 28; radius: 4; color: hud.palette.buttonBg
+                                        Text { anchors.centerIn: parent; text: "↕−"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.adjustDashboardWidgetHeight(cardWrap.widgetId, -25) }
+                                    }
+                                    Rectangle {
+                                        height: 22; width: 28; radius: 4; color: hud.palette.buttonBg
+                                        Text { anchors.centerIn: parent; text: "↕+"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.adjustDashboardWidgetHeight(cardWrap.widgetId, 25) }
+                                    }
+
+                                    // Reorder ← / → / ↑ / ↓
+                                    Rectangle {
+                                        height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
+                                        opacity: cardWrap.index > 0 ? 1.0 : 0.35
+                                        Text { anchors.centerIn: parent; text: "←"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
+                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index > 0; cursorShape: Qt.PointingHandCursor; onClicked: hud.moveDashboardWidget(cardWrap.widgetId, -1) }
+                                    }
+                                    Rectangle {
+                                        height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
+                                        opacity: cardWrap.index < view.visibleWidgets.length - 1 ? 1.0 : 0.35
+                                        Text { anchors.centerIn: parent; text: "→"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
+                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index < view.visibleWidgets.length - 1; cursorShape: Qt.PointingHandCursor; onClicked: hud.moveDashboardWidget(cardWrap.widgetId, 1) }
+                                    }
+                                    Rectangle {
+                                        height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
+                                        opacity: cardWrap.index > 0 ? 1.0 : 0.35
+                                        Text { anchors.centerIn: parent; text: "↑"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
+                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index > 0; cursorShape: Qt.PointingHandCursor; onClicked: view.moveVertical(cardWrap.widgetId, -1) }
+                                    }
+                                    Rectangle {
+                                        height: 22; width: 22; radius: 4; color: hud.palette.buttonBg
+                                        opacity: cardWrap.index < view.visibleWidgets.length - 1 ? 1.0 : 0.35
+                                        Text { anchors.centerIn: parent; text: "↓"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
+                                        MouseArea { anchors.fill: parent; enabled: cardWrap.index < view.visibleWidgets.length - 1; cursorShape: Qt.PointingHandCursor; onClicked: view.moveVertical(cardWrap.widgetId, 1) }
+                                    }
+
+                                    // Hide button
+                                    Rectangle {
+                                        height: 22; width: 22; radius: 4; color: Qt.rgba(0.9, 0.25, 0.25, 0.22)
+                                        Text { anchors.centerIn: parent; text: "×"; color: "#F87171"; font.pixelSize: hud.fs(13); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.setDashboardWidgetVisible(cardWrap.widgetId, false) }
+                                    }
                                 }
                             }
-                        }
 
-                        // Card container
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: view.heightPxFor(modelData.h)
-                            radius: 11
-                            color: hud.palette.subCardBg
-                            border.width: 1
-                            border.color: view.editing ? Theme.rgba(hud.palette.accent, 0.45) : hud.palette.cardBorder
-                            clip: true
+                            // Card container
+                            Rectangle {
+                                id: cardBody
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: cardWrap.activeHPx
+                                radius: 12
+                                color: hud.palette.subCardBg
+                                border.width: cardWrap.isDropTarget ? 2 : 1
+                                border.color: cardWrap.isDropTarget || view.resizingId === cardWrap.widgetId
+                                    ? hud.palette.accent
+                                    : (view.editing ? Theme.rgba(hud.palette.accent, 0.40) : hud.palette.cardBorder)
+                                clip: true
 
-                            Loader {
-                                anchors.fill: parent
-                                sourceComponent: view.componentForId(modelData.id)
+                                Loader {
+                                    anchors.fill: parent
+                                    sourceComponent: view.componentForId(cardWrap.widgetId)
+                                }
+
+                                // Live resize HUD badge
+                                Rectangle {
+                                    visible: view.resizingId === cardWrap.widgetId
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: parent.top
+                                    anchors.topMargin: 8
+                                    height: 26
+                                    width: hudBadgeTxt.implicitWidth + 18
+                                    radius: 7
+                                    color: hud.palette.accent
+                                    z: 40
+                                    Text {
+                                        id: hudBadgeTxt
+                                        anchors.centerIn: parent
+                                        text: Math.round(view.resizePct) + "% · " + view.resizePx + "px"
+                                        color: hud.palette.onAccent
+                                        font.pixelSize: hud.fs(12)
+                                        font.bold: true
+                                        font.family: "monospace"
+                                    }
+                                }
+
+                                // Bottom-right diagonal corner drag-to-resize handle
+                                Rectangle {
+                                    visible: view.editing
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    width: 24
+                                    height: 24
+                                    radius: 6
+                                    color: Theme.rgba(hud.palette.accent, resizeCornerArea.pressed ? 0.45 : 0.22)
+                                    border.width: 1
+                                    border.color: hud.palette.accent
+                                    z: 35
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "◢"
+                                        color: hud.palette.accent
+                                        font.pixelSize: 13
+                                    }
+
+                                    MouseArea {
+                                        id: resizeCornerArea
+                                        anchors.fill: parent
+                                        preventStealing: true
+                                        cursorShape: Qt.SizeFDiagCursor
+                                        onPressed: function(mouse) {
+                                            var pt = resizeCornerArea.mapToItem(null, mouse.x, mouse.y);
+                                            view.resizingId = cardWrap.widgetId;
+                                            view.resizeStartX = pt.x;
+                                            view.resizeStartY = pt.y;
+                                            view.resizeStartW = cardWrap.width;
+                                            view.resizeStartH = cardBody.height;
+                                            view.resizePct = Number(cardWrap.modelData.wPct || 50);
+                                            view.resizePx = Number(cardWrap.modelData.hPx || 270);
+                                        }
+                                        onPositionChanged: function(mouse) {
+                                            if (view.resizingId !== cardWrap.widgetId) return;
+                                            var pt = resizeCornerArea.mapToItem(null, mouse.x, mouse.y);
+                                            var dx = pt.x - view.resizeStartX;
+                                            var dy = pt.y - view.resizeStartY;
+                                            var rawPct = ((view.resizeStartW + dx) / Math.max(200, cardsFlow.width)) * 100;
+                                            // Snap gently to standard fractions when close
+                                            var snaps = [25, 33.33, 50, 66.67, 75, 100];
+                                            var snapped = Math.max(20, Math.min(100, Math.round(rawPct)));
+                                            for (var s = 0; s < snaps.length; s++) {
+                                                if (Math.abs(rawPct - snaps[s]) < 2.2) {
+                                                    snapped = snaps[s];
+                                                    break;
+                                                }
+                                            }
+                                            view.resizePct = snapped;
+                                            view.resizePx = Math.max(130, Math.min(820, Math.round(view.resizeStartH + dy)));
+                                        }
+                                        onReleased: {
+                                            if (view.resizingId === cardWrap.widgetId) {
+                                                hud.setDashboardWidgetSize(cardWrap.widgetId, view.resizePct, view.resizePx);
+                                                view.resizingId = "";
+                                            }
+                                        }
+                                        onCanceled: {
+                                            view.resizingId = "";
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -507,27 +816,29 @@ Item {
     Component {
         id: compClock
         Item {
+            id: clockCardRoot
             anchors.fill: parent
+            readonly property int digitSz: Math.max(32, Math.min(62, Math.round(Math.min(width / 8.8, height / 2.6))))
             ColumnLayout {
                 anchors.centerIn: parent
-                spacing: 4
+                spacing: 6
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 4
-                    FlipDigit { digit: hud.clockHours[0]; cardSize: 54; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
-                    FlipDigit { digit: hud.clockHours[1]; cardSize: 54; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
-                    Text { text: ":"; color: hud.palette.textMuted; font.pixelSize: 32; font.bold: true }
-                    FlipDigit { digit: hud.clockMinutes[0]; cardSize: 54; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
-                    FlipDigit { digit: hud.clockMinutes[1]; cardSize: 54; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
-                    Text { text: ":"; color: hud.palette.textMuted; font.pixelSize: 32; font.bold: true }
-                    FlipDigit { digit: hud.clockSeconds[0]; cardSize: 54; cardBg: hud.palette.flipBg; textColor: hud.palette.accent; accentBorder: Theme.rgba(hud.palette.accent, 0.45) }
-                    FlipDigit { digit: hud.clockSeconds[1]; cardSize: 54; cardBg: hud.palette.flipBg; textColor: hud.palette.accent; accentBorder: Theme.rgba(hud.palette.accent, 0.45) }
+                    FlipDigit { digit: hud.clockHours[0]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
+                    FlipDigit { digit: hud.clockHours[1]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
+                    Text { text: ":"; color: hud.palette.textMuted; font.pixelSize: Math.max(22, Math.round(clockCardRoot.digitSz * 0.6)); font.bold: true }
+                    FlipDigit { digit: hud.clockMinutes[0]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
+                    FlipDigit { digit: hud.clockMinutes[1]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.flipText }
+                    Text { text: ":"; color: hud.palette.textMuted; font.pixelSize: Math.max(22, Math.round(clockCardRoot.digitSz * 0.6)); font.bold: true }
+                    FlipDigit { digit: hud.clockSeconds[0]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.accent; accentBorder: Theme.rgba(hud.palette.accent, 0.45) }
+                    FlipDigit { digit: hud.clockSeconds[1]; cardSize: clockCardRoot.digitSz; cardBg: hud.palette.flipBg; textColor: hud.palette.accent; accentBorder: Theme.rgba(hud.palette.accent, 0.45) }
                 }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: hud.clockWeekday + " · " + hud.clockDateStr + " · " + hud.clockTimeZone
                     color: hud.palette.textMuted
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                 }
             }
@@ -548,13 +859,13 @@ Item {
                     Layout.alignment: Qt.AlignHCenter
                     text: (Plasmoid.configuration.customTitle || "YKS").toUpperCase()
                     color: hud.palette.textMuted
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                     font.letterSpacing: 1.4
                 }
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
-                    spacing: 8
+                    spacing: 10
                     Repeater {
                         model: [
                             { l: hud.tr("DAYS"), v: hud.countdown.days, hi: false },
@@ -569,7 +880,7 @@ Item {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: modelData.v
                                 color: modelData.hi ? hud.palette.accent : hud.palette.textPrimary
-                                font.pixelSize: 28
+                                font.pixelSize: hud.fs(28)
                                 font.bold: true
                                 font.family: "monospace"
                             }
@@ -577,7 +888,7 @@ Item {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: modelData.l
                                 color: modelData.hi ? hud.palette.accent : hud.palette.textMuted
-                                font.pixelSize: 9
+                                font.pixelSize: hud.fs(11)
                                 font.bold: true
                             }
                         }
@@ -585,20 +896,20 @@ Item {
                     ColumnLayout {
                         visible: Boolean(Plasmoid.configuration.showMilliseconds)
                         spacing: 2
-                        Text { Layout.alignment: Qt.AlignHCenter; text: hud.countdown.centis; color: hud.palette.accent; font.pixelSize: 22; font.bold: true; font.family: "monospace" }
-                        Text { Layout.alignment: Qt.AlignHCenter; text: hud.uiLang === "en" ? "MS" : "SAL"; color: hud.palette.textMuted; font.pixelSize: 9 }
+                        Text { Layout.alignment: Qt.AlignHCenter; text: hud.countdown.centis; color: hud.palette.accent; font.pixelSize: hud.fs(24); font.bold: true; font.family: "monospace" }
+                        Text { Layout.alignment: Qt.AlignHCenter; text: hud.uiLang === "en" ? "MS" : "SAL"; color: hud.palette.textMuted; font.pixelSize: hud.fs(11) }
                     }
                 }
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 5; radius: 3; color: hud.palette.rowAlt
+                    height: 6; radius: 3; color: hud.palette.rowAlt
                     Rectangle { height: parent.height; width: Math.max(4, parent.width * hud.countdown.ratio); radius: 3; color: hud.palette.accent }
                 }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: hud.countdown.percent
                     color: hud.palette.accent
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                     font.family: "monospace"
                 }
@@ -606,14 +917,14 @@ Item {
         }
     }
 
-    // 3. TODAY (Circular GoalRing matching Odak Web!)
+    // 3. TODAY (Circular GoalRing)
     Component {
         id: compToday
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 12
             spacing: 8
-            Text { text: hud.tr("TODAY"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.4 }
+            Text { text: hud.tr("TODAY"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1.4 }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -630,23 +941,23 @@ Item {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 3
-                    Text { text: Format.formatDurationShort(view.todaySec, hud.uiLang); color: hud.palette.textPrimary; font.pixelSize: 18; font.bold: true }
-                    Text { text: hud.tr("GOAL") + " " + Plasmoid.configuration.dailyGoalHours + " sa · " + view.todayQ + "/" + view.qGoal + " soru"; color: hud.palette.textMuted; font.pixelSize: 10 }
-                    Text { text: view.streakDays + " " + hud.tr("DAYS_UNIT") + " " + hud.tr("STREAK").toLowerCase(); color: hud.palette.accent; font.pixelSize: 11; font.bold: true }
+                    spacing: 4
+                    Text { text: Format.formatDurationShort(view.todaySec, hud.uiLang); color: hud.palette.textPrimary; font.pixelSize: hud.fs(20); font.bold: true }
+                    Text { text: hud.tr("GOAL") + " " + Plasmoid.configuration.dailyGoalHours + " sa · " + view.todayQ + "/" + view.qGoal + " soru"; color: hud.palette.textMuted; font.pixelSize: hud.fs(12) }
+                    Text { text: view.streakDays + " " + hud.tr("DAYS_UNIT") + " " + hud.tr("STREAK").toLowerCase(); color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true }
                 }
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 2
+                spacing: 3
                 Repeater {
-                    model: (view.todayIntent.priorities || []).filter(function(p) { return !p.done; }).slice(0, 2)
+                    model: (view.todayIntent.priorities || []).filter(function(p) { return !p.done; }).slice(0, 3)
                     delegate: Text {
                         required property var modelData
                         text: "• " + modelData.text
                         color: hud.palette.textSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: hud.fs(12)
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
@@ -665,14 +976,14 @@ Item {
             spacing: 8
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: hud.tr("FOCUS") + " · " + (Plasmoid.configuration.activeSubject || "-"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                Text { text: hud.tr("FOCUS") + " · " + (Plasmoid.configuration.activeSubject || "-"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
                 Rectangle {
-                    height: 20; width: pModeTxt.implicitWidth + 10; radius: 5
+                    height: 24; width: pModeTxt.implicitWidth + 14; radius: 6
                     color: Theme.rgba(hud.palette.accent, 0.14)
                     Text {
                         id: pModeTxt; anchors.centerIn: parent
                         text: Plasmoid.configuration.pomodoroEnabled ? "POMO" : hud.tr("FREE")
-                        color: hud.palette.accent; font.pixelSize: 9; font.bold: true
+                        color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.setPomodoroMode(!Plasmoid.configuration.pomodoroEnabled) }
                 }
@@ -682,7 +993,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 text: Plasmoid.configuration.pomodoroEnabled ? hud.wbPhaseRemaining : Format.formatHms(hud.wbActive === "break" ? hud.wbBreakMs : hud.wbWorkMs)
                 color: hud.wbActive === "work" ? hud.palette.accent : hud.palette.textPrimary
-                font.pixelSize: 40
+                font.pixelSize: hud.fs(42)
                 font.bold: true
                 font.family: "monospace"
             }
@@ -691,7 +1002,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 text: hud.wbActive === "idle" ? hud.tr("READY") : (hud.wbActive === "work" ? hud.tr("WORK") : hud.tr("BREAK"))
                 color: hud.wbActive === "work" ? hud.palette.accent : hud.palette.textMuted
-                font.pixelSize: 10
+                font.pixelSize: hud.fs(12)
                 font.bold: true
                 font.letterSpacing: 1.2
             }
@@ -700,20 +1011,20 @@ Item {
                 Layout.fillWidth: true
                 spacing: 6
                 Rectangle {
-                    Layout.fillWidth: true; height: 30; radius: 7
+                    Layout.fillWidth: true; height: 34; radius: 8
                     color: hud.wbActive === "work" ? hud.palette.dangerBg : hud.palette.accent
                     Text {
                         anchors.centerIn: parent
                         text: hud.wbActive === "idle" ? hud.tr("START WORK") : (hud.wbActive === "work" ? hud.tr("TAKE BREAK") : hud.tr("BACK TO WORK"))
                         color: hud.wbActive === "work" ? hud.palette.onDanger : hud.palette.onAccent
-                        font.pixelSize: 10; font.bold: true
+                        font.pixelSize: hud.fs(12); font.bold: true
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.toggleFocus() }
                 }
                 Rectangle {
-                    width: 68; height: 30; radius: 7; color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
+                    width: 82; height: 34; radius: 8; color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
                     opacity: hud.wbActive === "idle" ? 0.45 : 1.0
-                    Text { anchors.centerIn: parent; text: hud.tr("PAUSE"); color: hud.palette.textPrimary; font.pixelSize: 10; font.bold: true }
+                    Text { anchors.centerIn: parent; text: hud.tr("PAUSE"); color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true }
                     MouseArea { anchors.fill: parent; enabled: hud.wbActive !== "idle"; cursorShape: Qt.PointingHandCursor; onClicked: hud.pauseFocus() }
                 }
             }
@@ -744,15 +1055,23 @@ Item {
                 }
                 return cells;
             }
-            Text {
-                text: Format.monthFull(hud.uiLang, cMonth).toUpperCase() + " " + cYear
-                color: hud.palette.accent; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: Format.monthFull(hud.uiLang, cMonth).toUpperCase() + " " + cYear
+                    color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1
+                    Layout.fillWidth: true
+                }
+                Text {
+                    text: "↗"; color: hud.palette.textMuted; font.pixelSize: hud.fs(13); font.bold: true
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.openTab(4) }
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
                 Repeater {
                     model: Format.weekdayShortMon(hud.uiLang)
-                    delegate: Text { required property string modelData; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData; color: hud.palette.textMuted; font.pixelSize: 9; font.bold: true }
+                    delegate: Text { required property string modelData; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData; color: hud.palette.textMuted; font.pixelSize: hud.fs(11); font.bold: true }
                 }
             }
             GridLayout {
@@ -769,7 +1088,7 @@ Item {
                             anchors.centerIn: parent
                             text: modelData.d > 0 ? String(modelData.d) : ""
                             color: modelData.off ? "#F87171" : (modelData.isToday ? hud.palette.accent : hud.palette.textPrimary)
-                            font.pixelSize: 10; font.bold: modelData.isToday || modelData.off
+                            font.pixelSize: hud.fs(12); font.bold: modelData.isToday || modelData.off
                         }
                     }
                 }
@@ -777,26 +1096,200 @@ Item {
         }
     }
 
-    // 6. NOTES mini card
+    // 6. NOTES interactive mini card (add note inline, pin, delete, click to open in Notes tab!)
     Component {
         id: compNotes
         ColumnLayout {
+            id: notesCard
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 5
-            Text { text: hud.tr("NOTES"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
-            ListView {
-                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                model: view.allNotes.filter(function(n) { return !n.archived; }).slice(0, 6)
-                delegate: Rectangle {
-                    required property var modelData
-                    width: ListView.view.width; height: 34; radius: 6; color: hud.palette.rowAlt
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 5; spacing: 1
-                        Text { text: (modelData.pinned ? "📌 " : "") + (modelData.title || ""); color: hud.palette.textPrimary; font.pixelSize: 10; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
-                        Text { text: String(modelData.body || "").replace(/\n/g, " "); color: hud.palette.textMuted; font.pixelSize: 9; elide: Text.ElideRight; Layout.fillWidth: true }
+            anchors.margins: 12
+            spacing: 6
+            property bool adding: false
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Text {
+                    text: hud.tr("NOTES") + " (" + view.activeNotes.length + ")"
+                    color: hud.palette.textMuted
+                    font.pixelSize: hud.fs(12)
+                    font.bold: true
+                    font.letterSpacing: 1
+                    Layout.fillWidth: true
+                }
+                Rectangle {
+                    height: 24
+                    width: addNoteTxt.implicitWidth + 14
+                    radius: 6
+                    color: notesCard.adding ? hud.palette.buttonBg : Theme.rgba(hud.palette.accent, 0.16)
+                    border.width: 1
+                    border.color: hud.palette.accent
+                    Text {
+                        id: addNoteTxt
+                        anchors.centerIn: parent
+                        text: notesCard.adding
+                            ? (hud.uiLang === "en" ? "Cancel" : "Vazgeç")
+                            : (hud.uiLang === "en" ? "+ Note" : "+ Not")
+                        color: hud.palette.accent
+                        font.pixelSize: hud.fs(11)
+                        font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            notesCard.adding = !notesCard.adding;
+                            if (notesCard.adding) miniNoteTitle.forceActiveFocus();
+                        }
                     }
                 }
+                Rectangle {
+                    width: 24; height: 24; radius: 6
+                    color: hud.palette.buttonBg
+                    border.width: 1; border.color: hud.palette.cardBorder
+                    Text { anchors.centerIn: parent; text: "↗"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(12); font.bold: true }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.openTab(5) }
+                }
+            }
+
+            // Inline quick-add note form
+            ColumnLayout {
+                visible: notesCard.adding
+                Layout.fillWidth: true
+                spacing: 4
+
+                QQC2.TextField {
+                    id: miniNoteTitle
+                    Layout.fillWidth: true
+                    placeholderText: hud.uiLang === "en" ? "Note title" : "Not başlığı"
+                    color: hud.palette.textPrimary
+                    font.pixelSize: hud.fs(12)
+                    background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.accent }
+                    onAccepted: {
+                        if (hud.addNote(miniNoteTitle.text, miniNoteBody.text)) {
+                            miniNoteTitle.text = "";
+                            miniNoteBody.text = "";
+                            notesCard.adding = false;
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    QQC2.TextField {
+                        id: miniNoteBody
+                        Layout.fillWidth: true
+                        placeholderText: hud.uiLang === "en" ? "Write a quick note..." : "Kısa not yazın..."
+                        color: hud.palette.textPrimary
+                        font.pixelSize: hud.fs(12)
+                        background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
+                        onAccepted: {
+                            if (hud.addNote(miniNoteTitle.text, miniNoteBody.text)) {
+                                miniNoteTitle.text = "";
+                                miniNoteBody.text = "";
+                                notesCard.adding = false;
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 56; height: 28; radius: 6; color: hud.palette.accent
+                        Text { anchors.centerIn: parent; text: hud.tr("ADD"); color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (hud.addNote(miniNoteTitle.text, miniNoteBody.text)) {
+                                    miniNoteTitle.text = "";
+                                    miniNoteBody.text = "";
+                                    notesCard.adding = false;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 4
+                model: view.activeNotes
+                delegate: Rectangle {
+                    required property var modelData
+                    width: ListView.view.width
+                    height: 44
+                    radius: 7
+                    color: noteRowHover.containsMouse ? Theme.rgba(hud.palette.accent, 0.14) : hud.palette.rowAlt
+                    border.width: noteRowHover.containsMouse ? 1 : 0
+                    border.color: Theme.rgba(hud.palette.accent, 0.45)
+
+                    MouseArea {
+                        id: noteRowHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: hud.openNoteInTab(modelData.id)
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 6
+                        spacing: 6
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                text: (modelData.pinned ? "📌 " : "") + (modelData.title || hud.tr("TITLE"))
+                                color: hud.palette.textPrimary
+                                font.pixelSize: hud.fs(12)
+                                font.bold: true
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: String(modelData.body || "").replace(/\n/g, " ")
+                                color: hud.palette.textMuted
+                                font.pixelSize: hud.fs(11)
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        Text {
+                            text: "📌"
+                            opacity: modelData.pinned ? 1.0 : 0.45
+                            font.pixelSize: hud.fs(12)
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: hud.updateNoteField(modelData.id, "pinned", !modelData.pinned)
+                            }
+                        }
+
+                        Text {
+                            text: "×"
+                            color: hud.palette.dangerBg
+                            font.pixelSize: hud.fs(15)
+                            font.bold: true
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: hud.deleteNoteById(modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                visible: view.activeNotes.length === 0 && !notesCard.adding
+                text: hud.uiLang === "en" ? "No notes yet — click '+ Note' above." : "Henüz not yok — yukarıdan '+ Not' düğmesine bas."
+                color: hud.palette.textMuted
+                font.pixelSize: hud.fs(12)
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
             }
         }
     }
@@ -808,29 +1301,29 @@ Item {
             anchors.fill: parent
             anchors.margins: 12
             spacing: 6
-            Text { text: hud.tr("STOPWATCH"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+            Text { text: hud.tr("STOPWATCH"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
             Text {
                 Layout.alignment: Qt.AlignHCenter
                 text: hud.swDisplay
                 color: hud.swRunning ? hud.palette.accent : hud.palette.textPrimary
-                font.pixelSize: 32; font.bold: true; font.family: "monospace"
+                font.pixelSize: hud.fs(34); font.bold: true; font.family: "monospace"
             }
             RowLayout {
                 Layout.fillWidth: true; spacing: 6
                 Rectangle {
-                    Layout.fillWidth: true; height: 28; radius: 6; color: hud.swRunning ? hud.palette.dangerBg : hud.palette.accent
-                    Text { anchors.centerIn: parent; text: hud.swRunning ? hud.tr("PAUSE") : hud.tr("START"); color: hud.swRunning ? hud.palette.onDanger : hud.palette.onAccent; font.pixelSize: 10; font.bold: true }
+                    Layout.fillWidth: true; height: 32; radius: 7; color: hud.swRunning ? hud.palette.dangerBg : hud.palette.accent
+                    Text { anchors.centerIn: parent; text: hud.swRunning ? hud.tr("PAUSE") : hud.tr("START"); color: hud.swRunning ? hud.palette.onDanger : hud.palette.onAccent; font.pixelSize: hud.fs(12); font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.swRunning ? hud.pauseStopwatch() : hud.startStopwatch() }
                 }
                 Rectangle {
-                    width: 56; height: 28; radius: 6; color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
+                    width: 62; height: 32; radius: 7; color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
                     opacity: hud.swRunning ? 1.0 : 0.45
-                    Text { anchors.centerIn: parent; text: hud.tr("LAP"); color: hud.palette.textPrimary; font.pixelSize: 10; font.bold: true }
+                    Text { anchors.centerIn: parent; text: hud.tr("LAP"); color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true }
                     MouseArea { anchors.fill: parent; enabled: hud.swRunning; cursorShape: Qt.PointingHandCursor; onClicked: hud.lapStopwatch() }
                 }
                 Rectangle {
-                    width: 56; height: 28; radius: 6; color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                    Text { anchors.centerIn: parent; text: "↺"; color: hud.palette.textSecondary; font.pixelSize: 12; font.bold: true }
+                    width: 44; height: 32; radius: 7; color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
+                    Text { anchors.centerIn: parent; text: "↺"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(14); font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.resetStopwatch() }
                 }
             }
@@ -839,8 +1332,8 @@ Item {
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    Text { text: "#" + modelData.lap; color: hud.palette.textMuted; font.pixelSize: 10; Layout.fillWidth: true }
-                    Text { text: modelData.total; color: hud.palette.textPrimary; font.pixelSize: 10; font.family: "monospace" }
+                    Text { text: "#" + modelData.lap; color: hud.palette.textMuted; font.pixelSize: hud.fs(12); Layout.fillWidth: true }
+                    Text { text: modelData.total; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.family: "monospace" }
                 }
             }
             Item { Layout.fillHeight: true }
@@ -856,8 +1349,8 @@ Item {
             spacing: 6
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: hud.tr("LAST 7 DAYS"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true }
-                Text { text: Format.formatDurationShort(view.weekBars.total, hud.uiLang); color: hud.palette.accent; font.pixelSize: 11; font.bold: true }
+                Text { text: hud.tr("LAST 7 DAYS"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; Layout.fillWidth: true }
+                Text { text: Format.formatDurationShort(view.weekBars.total, hud.uiLang); color: hud.palette.accent; font.pixelSize: hud.fs(13); font.bold: true }
             }
             RowLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true; spacing: 5
@@ -875,14 +1368,14 @@ Item {
                                 color: modelData.isToday ? hud.palette.accent : Theme.rgba(hud.palette.accent, 0.42)
                             }
                         }
-                        Text { Layout.alignment: Qt.AlignHCenter; text: modelData.label; color: modelData.isToday ? hud.palette.accent : hud.palette.textMuted; font.pixelSize: 9; font.bold: modelData.isToday }
+                        Text { Layout.alignment: Qt.AlignHCenter; text: modelData.label; color: modelData.isToday ? hud.palette.accent : hud.palette.textMuted; font.pixelSize: hud.fs(11); font.bold: modelData.isToday }
                     }
                 }
             }
         }
     }
 
-    // 9. WEATHER (Enhanced spacious layout!)
+    // 9. WEATHER
     Component {
         id: compWeather
         ColumnLayout {
@@ -891,10 +1384,10 @@ Item {
             spacing: 8
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: hud.tr("WEATHER") + " · " + (Plasmoid.configuration.cityName || "İstanbul"); color: hud.palette.textMuted; font.pixelSize: 11; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                Text { text: hud.tr("WEATHER") + " · " + (Plasmoid.configuration.cityName || "İstanbul"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
                 Text {
                     text: hud.weatherLoading ? "..." : hud.tr("REFRESH")
-                    color: hud.palette.accent; font.pixelSize: 10; font.bold: true
+                    color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.fetchWeather(true) }
                 }
             }
@@ -904,14 +1397,14 @@ Item {
                 spacing: 16
                 Text { text: view.wDesc.icon; font.pixelSize: 44; color: hud.palette.textPrimary }
                 ColumnLayout {
-                    Layout.fillWidth: true; spacing: 2
+                    Layout.fillWidth: true; spacing: 3
                     Text {
                         text: (hud.weatherData && hud.weatherData.temp !== undefined) ? (hud.weatherData.temp + "°C") : "--°C"
-                        color: hud.palette.textPrimary; font.pixelSize: 32; font.bold: true
+                        color: hud.palette.textPrimary; font.pixelSize: hud.fs(32); font.bold: true
                     }
                     Text {
                         text: view.wDesc.label + ((hud.weatherData && hud.weatherData.feels !== undefined) ? ("  ·  " + (hud.uiLang === "en" ? "Feels " : "Hissedilen ") + hud.weatherData.feels + "°C  ·  " + hud.weatherData.wind + " km/s") : "")
-                        color: hud.palette.textSecondary; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true
+                        color: hud.palette.textSecondary; font.pixelSize: hud.fs(12); wrapMode: Text.WordWrap; Layout.fillWidth: true
                     }
                 }
             }
@@ -919,7 +1412,7 @@ Item {
         }
     }
 
-    // 10. PRAYER TIMES (Enhanced spacious layout!)
+    // 10. PRAYER TIMES
     Component {
         id: compPrayer
         ColumnLayout {
@@ -928,14 +1421,14 @@ Item {
             spacing: 8
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: hud.tr("PRAYER") + " · " + (Plasmoid.configuration.cityName || "İstanbul"); color: hud.palette.textMuted; font.pixelSize: 11; font.bold: true; Layout.fillWidth: true }
+                Text { text: hud.tr("PRAYER") + " · " + (Plasmoid.configuration.cityName || "İstanbul"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; Layout.fillWidth: true }
                 Text {
                     text: view.nextPrayer ? (hud.tr("NEXT_PRAYER") + ": " + view.nextPrayer.name + " (" + view.nextPrayer.remain + ")") : ""
-                    color: hud.palette.accent; font.pixelSize: 11; font.bold: true
+                    color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true
                 }
                 Text {
                     text: hud.prayerLoading ? "..." : "↻"
-                    color: hud.palette.textSecondary; font.pixelSize: 13
+                    color: hud.palette.textSecondary; font.pixelSize: hud.fs(15)
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.fetchPrayerTimes(true) }
                 }
             }
@@ -954,16 +1447,16 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool isNext: view.nextPrayer && view.nextPrayer.key === modelData.k
-                        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 34; radius: 7
+                        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 36; radius: 7
                         color: isNext ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.rowAlt
                         border.width: isNext ? 1 : 0; border.color: hud.palette.accent
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                            Text { text: modelData.l; color: isNext ? hud.palette.accent : hud.palette.textMuted; font.pixelSize: 11; Layout.fillWidth: true }
+                            Text { text: modelData.l; color: isNext ? hud.palette.accent : hud.palette.textMuted; font.pixelSize: hud.fs(12); Layout.fillWidth: true }
                             Text {
                                 text: (hud.prayerData && hud.prayerData.timings && hud.prayerData.timings[modelData.k]) ? hud.prayerData.timings[modelData.k] : "--:--"
                                 color: isNext ? hud.palette.accent : hud.palette.textPrimary
-                                font.pixelSize: 12; font.bold: true; font.family: "monospace"
+                                font.pixelSize: hud.fs(13); font.bold: true; font.family: "monospace"
                             }
                         }
                     }
@@ -979,34 +1472,34 @@ Item {
             anchors.fill: parent
             anchors.margins: 10
             spacing: 5
-            Text { text: hud.tr("CALC"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+            Text { text: hud.tr("CALC"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
             Rectangle {
-                Layout.fillWidth: true; height: 36; radius: 6; color: hud.palette.rowAlt
+                Layout.fillWidth: true; height: 40; radius: 7; color: hud.palette.rowAlt
                 RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                    Text { text: view.calcExpr || " "; color: hud.palette.textMuted; font.pixelSize: 11; font.family: "monospace"; elide: Text.ElideLeft; Layout.fillWidth: true }
-                    Text { text: view.calcResult; color: hud.palette.accent; font.pixelSize: 16; font.bold: true; font.family: "monospace" }
+                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                    Text { text: view.calcExpr || " "; color: hud.palette.textMuted; font.pixelSize: hud.fs(13); font.family: "monospace"; elide: Text.ElideLeft; Layout.fillWidth: true }
+                    Text { text: view.calcResult; color: hud.palette.accent; font.pixelSize: hud.fs(18); font.bold: true; font.family: "monospace" }
                 }
             }
             RowLayout {
                 visible: view.calcHistory.length > 0
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 8
                 Repeater {
                     model: view.calcHistory
-                    delegate: Text { required property string modelData; text: modelData; color: hud.palette.textMuted; font.pixelSize: 9; font.family: "monospace" }
+                    delegate: Text { required property string modelData; text: modelData; color: hud.palette.textMuted; font.pixelSize: hud.fs(11); font.family: "monospace" }
                 }
             }
             GridLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true
-                columns: 4; columnSpacing: 4; rowSpacing: 4
+                columns: 4; columnSpacing: 5; rowSpacing: 5
                 Repeater {
                     model: ["7","8","9","/", "4","5","6","*", "1","2","3","-", "C","0","=","+"]
                     delegate: Rectangle {
                         required property string modelData
                         Layout.fillWidth: true; Layout.fillHeight: true; radius: 6
                         color: modelData === "=" ? hud.palette.accent : (modelData === "C" ? Qt.rgba(0.9, 0.25, 0.25, 0.22) : hud.palette.buttonBg)
-                        Text { anchors.centerIn: parent; text: modelData; color: modelData === "=" ? hud.palette.onAccent : hud.palette.textPrimary; font.pixelSize: 13; font.bold: true; font.family: "monospace" }
+                        Text { anchors.centerIn: parent; text: modelData; color: modelData === "=" ? hud.palette.onAccent : hud.palette.textPrimary; font.pixelSize: hud.fs(15); font.bold: true; font.family: "monospace" }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.appendCalc(modelData) }
                     }
                 }
@@ -1014,30 +1507,133 @@ Item {
         }
     }
 
-    // 12. GOALS
+    // 12. MULTI-GOALS interactive mini card (add goal inline, delete, jump to Countdown tab!)
     Component {
         id: compGoals
         ColumnLayout {
+            id: goalsCard
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 5
-            Text { text: hud.tr("MULTI_GOALS"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+            anchors.margins: 12
+            spacing: 6
+            property bool adding: false
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Text {
+                    text: hud.tr("MULTI_GOALS") + " (" + hud.goalsList.length + ")"
+                    color: hud.palette.textMuted
+                    font.pixelSize: hud.fs(12)
+                    font.bold: true
+                    font.letterSpacing: 1
+                    Layout.fillWidth: true
+                }
+                Rectangle {
+                    height: 24
+                    width: addGoalMiniTxt.implicitWidth + 14
+                    radius: 6
+                    color: goalsCard.adding ? hud.palette.buttonBg : Theme.rgba(hud.palette.accent, 0.16)
+                    border.width: 1
+                    border.color: hud.palette.accent
+                    Text {
+                        id: addGoalMiniTxt
+                        anchors.centerIn: parent
+                        text: goalsCard.adding
+                            ? (hud.uiLang === "en" ? "Cancel" : "Vazgeç")
+                            : (hud.uiLang === "en" ? "+ Goal" : "+ Hedef")
+                        color: hud.palette.accent
+                        font.pixelSize: hud.fs(11)
+                        font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            goalsCard.adding = !goalsCard.adding;
+                            if (goalsCard.adding) miniGoalName.forceActiveFocus();
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 24; height: 24; radius: 6
+                    color: hud.palette.buttonBg
+                    border.width: 1; border.color: hud.palette.cardBorder
+                    Text { anchors.centerIn: parent; text: "↗"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(12); font.bold: true }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.openTab(0) }
+                }
+            }
+
+            // Inline add goal form
+            RowLayout {
+                visible: goalsCard.adding
+                Layout.fillWidth: true
+                spacing: 5
+                QQC2.TextField {
+                    id: miniGoalName
+                    Layout.fillWidth: true
+                    placeholderText: hud.tr("GOAL_NAME")
+                    color: hud.palette.textPrimary
+                    font.pixelSize: hud.fs(12)
+                    background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.accent }
+                    onAccepted: {
+                        if (hud.addGoal(miniGoalName.text, miniGoalDate.text)) {
+                            miniGoalName.text = "";
+                            goalsCard.adding = false;
+                        }
+                    }
+                }
+                QQC2.TextField {
+                    id: miniGoalDate
+                    Layout.preferredWidth: 108
+                    placeholderText: "2027-06-20"
+                    text: "2027-06-20"
+                    color: hud.palette.textPrimary
+                    font.pixelSize: hud.fs(12)
+                    font.family: "monospace"
+                    background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
+                }
+                Rectangle {
+                    width: 56; height: 28; radius: 6; color: hud.palette.accent
+                    Text { anchors.centerIn: parent; text: hud.tr("ADD"); color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (hud.addGoal(miniGoalName.text, miniGoalDate.text)) {
+                                miniGoalName.text = "";
+                                goalsCard.adding = false;
+                            }
+                        }
+                    }
+                }
+            }
+
             ListView {
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
                 model: hud.goalsList
                 delegate: Rectangle {
                     required property var modelData
                     readonly property int dLeft: Format.daysUntilDate(modelData.date)
-                    width: ListView.view.width; height: 28; radius: 6; color: hud.palette.rowAlt
+                    width: ListView.view.width; height: 34; radius: 7; color: hud.palette.rowAlt
                     RowLayout {
-                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                        Text { text: modelData.title; color: hud.palette.textPrimary; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
-                        Text { text: modelData.date; color: hud.palette.textMuted; font.pixelSize: 9; font.family: "monospace" }
-                        Text { text: dLeft >= 0 ? (dLeft + "g") : "✓"; color: hud.palette.accent; font.pixelSize: 12; font.bold: true; font.family: "monospace" }
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 6
+                        Text { text: modelData.title; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                        Text { text: modelData.date; color: hud.palette.textMuted; font.pixelSize: hud.fs(11); font.family: "monospace" }
+                        Text { text: dLeft >= 0 ? (dLeft + "g") : "✓"; color: hud.palette.accent; font.pixelSize: hud.fs(13); font.bold: true; font.family: "monospace" }
+                        Text {
+                            text: "×"; color: hud.palette.dangerBg; font.pixelSize: hud.fs(15); font.bold: true
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.deleteGoal(modelData.id) }
+                        }
                     }
                 }
             }
-            Text { visible: hud.goalsList.length === 0; text: hud.tr("NO_DATA"); color: hud.palette.textMuted; font.pixelSize: 10 }
+            Text {
+                visible: hud.goalsList.length === 0 && !goalsCard.adding
+                text: hud.uiLang === "en" ? "No goals yet — click '+ Goal' above." : "Henüz hedef yok — yukarıdan '+ Hedef' düğmesine bas."
+                color: hud.palette.textMuted
+                font.pixelSize: hud.fs(12)
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
         }
     }
 
@@ -1046,42 +1642,42 @@ Item {
         id: compIntentions
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 5
-            Text { text: hud.tr("DAILY_INTENTION"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+            anchors.margins: 12
+            spacing: 6
+            Text { text: hud.tr("DAILY_INTENTION"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
             QQC2.TextField {
                 Layout.fillWidth: true
                 text: view.todayIntent.focus || ""
                 placeholderText: hud.tr("FOCUS_PLACEHOLDER")
-                color: hud.palette.textPrimary; font.pixelSize: 11
+                color: hud.palette.textPrimary; font.pixelSize: hud.fs(12)
                 background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
                 onTextEdited: hud.setIntentionFocus(text)
             }
             RowLayout {
-                Layout.fillWidth: true; spacing: 4
+                Layout.fillWidth: true; spacing: 5
                 QQC2.TextField {
-                    id: taskInput; Layout.fillWidth: true; placeholderText: hud.tr("TASK_PLACEHOLDER"); color: hud.palette.textPrimary; font.pixelSize: 10
+                    id: taskInput; Layout.fillWidth: true; placeholderText: hud.tr("TASK_PLACEHOLDER"); color: hud.palette.textPrimary; font.pixelSize: hud.fs(12)
                     background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
                     onAccepted: { hud.addIntentionTask(text); text = ""; }
                 }
                 Rectangle {
-                    width: 28; height: 24; radius: 6; color: hud.palette.accent
-                    Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: 13; font.bold: true }
+                    width: 30; height: 28; radius: 6; color: hud.palette.accent
+                    Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: hud.fs(15); font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { hud.addIntentionTask(taskInput.text); taskInput.text = ""; } }
                 }
             }
             ListView {
-                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 3
+                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
                 model: view.todayIntent.priorities || []
                 delegate: RowLayout {
                     required property var modelData
                     width: ListView.view.width; spacing: 6
                     Text {
-                        text: modelData.done ? "☑" : "☐"; color: modelData.done ? hud.palette.accent : hud.palette.textSecondary; font.pixelSize: 13
+                        text: modelData.done ? "☑" : "☐"; color: modelData.done ? hud.palette.accent : hud.palette.textSecondary; font.pixelSize: hud.fs(15)
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.toggleIntentionTask(modelData.id) }
                     }
-                    Text { text: modelData.text; color: modelData.done ? hud.palette.textMuted : hud.palette.textPrimary; font.pixelSize: 10; font.strikeout: Boolean(modelData.done); elide: Text.ElideRight; Layout.fillWidth: true }
-                    Text { text: "×"; color: hud.palette.dangerBg; font.pixelSize: 12; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.deleteIntentionTask(modelData.id) } }
+                    Text { text: modelData.text; color: modelData.done ? hud.palette.textMuted : hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.strikeout: Boolean(modelData.done); elide: Text.ElideRight; Layout.fillWidth: true }
+                    Text { text: "×"; color: hud.palette.dangerBg; font.pixelSize: hud.fs(15); MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.deleteIntentionTask(modelData.id) } }
                 }
             }
         }
@@ -1092,44 +1688,44 @@ Item {
         id: compTopics
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 5
-            Text { text: hud.tr("TOPICS"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+            anchors.margins: 12
+            spacing: 6
+            Text { text: hud.tr("TOPICS"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
             RowLayout {
-                Layout.fillWidth: true; spacing: 4
+                Layout.fillWidth: true; spacing: 5
                 QQC2.TextField {
-                    id: topicInput; Layout.fillWidth: true; placeholderText: hud.tr("TOPIC_NAME"); color: hud.palette.textPrimary; font.pixelSize: 10
+                    id: topicInput; Layout.fillWidth: true; placeholderText: hud.tr("TOPIC_NAME"); color: hud.palette.textPrimary; font.pixelSize: hud.fs(12)
                     background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
                     onAccepted: { if (hud.addTopic(text, Plasmoid.configuration.activeSubject)) text = ""; }
                 }
                 Rectangle {
-                    width: 28; height: 24; radius: 6; color: hud.palette.accent
-                    Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: 13; font.bold: true }
+                    width: 30; height: 28; radius: 6; color: hud.palette.accent
+                    Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: hud.fs(15); font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (hud.addTopic(topicInput.text, Plasmoid.configuration.activeSubject)) topicInput.text = ""; } }
                 }
             }
             ListView {
-                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 3
+                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
                 model: hud.topicsList
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool due: String(modelData.nextReview || "") <= view.todayK
-                    width: ListView.view.width; height: 24; radius: 5
+                    width: ListView.view.width; height: 30; radius: 6
                     color: due ? Theme.rgba(hud.palette.accent, 0.14) : hud.palette.rowAlt
                     RowLayout {
-                        anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 5
-                        Text { text: modelData.name; color: hud.palette.textPrimary; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
-                        Text { text: modelData.nextReview; color: due ? hud.palette.accent : hud.palette.textMuted; font.pixelSize: 9; font.family: "monospace" }
+                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
+                        Text { text: modelData.name; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); elide: Text.ElideRight; Layout.fillWidth: true }
+                        Text { text: modelData.nextReview; color: due ? hud.palette.accent : hud.palette.textMuted; font.pixelSize: hud.fs(11); font.family: "monospace" }
                         Text {
-                            text: "📅"; font.pixelSize: 10
+                            text: "📅"; font.pixelSize: hud.fs(12)
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.addTopicToCalendar(modelData) }
                         }
                         Text {
-                            text: "✓"; color: hud.palette.accent; font.pixelSize: 11; font.bold: true
+                            text: "✓"; color: hud.palette.accent; font.pixelSize: hud.fs(13); font.bold: true
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.markTopicReviewed(modelData.id) }
                         }
                         Text {
-                            text: "×"; color: hud.palette.dangerBg; font.pixelSize: 12
+                            text: "×"; color: hud.palette.dangerBg; font.pixelSize: hud.fs(15)
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.deleteTopic(modelData.id) }
                         }
                     }
@@ -1147,12 +1743,12 @@ Item {
             spacing: 8
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: hud.tr("QUESTIONS"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1; Layout.fillWidth: true }
-                Text { text: view.todayQ + " / " + view.qGoal; color: hud.palette.accent; font.pixelSize: 16; font.bold: true; font.family: "monospace" }
+                Text { text: hud.tr("QUESTIONS"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1; Layout.fillWidth: true }
+                Text { text: view.todayQ + " / " + view.qGoal; color: hud.palette.accent; font.pixelSize: hud.fs(18); font.bold: true; font.family: "monospace" }
             }
             Rectangle {
-                Layout.fillWidth: true; height: 6; radius: 3; color: hud.palette.rowAlt
-                Rectangle { height: parent.height; width: parent.width * Math.min(1, view.todayQ / Math.max(1, view.qGoal)); radius: 3; color: hud.palette.accent }
+                Layout.fillWidth: true; height: 7; radius: 4; color: hud.palette.rowAlt
+                Rectangle { height: parent.height; width: parent.width * Math.min(1, view.todayQ / Math.max(1, view.qGoal)); radius: 4; color: hud.palette.accent }
             }
             RowLayout {
                 Layout.fillWidth: true; spacing: 5
@@ -1160,10 +1756,10 @@ Item {
                     model: [-1, 1, 5, 10, 20]
                     delegate: Rectangle {
                         required property int modelData
-                        Layout.fillWidth: true; height: 32; radius: 7
+                        Layout.fillWidth: true; height: 34; radius: 7
                         color: modelData > 0 ? Theme.rgba(hud.palette.accent, 0.14) : hud.palette.buttonBg
                         border.width: 1; border.color: modelData > 0 ? Theme.rgba(hud.palette.accent, 0.40) : hud.palette.cardBorder
-                        Text { anchors.centerIn: parent; text: modelData > 0 ? ("+" + modelData) : String(modelData); color: modelData > 0 ? hud.palette.accent : hud.palette.textSecondary; font.pixelSize: 12; font.bold: true; font.family: "monospace" }
+                        Text { anchors.centerIn: parent; text: modelData > 0 ? ("+" + modelData) : String(modelData); color: modelData > 0 ? hud.palette.accent : hud.palette.textSecondary; font.pixelSize: hud.fs(13); font.bold: true; font.family: "monospace" }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.addQuestionDelta(modelData) }
                     }
                 }
@@ -1179,13 +1775,13 @@ Item {
             anchors.fill: parent
             anchors.margins: 12
             spacing: 8
-            Text { text: hud.uiLang === "en" ? "AMBIENT & MEDIA (WEB)" : "ORTAM SESLERİ & MEDYA (WEB)"; color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+            Text { text: hud.uiLang === "en" ? "AMBIENT & MEDIA (WEB)" : "ORTAM SESLERİ & MEDYA (WEB)"; color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
             Text {
                 text: hud.uiLang === "en"
                     ? "Rain, Ocean, Fireplace, YouTube & Spotify run in the browser window:"
                     : "Yağmur, Okyanus, Şömine, YouTube ve Spotify tarayıcıda açılır:"
                 color: hud.palette.textSecondary
-                font.pixelSize: 10
+                font.pixelSize: hud.fs(12)
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
             }
@@ -1199,10 +1795,10 @@ Item {
                     ]
                     delegate: Rectangle {
                         required property var modelData
-                        Layout.fillWidth: true; height: 32; radius: 7
+                        Layout.fillWidth: true; height: 34; radius: 7
                         color: Theme.rgba(hud.palette.accent, 0.14)
                         border.width: 1; border.color: Theme.rgba(hud.palette.accent, 0.40)
-                        Text { anchors.centerIn: parent; text: modelData.l; color: hud.palette.accent; font.pixelSize: 10; font.bold: true }
+                        Text { anchors.centerIn: parent; text: modelData.l; color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.openExternal(modelData.u) }
                     }
                 }

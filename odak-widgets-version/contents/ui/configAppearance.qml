@@ -16,6 +16,7 @@ KCM.SimpleKCM {
     property alias cfg_showProgress: progressBox.checked
     property alias cfg_calendarShowOfficial: calOffBox.checked
     property alias cfg_calendarShowSpecial: calSpecBox.checked
+    property alias cfg_uiFontScale: fontScaleSlider.value
 
     Kirigami.FormLayout {
         QQC2.ComboBox {
@@ -71,6 +72,21 @@ KCM.SimpleKCM {
             }
             QQC2.Label {
                 text: Math.round(opacitySlider.value * 100) + "%"
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Yazı Boyutu Ölçeği:")
+            spacing: 8
+            QQC2.Slider {
+                id: fontScaleSlider
+                from: 0.85
+                to: 1.40
+                stepSize: 0.05
+                Layout.preferredWidth: 180
+            }
+            QQC2.Label {
+                text: Math.round(fontScaleSlider.value * 100) + "%"
             }
         }
 

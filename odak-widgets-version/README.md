@@ -1,58 +1,34 @@
-# Odak HUD — KDE Plasma 6 Widget (v2.2.0)
+# Odak HUD — KDE Plasma 6 Widget (v2.3.0)
 
 CachyOS / KDE Plasma 6 için geliştirilen **Odak HUD**, web sürümündeki araçları yerel Qt 6 / QML performansıyla masaüstüne taşır.
 
-## Özellikler (v2.2.0)
+## Özellikler (v2.3.0)
 
-- **Geri Sayım** — Flip (`D-DIN Condensed Bold`) ve sade rakam seçenekleri, isteğe bağlı **Salise** sütunu, ilerleme çubuğu ve **Çoklu Hedefler** ekleme/silme
+- **Esnek & Sürükle-Bırak Pano (16 Widget)** — Web sürümüyle birebir:
+  - **Genişlik seçenekleri:** `1/4`, `1/3`, `1/2`, `2/3`, `3/4`, `Tam` ve hassas `− / +` (`±5%`)
+  - **Yükseklik seçenekleri:** `1x` (`180px`), `2x` (`280px`), `3x` (`390px`) ve hassas `↕− / ↕+` (`±25px`)
+  - **Canlı köşe boyutlandırma:** Düzenleme modunda sağ alt `◢` köşe tutamacından çekerek canlı `% · px` göstergesiyle boyutlandır
+  - **Sürükle-Bırak & 4 yön sıralama:** `⋮⋮` tutamacını sürükleyip başka bir kartın üzerine bırak veya `←`, `→`, `↑`, `↓` oklarıyla taşı
+  - **Etkileşimli Notlar & Çoklu Hedefler kartları:** Doğrudan pano üzerinden `+ Not` / `+ Hedef` ekleyip silebilir, not sabitleyebilir veya karta tıklayarak ilgili sekmede açabilirsin
+  - **Hazır profiller & özel profil kaydet/sil:** *Varsayılan*, *Kütüphane*, *Deneme Sınavı*, *Sabah Rutini*, *Hava & Ezan*
+  - **16 Widget:** Saat, Geri Sayım, Bugün (`GoalRing`), Odak/Pomodoro, Mini Takvim, Notlar, Kronometre, İlerleme, Hava Durumu, Ezan Vakitleri, Hesap Makinesi (`MathEval.js`), Çoklu Hedefler, Günlük Niyet, Konu Takibi (tek tıkla Takvime ekle), Soru Sayacı ve Ortam/Medya başlatıcı
+- **Büyütülmüş & Ölçeklenebilir Yazı Boyutu** — Alt motivasyon söz çubuğu büyütüldü (2 satıra kadar sarmalanır) ve tüm sekmelerdeki küçük `9–10px` yazılar yükseltildi; Ayarlar → Görünüm → **Yazı Boyutu Ölçeği** (`%85–%140`) ile dilediğin gibi ölçekleyebilirsin
+- **Geri Sayım** — Flip / sade rakam, isteğe bağlı **Salise** sütunu, ilerleme çubuğu ve **Çoklu Hedefler**
 - **Saat** — Büyük Flip saat, tarih/hafta/yılın günü, UTC saat dilimi ve alternatif `12H/24H` gösterimi
-- **Kronometre** — Salise hassasiyeti, tur kayıtları ve çift tıklamalı sıfırlama koruması
-- **Odak & Pomodoro** — Serbest/Pomodoro modu, ders seçimi ve satır içi `+ Ders ekle`, set göstergesi, Pomodoro bitiş **Toast bildirimi** ve **Zen Modu** (`Z` / `ESC`)
-- **Takvim** — Pazartesi başlangıçlı aylık ızgara, Türkiye resmi/dini tatilleri (2026–2027 Diyanet), özel günler ve tek seferlik / yıllık özel etkinlikler
-- **Notlar** — 6 renk etiketi, arama, sabitleme (pin), **Arşiv / Geri Al** ve güvenli **Markdown Önizle / Düzenle** modu
-- **16 Widget'lı Pano** — Hazır profiller (incl. *Hava & Ezan*), özel **+ Profil kaydet / sil**, widget ekle/gizle, sırala (`←/→`), yükseklik (`K/O/U`), genişlik (`1/2 ↔ Tam`) ve sıfırla:
-  1. Saat
-  2. Geri Sayım
-  3. Bugün Özeti (`GoalRing` dairesel hedef halkası ile)
-  4. Odak / Pomodoro Mini
-  5. Mini Takvim
-  6. Bugünkü Görevler
-  7. Mini Kronometre
-  8. Haftalık İlerleme
-  9. Canlı Hava Durumu (`Open-Meteo`, 6 saat önbellek, geniş görünüm)
-  10. Canlı Ezan Vakitleri (`Aladhan / Diyanet`, sıradaki vakte kalan süre & 5 dk kala uyarı)
-  11. Güvenli Hesap Makinesi (`MathEval.js`, geçmişli, `eval()` içermez)
-  12. Çoklu Hedefler Özeti
-  13. Günlük Niyet & Öncelikler (günlük otomatik yenileme)
-  14. Konu Takibi & Aralıklı Tekrar (`1-3-7-14-30 gün`, tek tıkla Takvime ekle)
-  15. Soru Sayacı (`-1 / +1 / +5 / +10 / +20`)
-  16. Ortam / Müzik Başlatıcı (Web / YouTube / Spotify kısayolları)
-- **İlerleme** — **`GoalRing` dairesel hedef halkalı** Günlük KPI kartı, Haftalık/Çözülen Soru/Seri kartları, son 7 gün grafiği, ders dağılımı, **Haftalık Rapor** ve **Deneme Net Takibi**
-- **500+ Seçkin Söz Kütüphanesi** — `Uyarlanabilir`, `Stoacı`, `Üretken`, `Kozmik`, `Yoğunluk` ve tüm Türkçe arşiv kategorileri + özelleştirilebilir yenileme aralığı
-- **Atmosferik Işıklandırma & Menü Konumu** — Günün saatine göre hafif arka plan tonu; sekmeleri `Üst`, `Alt`, `Sol` veya `Sağ` kenara taşıma
-- **Klavye Kısayolları** — `1–8` sekmeler, `Z` Zen modu, `Space` odak başlat/duraklat, `?` kısayol rehberi, `Esc` kapat
-- **JSON Yedekleme** — Ayarlar → **Yedekleme (JSON)** sayfasından tüm notlar, hedefler, netler, etkinlikler, konular, kayıtlar, dersler ve pano düzeni/profilleri dışa veya içe aktarılabilir
-- **Yerel HTML Kitap Seçici** — Ayarlar → Genel üzerinden masaüstündeki `.html` dosyası seçilip başlık çubuğundaki `KİTAP` düğmesiyle açılabilir
-- **Hızlı Düğmeler** — Başlık çubuğundan tek tıkla `ZEN`, `KİTAP`, `WEB`, `?` ve Ayarlar (`⚙`)
+- **Kronometre** — Salise hassasiyeti, tur kayıtları ve sıfırlama koruması
+- **Odak & Pomodoro** — Serbest/Pomodoro modu, ders seçimi (`+ Ders ekle`), Pomodoro bitiş **Toast bildirimi** ve **Zen Modu** (`Z` / `ESC`)
+- **Takvim** — Pazartesi başlangıçlı aylık ızgara, Türkiye resmi/dini tatilleri (2026–2027 Diyanet), özel günler ve özel etkinlikler
+- **Notlar** — Canlı pano senkronu, 6 renk etiketi, arama, sabitleme, **Arşiv / Geri Al** ve güvenli **Markdown Önizle / Düzenle**
+- **İlerleme** — `GoalRing` dairesel hedef halkalı Günlük KPI kartı, son 7 gün grafiği, ders dağılımı, **Haftalık Rapor** ve **Deneme Net Takibi**
+- **500+ Seçkin Söz Kütüphanesi** — `Uyarlanabilir`, `Stoacı`, `Üretken`, `Kozmik`, `Yoğunluk` ve tüm Türkçe arşiv kategorileri
+- **Atmosferik Işıklandırma, Menü Konumu (`Üst/Alt/Sol/Sağ`) & Klavye Kısayolları** (`1–8`, `Z`, `Space`, `?`, `Esc`)
+- **JSON Yedekleme & Yerel HTML Kitap Seçici** — Ayarlar → **Yedekleme (JSON)** ve **Genel → HTML Dosyası Seç…**
 
 > **Platform Notu:** Hafif Plasma 6 eklentisinde `QtWebEngine` ve tarayıcı OAuth oturumu bulunmadığından **Google Auth / Bulut Senkronu**, **Yanlış Sorular Kitabı editörü** ve gömülü **WebAudio Ortam Sesleri / YouTube / Spotify oynatıcıları** yerel panelde doğrudan çalıştırılmak yerine `KİTAP`, `WEB` ve Ortam başlatıcı düğmeleriyle tarayıcıda açılır.
 
-## Kurulum ve Güncelleme (CachyOS / fish)
+## Güncelleme (CachyOS / fish)
 
-İlk kurulum:
-```fish
-git clone https://github.com/yasinoran0668-boop/Odak-V2.git
-cd Odak-V2/odak-widgets-version
-chmod +x install.sh
-./install.sh
-```
-
-Hızlı güncelleme kısayolu (`odak-guncelle`):
-```fish
-alias --save odak-guncelle 'git -C ~/Odak-V2 pull && ~/Odak-V2/odak-widgets-version/install.sh && systemctl --user restart plasma-plasmashell'
-```
-Sonrasında sadece:
 ```fish
 odak-guncelle
 ```
-yazarak en güncel sürümü kurabilirsiniz.
+(İlk kez kuruyorsan: `alias --save odak-guncelle 'git -C ~/Odak-V2 pull && ~/Odak-V2/odak-widgets-version/install.sh && systemctl --user restart plasma-plasmashell'`)

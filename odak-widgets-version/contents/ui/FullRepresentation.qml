@@ -38,6 +38,13 @@ Item {
         Plasmoid.configuration.activeTab = clamped;
     }
 
+    Connections {
+        target: full.hud
+        function onRequestedTab(idx) {
+            full.activeTab = Math.max(0, Math.min(7, Number(idx) || 0));
+        }
+    }
+
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Escape) {
             if (hud.shortcutsOpen) {
@@ -89,8 +96,8 @@ Item {
                     readonly property bool selected: full.activeTab === modelData.idx
 
                     Layout.fillWidth: true
-                    height: 30
-                    radius: 7
+                    height: 34
+                    radius: 8
                     color: selected ? Theme.rgba(hud.palette.accent, 0.16)
                          : tabMouseH.containsMouse ? hud.palette.buttonHover : "transparent"
                     border.width: 1
@@ -102,7 +109,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         text: hud.tr(modelData.key)
                         color: selected ? hud.palette.accent : hud.palette.textSecondary
-                        font.pixelSize: 11
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                         elide: Text.ElideRight
                     }
@@ -123,8 +130,8 @@ Item {
         id: vertTabsComp
         Rectangle {
             Layout.fillHeight: true
-            Layout.preferredWidth: 116
-            Layout.minimumWidth: 96
+            Layout.preferredWidth: 128
+            Layout.minimumWidth: 108
             radius: 10
             color: hud.palette.subCardBg
             border.width: 1
@@ -142,8 +149,8 @@ Item {
                         readonly property bool selected: full.activeTab === modelData.idx
 
                         Layout.fillWidth: true
-                        height: 32
-                        radius: 7
+                        height: 36
+                        radius: 8
                         color: selected ? Theme.rgba(hud.palette.accent, 0.16)
                              : tabMouseV.containsMouse ? hud.palette.buttonHover : "transparent"
                         border.width: 1
@@ -157,7 +164,7 @@ Item {
                             anchors.rightMargin: 6
                             text: hud.tr(modelData.key)
                             color: selected ? hud.palette.accent : hud.palette.textSecondary
-                            font.pixelSize: 11
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                             elide: Text.ElideRight
                         }
@@ -210,13 +217,13 @@ Item {
             // Header bar
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 28
-                spacing: 6
+                Layout.preferredHeight: 32
+                spacing: 7
 
                 Rectangle {
-                    width: 8
-                    height: 8
-                    radius: 4
+                    width: 9
+                    height: 9
+                    radius: 5
                     color: hud.wbActive === "work" ? hud.palette.accent
                          : hud.wbActive === "break" ? "#F5A623"
                          : Theme.rgba(hud.palette.accent, 0.55)
@@ -225,7 +232,7 @@ Item {
                 Text {
                     text: (Plasmoid.configuration.customTitle || "ODAK").toUpperCase()
                     color: hud.palette.textPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: hud.fs(15)
                     font.bold: true
                     font.letterSpacing: 1.6
                     elide: Text.ElideRight
@@ -235,7 +242,7 @@ Item {
                 Text {
                     text: hud.clockHours + ":" + hud.clockMinutes
                     color: hud.palette.textMuted
-                    font.pixelSize: 12
+                    font.pixelSize: hud.fs(13)
                     font.family: "monospace"
                     visible: full.activeTab !== 1
                     Layout.rightMargin: 4
@@ -243,9 +250,9 @@ Item {
 
                 // Zen quick button
                 Rectangle {
-                    height: 24
-                    width: zenLbl.implicitWidth + 14
-                    radius: 6
+                    height: 28
+                    width: zenLbl.implicitWidth + 16
+                    radius: 7
                     color: zenMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
                     border.width: 1
                     border.color: zenMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
@@ -255,7 +262,7 @@ Item {
                         anchors.centerIn: parent
                         text: hud.tr("ZEN")
                         color: hud.palette.accent
-                        font.pixelSize: 10
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                         font.letterSpacing: 0.8
                     }
@@ -270,9 +277,9 @@ Item {
 
                 // Book external launcher
                 Rectangle {
-                    height: 24
-                    width: bookLbl.implicitWidth + 14
-                    radius: 6
+                    height: 28
+                    width: bookLbl.implicitWidth + 16
+                    radius: 7
                     color: bookMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg
                     border.width: 1
                     border.color: hud.palette.cardBorder
@@ -282,7 +289,7 @@ Item {
                         anchors.centerIn: parent
                         text: hud.tr("BOOK")
                         color: hud.palette.textSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                     }
                     MouseArea {
@@ -296,9 +303,9 @@ Item {
 
                 // Web app external launcher (for Google Auth sync, YouTube/Spotify embeds)
                 Rectangle {
-                    height: 24
-                    width: webLbl.implicitWidth + 14
-                    radius: 6
+                    height: 28
+                    width: webLbl.implicitWidth + 16
+                    radius: 7
                     color: webMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg
                     border.width: 1
                     border.color: hud.palette.cardBorder
@@ -308,7 +315,7 @@ Item {
                         anchors.centerIn: parent
                         text: hud.tr("WEB")
                         color: hud.palette.textSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                     }
                     MouseArea {
@@ -322,9 +329,9 @@ Item {
 
                 // Keyboard shortcuts button
                 Rectangle {
-                    width: 24
-                    height: 24
-                    radius: 6
+                    width: 28
+                    height: 28
+                    radius: 7
                     color: hud.shortcutsOpen || helpMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.20) : hud.palette.buttonBg
                     border.width: 1
                     border.color: hud.shortcutsOpen ? hud.palette.accent : hud.palette.cardBorder
@@ -333,7 +340,7 @@ Item {
                         anchors.centerIn: parent
                         text: "?"
                         color: hud.shortcutsOpen ? hud.palette.accent : hud.palette.textSecondary
-                        font.pixelSize: 12
+                        font.pixelSize: hud.fs(13)
                         font.bold: true
                     }
 
@@ -348,9 +355,9 @@ Item {
 
                 // Settings button
                 Rectangle {
-                    width: 24
-                    height: 24
-                    radius: 6
+                    width: 28
+                    height: 28
+                    radius: 7
                     color: settingsMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg
                     border.width: 1
                     border.color: hud.palette.cardBorder
@@ -359,7 +366,7 @@ Item {
                         anchors.centerIn: parent
                         text: "⚙"
                         color: hud.palette.textSecondary
-                        font.pixelSize: 12
+                        font.pixelSize: hud.fs(14)
                     }
 
                     MouseArea {
@@ -424,35 +431,40 @@ Item {
                 sourceComponent: horizTabsComp
             }
 
-            // Quote footer bar
+            // Quote footer bar (larger, wrapped, easy to read)
             Rectangle {
                 visible: Boolean(Plasmoid.configuration.showQuoteBar)
                 Layout.fillWidth: true
-                height: 26
-                radius: 8
+                Layout.preferredHeight: Math.max(42, quoteRow.implicitHeight + 16)
+                radius: 10
                 color: hud.palette.subCardBg
                 border.width: 1
                 border.color: hud.palette.cardBorder
 
                 RowLayout {
+                    id: quoteRow
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 16
+                    anchors.topMargin: 8
+                    anchors.bottomMargin: 8
+                    spacing: 12
 
                     Text {
                         text: "\"" + hud.currentQuote.text + "\""
-                        color: hud.palette.textSecondary
-                        font.pixelSize: 11
+                        color: hud.palette.textPrimary
+                        font.pixelSize: hud.fs(14)
                         font.italic: true
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 2
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
 
                     Text {
                         text: "— " + hud.currentQuote.author
-                        color: hud.palette.textMuted
-                        font.pixelSize: 10
+                        color: hud.palette.accent
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                     }
                 }
@@ -472,9 +484,9 @@ Item {
             z: 90
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Boolean(Plasmoid.configuration.showQuoteBar) ? 48 : 18
-            height: 36
-            width: Math.min(parent.width - 40, toastRow.implicitWidth + 28)
+            anchors.bottomMargin: Boolean(Plasmoid.configuration.showQuoteBar) ? 62 : 18
+            height: 40
+            width: Math.min(parent.width - 40, toastRow.implicitWidth + 30)
             radius: 10
             color: hud.palette.cardBg
             border.width: 1
@@ -495,7 +507,7 @@ Item {
                 Text {
                     text: hud.toastText
                     color: hud.palette.textPrimary
-                    font.pixelSize: 12
+                    font.pixelSize: hud.fs(13)
                     font.bold: true
                     elide: Text.ElideRight
                     Layout.maximumWidth: toastBanner.parent.width - 96

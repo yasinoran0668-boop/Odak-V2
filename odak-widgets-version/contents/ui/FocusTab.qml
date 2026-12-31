@@ -63,7 +63,7 @@ Item {
                         anchors.centerIn: parent
                         text: hud.tr(modelData.key)
                         color: sel ? hud.palette.accent : hud.palette.textSecondary
-                        font.pixelSize: 11
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                         font.letterSpacing: 1
                     }
@@ -102,7 +102,7 @@ Item {
                         anchors.centerIn: parent
                         text: modelData
                         color: active ? hud.palette.accent : hud.palette.textSecondary
-                        font.pixelSize: 11
+                        font.pixelSize: hud.fs(12)
                         font.bold: active
                     }
 
@@ -128,7 +128,7 @@ Item {
                     anchors.centerIn: parent
                     text: "+ " + hud.tr("ADD_SUBJECT")
                     color: hud.palette.textMuted
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -147,7 +147,7 @@ Item {
                 height: 24
                 placeholderText: hud.tr("SUBJECT")
                 color: hud.palette.textPrimary
-                font.pixelSize: 11
+                font.pixelSize: hud.fs(12)
                 background: Rectangle {
                     radius: 10
                     color: hud.palette.rowAlt
@@ -188,7 +188,7 @@ Item {
                         : hud.pomoBreakIsLong ? hud.tr("LONG BREAK") : hud.tr("SHORT BREAK"))
                         + " · " + (view.isIdle ? (hud.pomoPhaseMs > 0 ? hud.tr("PAUSED") : hud.tr("READY")) : hud.tr("RUNNING"))
                     color: hud.palette.accent
-                    font.pixelSize: 12
+                    font.pixelSize: hud.fs(13)
                     font.bold: true
                     font.letterSpacing: 1.4
                 }
@@ -266,7 +266,7 @@ Item {
                             Layout.alignment: Qt.AlignHCenter
                             text: hud.tr(modelData.key)
                             color: modelData.act ? hud.palette.accent : hud.palette.textMuted
-                            font.pixelSize: 12
+                            font.pixelSize: hud.fs(13)
                             font.bold: true
                             font.letterSpacing: 1.6
                         }
@@ -302,7 +302,7 @@ Item {
                         ? (view.isPomodoro && hud.pomoPhaseMs > 0 ? hud.tr("RESUME") : hud.tr("START WORK"))
                         : (view.isWorking ? hud.tr("TAKE BREAK") : hud.tr("BACK TO WORK"))
                     color: view.isWorking ? hud.palette.onDanger : hud.palette.onAccent
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                     font.letterSpacing: 0.8
                 }
@@ -327,7 +327,7 @@ Item {
                     anchors.centerIn: parent
                     text: hud.tr("PAUSE")
                     color: hud.palette.textPrimary
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                 }
 
@@ -351,7 +351,7 @@ Item {
                     anchors.centerIn: parent
                     text: view.resetArmed ? hud.tr("CONFIRM") : hud.tr("RESET")
                     color: view.resetArmed ? hud.palette.onDanger : hud.palette.textSecondary
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                 }
 
@@ -383,7 +383,7 @@ Item {
                     anchors.centerIn: parent
                     text: hud.tr("ZEN")
                     color: hud.palette.accent
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                 }
 
@@ -412,7 +412,7 @@ Item {
                     ? (hud.tr("WORK") + " " + Format.formatHms(hud.wbWorkMs) + "   " + hud.tr("BREAK") + " " + Format.formatHms(hud.wbBreakMs))
                     : (hud.tr("TOTAL") + " " + Format.formatHms(hud.wbWorkMs + hud.wbBreakMs))
                 color: hud.palette.textSecondary
-                font.pixelSize: 11
+                font.pixelSize: hud.fs(12)
                 font.bold: true
                 font.family: "monospace"
             }

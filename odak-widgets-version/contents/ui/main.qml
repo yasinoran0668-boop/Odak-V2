@@ -10,11 +10,26 @@ PlasmoidItem {
 
     // Configuration aliases for reactivity
     readonly property string uiLang: Plasmoid.configuration.language === "en" ? "en" : "tr"
+    readonly property real uiFontScale: {
+        var s = Number(Plasmoid.configuration.uiFontScale);
+        if (isNaN(s) || s < 0.80) return 1.0;
+        return Math.min(1.50, s);
+    }
+    function fs(basePx) {
+        return Math.max(10, Math.round(Number(basePx) * uiFontScale));
+    }
     readonly property var palette: Theme.buildPalette(
         Plasmoid.configuration.themeMode,
         Plasmoid.configuration.accentColor,
         Plasmoid.configuration.cardOpacity
     )
+
+    signal requestedTab(int idx)
+    function openTab(idx) {
+        var clamped = Math.max(0, Math.min(7, Number(idx) || 0));
+        Plasmoid.configuration.activeTab = clamped;
+        requestedTab(clamped);
+    }
 
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Horizontal ||
                              Plasmoid.formFactor === PlasmaCore.Types.Vertical
@@ -108,6 +123,8 @@ PlasmoidItem {
     )
     property var questionLogMap: Format.safeJsonParse(Plasmoid.configuration.questionLogJson, {})
     property var topicsList: Format.safeJsonParse(Plasmoid.configuration.topicsJson, [])
+    property var notesList: Format.safeJsonParse(Plasmoid.configuration.notesJson, [])
+    property string activeNoteId: notesList.length > 0 ? String(notesList[0].id || "") : ""
 
     // Live Weather (Open-Meteo) & Prayer Times (Aladhan Diyanet method 13)
     property var weatherData: Format.safeJsonParse(Plasmoid.configuration.weatherCacheJson, {})
@@ -123,25 +140,66 @@ PlasmoidItem {
         if (toastVisible) toastTimer.restart();
     }
 
-    // Complete 16-widget Dashboard registry matching Odak Web
+    // Complete 16-widget Dashboard registry with web-parity wPct (width %) and hPx (height px)
     readonly property var defaultDashboardLayout: [
-        { id: "clock", visible: true, full: false, h: "s" },
-        { id: "countdown", visible: true, full: false, h: "s" },
-        { id: "today", visible: true, full: false, h: "m" },
-        { id: "focus", visible: true, full: false, h: "m" },
-        { id: "calendar", visible: false, full: false, h: "m" },
-        { id: "tasks", visible: false, full: false, h: "m" },
-        { id: "stopwatch", visible: false, full: false, h: "m" },
-        { id: "progress", visible: false, full: false, h: "m" },
-        { id: "weather", visible: false, full: false, h: "s" },
-        { id: "prayer", visible: false, full: false, h: "s" },
-        { id: "calculator", visible: false, full: false, h: "l" },
-        { id: "goals", visible: false, full: false, h: "m" },
-        { id: "intentions", visible: false, full: false, h: "m" },
-        { id: "topics", visible: false, full: false, h: "m" },
-        { id: "questions", visible: false, full: false, h: "s" },
-        { id: "ambient", visible: false, full: false, h: "s" }
+        { id: "clock", visible: true, wPct: 50, hPx: 190 },
+        { id: "countdown", visible: true, wPct: 50, hPx: 190 },
+        { id: "today", visible: true, wPct: 33.33, hPx: 270 },
+        { id: "focus", visible: true, wPct: 66.67, hPx: 270 },
+        { id: "calendar", visible: false, wPct: 50, hPx: 270 },
+        { id: "tasks", visible: false, wPct: 50, hPx: 270 },
+        { id: "stopwatch", visible: false, wPct: 50, hPx: 270 },
+        { id: "progress", visible: false, wPct: 50, hPx: 270 },
+        { id: "weather", visible: false, wPct: 50, hPx: 220 },
+        { id: "prayer", visible: false, wPct: 50, hPx: 220 },
+        { id: "calculator", visible: false, wPct: 50, hPx: 380 },
+        { id: "goals", visible: false, wPct: 50, hPx: 270 },
+        { id: "intentions", visible: false, wPct: 50, hPx: 270 },
+        { id: "topics", visible: false, wPct: 50, hPx: 270 },
+        { id: "questions", visible: false, wPct: 50, hPx: 190 },
+        { id: "ambient", visible: false, wPct: 50, hPx: 190 }
     ]
+
+    function legacyHeightToPx(hKey) {
+        if (hKey === "s") return 190;
+        if (hKey === "l") return 380;
+        return 270;
+    }
+
+    function heightPxToLegacy(px) {
+        var n = Number(px) || 270;
+        if (n <= 215) return "s";
+        if (n >= 340) return "l";
+        return "m";
+    }
+
+    function defaultMetaFor(id) {
+        for (var i = 0; i < defaultDashboardLayout.length; i++) {
+            if (defaultDashboardLayout[i].id === id) return defaultDashboardLayout[i];
+        }
+        return { id: id, visible: false, wPct: 50, hPx: 270 };
+    }
+
+    function clampWPct(v) {
+        var n = Number(v);
+        if (isNaN(n)) return 50;
+        return Math.max(20, Math.min(100, Math.round(n * 100) / 100));
+    }
+
+    function clampHPx(v) {
+        var n = Number(v);
+        if (isNaN(n)) return 270;
+        return Math.max(130, Math.min(820, Math.round(n)));
+    }
+
+    function cloneDashItem(w) {
+        return {
+            id: String(w.id),
+            visible: Boolean(w.visible),
+            wPct: clampWPct(w.wPct),
+            hPx: clampHPx(w.hPx)
+        };
+    }
 
     function buildPreset(ids, overrides) {
         var ov = overrides || {};
@@ -151,40 +209,46 @@ PlasmoidItem {
         for (i = 0; i < ids.length; i++) {
             var id = ids[i];
             visMap[id] = true;
+            var def = defaultMetaFor(id);
             var cfg = ov[id] || {};
+            var wPct = cfg.wPct !== undefined ? cfg.wPct : (cfg.full ? 100 : def.wPct);
+            var hPx = cfg.hPx !== undefined ? cfg.hPx : (cfg.h ? legacyHeightToPx(cfg.h) : def.hPx);
             out.push({
                 id: id,
                 visible: true,
-                full: Boolean(cfg.full),
-                h: cfg.h || defaultHeightFor(id)
+                wPct: clampWPct(wPct),
+                hPx: clampHPx(hPx)
             });
         }
         for (i = 0; i < defaultDashboardLayout.length; i++) {
-            var def = defaultDashboardLayout[i];
-            if (!visMap[def.id]) {
-                out.push({ id: def.id, visible: false, full: false, h: def.h });
+            var d = defaultDashboardLayout[i];
+            if (!visMap[d.id]) {
+                out.push({ id: d.id, visible: false, wPct: d.wPct, hPx: d.hPx });
             }
         }
         return out;
     }
 
-    function defaultHeightFor(id) {
-        for (var i = 0; i < defaultDashboardLayout.length; i++) {
-            if (defaultDashboardLayout[i].id === id) return defaultDashboardLayout[i].h;
-        }
-        return "m";
-    }
-
     readonly property var builtinDashboardPresets: [
         { id: "preset_default", name: uiLang === "en" ? "Default" : "Varsayılan", builtin: true, layout: defaultDashboardLayout },
         { id: "preset_library", name: uiLang === "en" ? "Library" : "Kütüphane", builtin: true,
-          layout: buildPreset(["focus", "today", "intentions", "questions", "ambient"], { focus: { h: "m" }, today: { h: "m" } }) },
+          layout: buildPreset(["focus", "today", "intentions", "questions", "ambient"], {
+              focus: { wPct: 66.67, hPx: 270 }, today: { wPct: 33.33, hPx: 270 },
+              intentions: { wPct: 33.33, hPx: 270 }, questions: { wPct: 33.33, hPx: 270 }, ambient: { wPct: 33.33, hPx: 270 }
+          }) },
         { id: "preset_exam", name: uiLang === "en" ? "Mock Exam" : "Deneme Sınavı", builtin: true,
-          layout: buildPreset(["stopwatch", "calculator", "questions", "topics", "progress"], { calculator: { h: "l" } }) },
+          layout: buildPreset(["stopwatch", "calculator", "questions", "topics", "progress"], {
+              stopwatch: { wPct: 50, hPx: 320 }, calculator: { wPct: 50, hPx: 320 },
+              questions: { wPct: 33.33, hPx: 260 }, topics: { wPct: 33.33, hPx: 260 }, progress: { wPct: 33.33, hPx: 260 }
+          }) },
         { id: "preset_morning", name: uiLang === "en" ? "Morning" : "Sabah Rutini", builtin: true,
-          layout: buildPreset(["clock", "weather", "prayer", "intentions", "goals", "topics"], { clock: { h: "s" }, weather: { h: "s" }, prayer: { h: "s" } }) },
+          layout: buildPreset(["clock", "weather", "prayer", "intentions", "goals", "topics"], {
+              clock: { wPct: 50, hPx: 210 }, weather: { wPct: 50, hPx: 210 },
+              prayer: { wPct: 50, hPx: 250 }, intentions: { wPct: 50, hPx: 250 },
+              goals: { wPct: 50, hPx: 260 }, topics: { wPct: 50, hPx: 260 }
+          }) },
         { id: "preset_weather_prayer", name: uiLang === "en" ? "Weather & Prayer" : "Hava & Ezan", builtin: true,
-          layout: buildPreset(["weather", "prayer"], { weather: { h: "m" }, prayer: { h: "m" } }) }
+          layout: buildPreset(["weather", "prayer"], { weather: { wPct: 50, hPx: 260 }, prayer: { wPct: 50, hPx: 260 } }) }
     ]
 
     property var customDashboardProfiles: Format.safeJsonParse(Plasmoid.configuration.dashboardProfilesJson, [])
@@ -201,25 +265,29 @@ PlasmoidItem {
             for (i = 0; i < raw.length; i++) {
                 var item = raw[i];
                 if (!item || !item.id || seen[item.id]) continue;
-                var valid = false;
-                var defH = "m";
+                var def = null;
                 for (var j = 0; j < defs.length; j++) {
-                    if (defs[j].id === item.id) { valid = true; defH = defs[j].h; break; }
+                    if (defs[j].id === item.id) { def = defs[j]; break; }
                 }
-                if (!valid) continue;
+                if (!def) continue;
                 seen[item.id] = true;
-                var hh = (item.h === "s" || item.h === "m" || item.h === "l") ? item.h : defH;
+                var wPct = item.wPct !== undefined ? item.wPct
+                         : item.customWidthPct !== undefined ? item.customWidthPct
+                         : (item.full !== undefined ? (item.full ? 100 : 50) : def.wPct);
+                var hPx = item.hPx !== undefined ? item.hPx
+                        : item.customHeightPx !== undefined ? item.customHeightPx
+                        : (item.h ? legacyHeightToPx(item.h) : def.hPx);
                 out.push({
                     id: String(item.id),
                     visible: item.visible !== false,
-                    full: Boolean(item.full),
-                    h: hh
+                    wPct: clampWPct(wPct),
+                    hPx: clampHPx(hPx)
                 });
             }
         }
         for (i = 0; i < defs.length; i++) {
             if (!seen[defs[i].id]) {
-                out.push({ id: defs[i].id, visible: defs[i].visible, full: false, h: defs[i].h });
+                out.push({ id: defs[i].id, visible: defs[i].visible, wPct: defs[i].wPct, hPx: defs[i].hPx });
             }
         }
         return out;
@@ -233,52 +301,91 @@ PlasmoidItem {
     function setDashboardWidgetVisible(id, vis) {
         var next = [];
         for (var i = 0; i < dashboardLayout.length; i++) {
-            var w = dashboardLayout[i];
-            next.push({ id: w.id, visible: w.id === id ? Boolean(vis) : w.visible, full: w.full, h: w.h });
+            var w = cloneDashItem(dashboardLayout[i]);
+            if (w.id === id) w.visible = Boolean(vis);
+            next.push(w);
         }
         saveDashboardLayout(next);
     }
 
-    function toggleDashboardWidgetFull(id) {
+    function setDashboardWidgetWidth(id, pct) {
         var next = [];
         for (var i = 0; i < dashboardLayout.length; i++) {
-            var w = dashboardLayout[i];
-            next.push({ id: w.id, visible: w.visible, full: w.id === id ? !w.full : w.full, h: w.h });
+            var w = cloneDashItem(dashboardLayout[i]);
+            if (w.id === id) w.wPct = clampWPct(pct);
+            next.push(w);
         }
         saveDashboardLayout(next);
     }
 
-    function cycleDashboardWidgetHeight(id) {
-        var order = { s: "m", m: "l", l: "s" };
+    function setDashboardWidgetHeightPx(id, px) {
         var next = [];
         for (var i = 0; i < dashboardLayout.length; i++) {
-            var w = dashboardLayout[i];
-            next.push({ id: w.id, visible: w.visible, full: w.full, h: w.id === id ? (order[w.h] || "m") : w.h });
+            var w = cloneDashItem(dashboardLayout[i]);
+            if (w.id === id) w.hPx = clampHPx(px);
+            next.push(w);
         }
+        saveDashboardLayout(next);
+    }
+
+    function setDashboardWidgetSize(id, pct, px) {
+        var next = [];
+        for (var i = 0; i < dashboardLayout.length; i++) {
+            var w = cloneDashItem(dashboardLayout[i]);
+            if (w.id === id) {
+                w.wPct = clampWPct(pct);
+                w.hPx = clampHPx(px);
+            }
+            next.push(w);
+        }
+        saveDashboardLayout(next);
+    }
+
+    function adjustDashboardWidgetWidth(id, deltaPct) {
+        var next = [];
+        for (var i = 0; i < dashboardLayout.length; i++) {
+            var w = cloneDashItem(dashboardLayout[i]);
+            if (w.id === id) w.wPct = clampWPct(w.wPct + Number(deltaPct));
+            next.push(w);
+        }
+        saveDashboardLayout(next);
+    }
+
+    function adjustDashboardWidgetHeight(id, deltaPx) {
+        var next = [];
+        for (var i = 0; i < dashboardLayout.length; i++) {
+            var w = cloneDashItem(dashboardLayout[i]);
+            if (w.id === id) w.hPx = clampHPx(w.hPx + Number(deltaPx));
+            next.push(w);
+        }
+        saveDashboardLayout(next);
+    }
+
+    function moveDashboardWidgetTo(fromId, toId) {
+        if (!fromId || !toId || fromId === toId) return;
+        var fromIdx = -1, toIdx = -1;
+        for (var i = 0; i < dashboardLayout.length; i++) {
+            if (dashboardLayout[i].id === fromId) fromIdx = i;
+            if (dashboardLayout[i].id === toId) toIdx = i;
+        }
+        if (fromIdx < 0 || toIdx < 0) return;
+        var next = dashboardLayout.slice();
+        var moved = next.splice(fromIdx, 1)[0];
+        next.splice(toIdx, 0, moved);
         saveDashboardLayout(next);
     }
 
     function moveDashboardWidget(id, delta) {
-        var visIdx = [];
+        var visIds = [];
         var i;
         for (i = 0; i < dashboardLayout.length; i++) {
-            if (dashboardLayout[i].visible) visIdx.push(i);
+            if (dashboardLayout[i].visible) visIds.push(dashboardLayout[i].id);
         }
-        var targetRaw = -1;
-        for (i = 0; i < dashboardLayout.length; i++) {
-            if (dashboardLayout[i].id === id) { targetRaw = i; break; }
-        }
-        var posInVis = visIdx.indexOf(targetRaw);
+        var posInVis = visIds.indexOf(id);
         if (posInVis < 0) return;
-        var swapPos = posInVis + delta;
-        if (swapPos < 0 || swapPos >= visIdx.length) return;
-        var next = dashboardLayout.slice();
-        var a = visIdx[posInVis];
-        var b = visIdx[swapPos];
-        var tmp = next[a];
-        next[a] = next[b];
-        next[b] = tmp;
-        saveDashboardLayout(next);
+        var targetPos = Math.max(0, Math.min(visIds.length - 1, posInVis + delta));
+        if (targetPos === posInVis) return;
+        moveDashboardWidgetTo(id, visIds[targetPos]);
     }
 
     function resetDashboardLayout() {
@@ -317,6 +424,60 @@ PlasmoidItem {
         }
         customDashboardProfiles = next;
         Plasmoid.configuration.dashboardProfilesJson = JSON.stringify(next);
+    }
+
+    // Shared Notes CRUD (synced live between DashboardTab & NotesTab)
+    function saveNotesList(arr) {
+        notesList = arr;
+        Plasmoid.configuration.notesJson = JSON.stringify(arr);
+    }
+
+    function addNote(title, body) {
+        var t = String(title || "").trim();
+        var b = String(body || "").trim();
+        if (!t && !b) return "";
+        var id = "n_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 100);
+        var next = [{
+            id: id,
+            title: t || (uiLang === "en" ? "New Note" : "Yeni Not"),
+            body: b,
+            color: 0,
+            pinned: false,
+            archived: false
+        }];
+        var cur = Array.isArray(notesList) ? notesList : [];
+        for (var i = 0; i < cur.length; i++) next.push(cur[i]);
+        activeNoteId = id;
+        saveNotesList(next);
+        return id;
+    }
+
+    function updateNoteField(id, field, value) {
+        var cur = Array.isArray(notesList) ? notesList : [];
+        var next = [];
+        for (var i = 0; i < cur.length; i++) {
+            var item = Object.assign({}, cur[i]);
+            if (String(item.id) === String(id)) item[field] = value;
+            next.push(item);
+        }
+        saveNotesList(next);
+    }
+
+    function deleteNoteById(id) {
+        var cur = Array.isArray(notesList) ? notesList : [];
+        var next = [];
+        for (var i = 0; i < cur.length; i++) {
+            if (String(cur[i].id) !== String(id)) next.push(cur[i]);
+        }
+        if (String(activeNoteId) === String(id)) {
+            activeNoteId = next.length > 0 ? String(next[0].id || "") : "";
+        }
+        saveNotesList(next);
+    }
+
+    function openNoteInTab(id) {
+        if (id) activeNoteId = String(id);
+        openTab(5);
     }
 
     // Helper for translation
@@ -817,6 +978,18 @@ PlasmoidItem {
         function onLatitudeChanged() { root.fetchWeather(true); root.fetchPrayerTimes(true); }
         function onLongitudeChanged() { root.fetchWeather(true); root.fetchPrayerTimes(true); }
         function onQuoteArchetypeChanged() { root.refreshQuote(); }
+        function onNotesJsonChanged() {
+            var parsed = Format.safeJsonParse(Plasmoid.configuration.notesJson, []);
+            if (JSON.stringify(parsed) !== JSON.stringify(root.notesList)) {
+                root.notesList = parsed;
+            }
+        }
+        function onDashboardLayoutJsonChanged() {
+            var parsed = root.normalizeDashboardLayout(Format.safeJsonParse(Plasmoid.configuration.dashboardLayoutJson, root.defaultDashboardLayout));
+            if (JSON.stringify(parsed) !== JSON.stringify(root.dashboardLayout)) {
+                root.dashboardLayout = parsed;
+            }
+        }
     }
 
     // 1-second main ticker

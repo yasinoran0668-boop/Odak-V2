@@ -6,12 +6,12 @@
       }
     ],
     "Category": "Date and Time",
-    "Description": "Odak HUD — Geri sayım (saliseli), flip saat, kronometre, Pomodoro/Odak, Zen modu, Takvim, Markdown Notlar, 16 widget'lı özelleştirilebilir Pano (GoalRing, profiller, hava, ezan, konu tekrarı), İlerleme & Deneme Net, atmosferik ışıklandırma ve kısayollar.",
+    "Description": "Odak HUD — Geri sayım (saliseli), flip saat, kronometre, Pomodoro/Odak, Zen modu, Takvim, Markdown Notlar, 16 widget'lı sürükle-bırak ve esnek boyutlu Pano (1/4–Tam, canlı köşe boyutlandırma, etkileşimli Notlar & Hedefler), 500+ söz, İlerleme & Deneme Net ve ölçeklenebilir yazı boyutu.",
     "Icon": "preferences-system-time",
     "Id": "org.odak.hud",
     "License": "MIT",
     "Name": "Odak HUD",
-    "Version": "2.2.0"
+    "Version": "2.3.0"
   },
   "KPackageStructure": "Plasma/Applet",
   "X-Plasma-API-Minimum-Version": "6.0",

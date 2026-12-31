@@ -120,14 +120,14 @@ Item {
                         color: hud.palette.buttonBg
                         border.width: 1
                         border.color: hud.palette.cardBorder
-                        Text { anchors.centerIn: parent; text: "‹"; color: hud.palette.textPrimary; font.pixelSize: 14; font.bold: true }
+                        Text { anchors.centerIn: parent; text: "‹"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(15); font.bold: true }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.shiftMonth(-1) }
                     }
 
                     Text {
                         text: Format.monthFull(hud.uiLang, view.viewMonth).toUpperCase() + " " + view.viewYear
                         color: hud.palette.textPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: hud.fs(13)
                         font.bold: true
                         font.letterSpacing: 1
                         horizontalAlignment: Text.AlignHCenter
@@ -146,7 +146,7 @@ Item {
                             anchors.centerIn: parent
                             text: hud.tr("TODAY")
                             color: hud.palette.accent
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                         }
                         MouseArea {
@@ -168,7 +168,7 @@ Item {
                         color: hud.palette.buttonBg
                         border.width: 1
                         border.color: hud.palette.cardBorder
-                        Text { anchors.centerIn: parent; text: "›"; color: hud.palette.textPrimary; font.pixelSize: 14; font.bold: true }
+                        Text { anchors.centerIn: parent; text: "›"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(15); font.bold: true }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.shiftMonth(1) }
                     }
                 }
@@ -185,7 +185,7 @@ Item {
                             horizontalAlignment: Text.AlignHCenter
                             text: modelData
                             color: hud.palette.textMuted
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                         }
                     }
@@ -224,7 +224,7 @@ Item {
                                     color: modelData.isOfficial ? "#F87171"
                                          : sel ? hud.palette.accent
                                          : hud.palette.textPrimary
-                                    font.pixelSize: 13
+                                    font.pixelSize: hud.fs(14)
                                     font.bold: modelData.isToday || sel || modelData.isOfficial
                                 }
 
@@ -268,13 +268,13 @@ Item {
                 Text {
                     text: view.selectedInfo.label
                     color: hud.palette.accent
-                    font.pixelSize: 12
+                    font.pixelSize: hud.fs(13)
                     font.bold: true
                 }
                 Text {
                     text: view.selectedInfo.weekday
                     color: hud.palette.textMuted
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                 }
 
                 // Official & special holiday tags
@@ -295,7 +295,7 @@ Item {
                             verticalAlignment: Text.AlignVCenter
                             text: modelData
                             color: "#FCA5A5"
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             elide: Text.ElideRight
                         }
                     }
@@ -318,7 +318,7 @@ Item {
                             verticalAlignment: Text.AlignVCenter
                             text: modelData
                             color: "#FCD34D"
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             elide: Text.ElideRight
                         }
                     }
@@ -327,7 +327,7 @@ Item {
                 Text {
                     text: hud.tr("EVENTS")
                     color: hud.palette.textMuted
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                     font.letterSpacing: 1
                     Layout.topMargin: 4
@@ -355,14 +355,14 @@ Item {
                             Text {
                                 text: (modelData.yearly ? "↻ " : "") + modelData.title
                                 color: hud.palette.textPrimary
-                                font.pixelSize: 10
+                                font.pixelSize: hud.fs(12)
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             Text {
                                 text: "×"
                                 color: hud.palette.dangerBg
-                                font.pixelSize: 13
+                                font.pixelSize: hud.fs(14)
                                 font.bold: true
                                 MouseArea {
                                     anchors.fill: parent
@@ -380,7 +380,7 @@ Item {
                     Layout.fillWidth: true
                     placeholderText: hud.tr("ADD_EVENT")
                     color: hud.palette.textPrimary
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                     background: Rectangle {
                         radius: 6
                         color: hud.palette.rowAlt
@@ -409,7 +409,7 @@ Item {
                             anchors.centerIn: parent
                             text: (view.yearlyEvent ? "✓ " : "") + hud.tr("YEARLY")
                             color: view.yearlyEvent ? hud.palette.accent : hud.palette.textSecondary
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                         }
                         MouseArea {
@@ -428,7 +428,7 @@ Item {
                             anchors.centerIn: parent
                             text: hud.tr("ADD")
                             color: hud.palette.onAccent
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                         }
                         MouseArea {

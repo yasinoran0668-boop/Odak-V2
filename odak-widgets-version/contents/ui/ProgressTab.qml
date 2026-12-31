@@ -111,9 +111,9 @@ Item {
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 2
-                            Text { text: hud.tr("TODAY"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true }
-                            Text { text: Format.formatDurationShort(view.todaySec, hud.uiLang); color: hud.palette.accent; font.pixelSize: 15; font.bold: true }
-                            Text { text: hud.tr("GOAL") + " " + Plasmoid.configuration.dailyGoalHours + " sa"; color: hud.palette.textMuted; font.pixelSize: 10 }
+                            Text { text: hud.tr("TODAY"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true }
+                            Text { text: Format.formatDurationShort(view.todaySec, hud.uiLang); color: hud.palette.accent; font.pixelSize: hud.fs(16); font.bold: true }
+                            Text { text: hud.tr("GOAL") + " " + Plasmoid.configuration.dailyGoalHours + " sa"; color: hud.palette.textMuted; font.pixelSize: hud.fs(12) }
                         }
                     }
                 }
@@ -130,9 +130,9 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 9
                         spacing: 3
-                        Text { text: hud.tr("WEEK"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true }
-                        Text { text: Format.formatDurationShort(view.weekTotalSec, hud.uiLang); color: hud.palette.textPrimary; font.pixelSize: 15; font.bold: true }
-                        Text { text: hud.tr("GOAL") + " " + Plasmoid.configuration.weeklyGoalHours + " sa"; color: hud.palette.textMuted; font.pixelSize: 10 }
+                        Text { text: hud.tr("WEEK"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true }
+                        Text { text: Format.formatDurationShort(view.weekTotalSec, hud.uiLang); color: hud.palette.textPrimary; font.pixelSize: hud.fs(16); font.bold: true }
+                        Text { text: hud.tr("GOAL") + " " + Plasmoid.configuration.weeklyGoalHours + " sa"; color: hud.palette.textMuted; font.pixelSize: hud.fs(12) }
                     }
                 }
 
@@ -148,8 +148,8 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 9
                         spacing: 3
-                        Text { text: hud.tr("SOLVED"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true }
-                        Text { text: view.todayQ + " / " + view.qGoal; color: hud.palette.accent; font.pixelSize: 15; font.bold: true }
+                        Text { text: hud.tr("SOLVED"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true }
+                        Text { text: view.todayQ + " / " + view.qGoal; color: hud.palette.accent; font.pixelSize: hud.fs(16); font.bold: true }
                         Rectangle {
                             Layout.fillWidth: true; height: 4; radius: 2; color: hud.palette.rowAlt
                             Rectangle {
@@ -174,8 +174,8 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 9
                         spacing: 3
-                        Text { text: hud.tr("STREAK"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true }
-                        Text { text: view.streakDays + " " + hud.tr("DAYS_UNIT"); color: hud.palette.textPrimary; font.pixelSize: 15; font.bold: true }
+                        Text { text: hud.tr("STREAK"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true }
+                        Text { text: view.streakDays + " " + hud.tr("DAYS_UNIT"); color: hud.palette.textPrimary; font.pixelSize: hud.fs(16); font.bold: true }
                     }
                 }
             }
@@ -198,7 +198,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 10
                         spacing: 6
-                        Text { text: hud.tr("LAST 7 DAYS"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+                        Text { text: hud.tr("LAST 7 DAYS"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -227,7 +227,7 @@ Item {
                                         Layout.alignment: Qt.AlignHCenter
                                         text: modelData.label
                                         color: modelData.isToday ? hud.palette.accent : hud.palette.textMuted
-                                        font.pixelSize: 10
+                                        font.pixelSize: hud.fs(12)
                                         font.bold: modelData.isToday
                                     }
                                 }
@@ -248,15 +248,15 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 10
                         spacing: 5
-                        Text { text: hud.tr("BY SUBJECT"); color: hud.palette.textMuted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+                        Text { text: hud.tr("BY SUBJECT"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
 
                         Repeater {
                             model: view.topSubjects
                             delegate: RowLayout {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                Text { text: modelData.subject; color: hud.palette.textPrimary; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
-                                Text { text: Format.formatDurationShort(modelData.sec, hud.uiLang); color: hud.palette.accent; font.pixelSize: 10; font.bold: true; font.family: "monospace" }
+                                Text { text: modelData.subject; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text { text: Format.formatDurationShort(modelData.sec, hud.uiLang); color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true; font.family: "monospace" }
                             }
                         }
                         Item { Layout.fillHeight: true }
@@ -278,13 +278,13 @@ Item {
                     anchors.leftMargin: 12
                     anchors.rightMargin: 12
                     spacing: 16
-                    Text { text: hud.tr("WEEKLY_REPORT"); color: hud.palette.accent; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+                    Text { text: hud.tr("WEEKLY_REPORT"); color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1 }
                     Text {
                         text: hud.tr("ACTIVE") + ": " + view.last7.activeDays + "/7"
                             + "  ·  " + hud.tr("SESSIONS") + ": " + view.last7.weekSessions
                             + "  ·  " + hud.tr("SOLVED") + ": " + view.last7.weekQ
                         color: hud.palette.textSecondary
-                        font.pixelSize: 11
+                        font.pixelSize: hud.fs(12)
                         font.family: "monospace"
                         Layout.fillWidth: true
                     }
@@ -310,7 +310,7 @@ Item {
                         Text {
                             text: hud.tr("EXAMS")
                             color: hud.palette.textMuted
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                             font.letterSpacing: 1
                             Layout.fillWidth: true
@@ -318,7 +318,7 @@ Item {
                         Text {
                             text: hud.tr("TARGET_NET") + ": " + view.targetNet
                             color: hud.palette.accent
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                         }
                     }
@@ -331,7 +331,7 @@ Item {
                             Layout.fillWidth: true
                             placeholderText: hud.tr("EXAM_NAME")
                             color: hud.palette.textPrimary
-                            font.pixelSize: 11
+                            font.pixelSize: hud.fs(12)
                             background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
                         }
                         QQC2.TextField {
@@ -339,7 +339,7 @@ Item {
                             Layout.preferredWidth: 74
                             placeholderText: hud.tr("NET")
                             color: hud.palette.textPrimary
-                            font.pixelSize: 11
+                            font.pixelSize: hud.fs(12)
                             font.family: "monospace"
                             background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
                         }
@@ -348,7 +348,7 @@ Item {
                             height: 26
                             radius: 6
                             color: hud.palette.accent
-                            Text { anchors.centerIn: parent; text: hud.tr("ADD"); color: hud.palette.onAccent; font.pixelSize: 10; font.bold: true }
+                            Text { anchors.centerIn: parent; text: hud.tr("ADD"); color: hud.palette.onAccent; font.pixelSize: hud.fs(12); font.bold: true }
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
@@ -382,19 +382,19 @@ Item {
                                 anchors.leftMargin: 8
                                 anchors.rightMargin: 8
                                 spacing: 8
-                                Text { text: modelData.name; color: hud.palette.textPrimary; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
-                                Text { text: modelData.date; color: hud.palette.textMuted; font.pixelSize: 10; font.family: "monospace" }
+                                Text { text: modelData.name; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text { text: modelData.date; color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.family: "monospace" }
                                 Text {
                                     text: modelData.net + " net (" + (diff >= 0 ? "+" : "") + diff.toFixed(1) + ")"
                                     color: diff >= 0 ? hud.palette.accent : "#F5A623"
-                                    font.pixelSize: 10
+                                    font.pixelSize: hud.fs(12)
                                     font.bold: true
                                     font.family: "monospace"
                                 }
                                 Text {
                                     text: "×"
                                     color: hud.palette.dangerBg
-                                    font.pixelSize: 13
+                                    font.pixelSize: hud.fs(14)
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.deleteExam(modelData.id) }
                                 }
                             }

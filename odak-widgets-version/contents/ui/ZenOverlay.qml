@@ -57,7 +57,7 @@ Rectangle {
             Text {
                 text: "ZEN · " + (Plasmoid.configuration.activeSubject || "ODAK").toUpperCase()
                 color: hud.palette.accent
-                font.pixelSize: 11
+                font.pixelSize: hud.fs(12)
                 font.bold: true
                 font.letterSpacing: 2
                 Layout.fillWidth: true
@@ -76,7 +76,7 @@ Rectangle {
                     anchors.centerIn: parent
                     text: hud.tr("CLOSE") + " (ESC)"
                     color: hud.palette.textSecondary
-                    font.pixelSize: 10
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                 }
 
@@ -98,7 +98,7 @@ Rectangle {
             text: (zen.isIdle ? hud.tr("READY") : (zen.isWorking ? hud.tr("WORK") : hud.tr("BREAK")))
                 + (zen.isPomo ? " · POMODORO" : " · " + hud.tr("FREE"))
             color: zen.isWorking ? hud.palette.accent : hud.palette.textMuted
-            font.pixelSize: 11
+            font.pixelSize: hud.fs(12)
             font.bold: true
             font.letterSpacing: 2
         }
@@ -119,7 +119,7 @@ Rectangle {
             Layout.maximumWidth: parent.width - 60
             text: zen.todayFocusText
             color: hud.palette.textSecondary
-            font.pixelSize: 13
+            font.pixelSize: hud.fs(14)
             font.italic: true
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
@@ -158,7 +158,7 @@ Rectangle {
                         ? (zen.isPomo && hud.pomoPhaseMs > 0 ? hud.tr("RESUME") : hud.tr("START WORK"))
                         : (zen.isWorking ? hud.tr("TAKE BREAK") : hud.tr("BACK TO WORK"))
                     color: zen.isWorking ? hud.palette.onDanger : hud.palette.onAccent
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                     font.letterSpacing: 1
                 }
@@ -183,7 +183,7 @@ Rectangle {
                     anchors.centerIn: parent
                     text: hud.tr("PAUSE")
                     color: hud.palette.textPrimary
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                 }
 

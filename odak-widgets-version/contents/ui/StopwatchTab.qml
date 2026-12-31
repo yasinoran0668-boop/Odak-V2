@@ -59,7 +59,7 @@ Item {
                     anchors.centerIn: parent
                     text: hud.swRunning ? hud.tr("PAUSE") : hud.tr("START")
                     color: hud.swRunning ? hud.palette.onDanger : hud.palette.onAccent
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                     font.letterSpacing: 1
                 }
@@ -84,7 +84,7 @@ Item {
                     anchors.centerIn: parent
                     text: hud.tr("LAP")
                     color: hud.palette.textPrimary
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                 }
 
@@ -108,7 +108,7 @@ Item {
                     anchors.centerIn: parent
                     text: view.resetArmed ? hud.tr("CONFIRM") : hud.tr("RESET")
                     color: view.resetArmed ? hud.palette.onDanger : hud.palette.textSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                 }
 
@@ -154,21 +154,21 @@ Item {
                     Text {
                         text: "#" + modelData.lap
                         color: hud.palette.textMuted
-                        font.pixelSize: 11
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                         Layout.preferredWidth: 36
                     }
                     Text {
                         text: "+" + modelData.split
                         color: hud.palette.accent
-                        font.pixelSize: 11
+                        font.pixelSize: hud.fs(12)
                         font.family: "monospace"
                         Layout.fillWidth: true
                     }
                     Text {
                         text: modelData.total
                         color: hud.palette.textPrimary
-                        font.pixelSize: 11
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                         font.family: "monospace"
                     }

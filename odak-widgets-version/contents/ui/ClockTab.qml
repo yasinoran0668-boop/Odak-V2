@@ -87,14 +87,14 @@ Item {
             Text {
                 text: hud.clockWeekday + " · " + hud.clockDateStr
                 color: hud.palette.textPrimary
-                font.pixelSize: view.flipSize >= 110 ? 18 : 14
+                font.pixelSize: view.flipSize >= 110 ? hud.fs(19) : hud.fs(15)
                 font.bold: true
             }
 
             Text {
                 text: hud.clockNumericDate
                 color: hud.palette.textSecondary
-                font.pixelSize: view.flipSize >= 110 ? 15 : 12
+                font.pixelSize: view.flipSize >= 110 ? hud.fs(16) : hud.fs(13)
                 font.family: "monospace"
             }
         }
@@ -115,7 +115,7 @@ Item {
                     anchors.centerIn: parent
                     text: (Plasmoid.configuration.hourFormat24 !== false ? "12H " : "24H ") + hud.clockSmallHours + ":" + hud.clockMinutes
                     color: hud.palette.textSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                     font.bold: true
                     font.family: "monospace"
                 }
@@ -124,19 +124,19 @@ Item {
             Text {
                 text: hud.tr("DAY") + " " + hud.clockDayOfYear
                 color: hud.palette.textMuted
-                font.pixelSize: 11
+                font.pixelSize: hud.fs(12)
                 font.bold: true
             }
             Text {
                 text: hud.tr("WEEK_NUM") + " " + hud.clockWeekOfYear
                 color: hud.palette.textMuted
-                font.pixelSize: 11
+                font.pixelSize: hud.fs(12)
                 font.bold: true
             }
             Text {
                 text: hud.clockTimeZone
                 color: hud.palette.accent
-                font.pixelSize: 11
+                font.pixelSize: hud.fs(12)
                 font.bold: true
                 font.family: "monospace"
             }

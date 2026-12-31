@@ -77,7 +77,7 @@ Item {
                     Text {
                         text: modelData.label
                         color: modelData.hi ? hud.palette.accent : hud.palette.textMuted
-                        font.pixelSize: view.flipSize >= 96 ? 12 : 10
+                        font.pixelSize: view.flipSize >= 96 ? hud.fs(14) : hud.fs(12)
                         font.bold: true
                         font.letterSpacing: 1.5
                         Layout.alignment: Qt.AlignHCenter
@@ -101,13 +101,13 @@ Item {
                         ? hud.tr("TARGET_REACHED")
                         : (Plasmoid.configuration.startTimestamp + " → " + Plasmoid.configuration.targetTimestamp)
                     color: hud.palette.textMuted
-                    font.pixelSize: 11
+                    font.pixelSize: hud.fs(12)
                     Layout.fillWidth: true
                 }
                 Text {
                     text: hud.countdown.percent
                     color: hud.palette.accent
-                    font.pixelSize: 12
+                    font.pixelSize: hud.fs(13)
                     font.bold: true
                     font.family: "monospace"
                 }
@@ -152,7 +152,7 @@ Item {
                     Text {
                         text: hud.tr("MULTI_GOALS") + " (" + hud.goalsList.length + ")"
                         color: hud.palette.textMuted
-                        font.pixelSize: 10
+                        font.pixelSize: hud.fs(12)
                         font.bold: true
                         font.letterSpacing: 1
                         Layout.fillWidth: true
@@ -170,7 +170,7 @@ Item {
                             anchors.centerIn: parent
                             text: view.showAddGoal ? hud.tr("CLOSE") : ("+ " + hud.tr("ADD_GOAL"))
                             color: hud.palette.accent
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                         }
                         MouseArea {
@@ -192,7 +192,7 @@ Item {
                         Layout.fillWidth: true
                         placeholderText: hud.tr("GOAL_NAME")
                         color: hud.palette.textPrimary
-                        font.pixelSize: 11
+                        font.pixelSize: hud.fs(12)
                         background: Rectangle {
                             radius: 6
                             color: hud.palette.rowAlt
@@ -206,7 +206,7 @@ Item {
                         placeholderText: "2027-06-20"
                         text: "2027-06-20"
                         color: hud.palette.textPrimary
-                        font.pixelSize: 11
+                        font.pixelSize: hud.fs(12)
                         font.family: "monospace"
                         background: Rectangle {
                             radius: 6
@@ -224,7 +224,7 @@ Item {
                             anchors.centerIn: parent
                             text: hud.tr("ADD")
                             color: hud.palette.onAccent
-                            font.pixelSize: 10
+                            font.pixelSize: hud.fs(12)
                             font.bold: true
                         }
                         MouseArea {
@@ -272,7 +272,7 @@ Item {
                                 Text {
                                     text: modelData.title
                                     color: hud.palette.textPrimary
-                                    font.pixelSize: 10
+                                    font.pixelSize: hud.fs(12)
                                     font.bold: true
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true
@@ -280,7 +280,7 @@ Item {
                                 Text {
                                     text: modelData.date
                                     color: hud.palette.textMuted
-                                    font.pixelSize: 9
+                                    font.pixelSize: hud.fs(11)
                                     font.family: "monospace"
                                 }
                             }
@@ -288,7 +288,7 @@ Item {
                             Text {
                                 text: daysLeft >= 0 ? (daysLeft + "g") : "✓"
                                 color: hud.palette.accent
-                                font.pixelSize: 12
+                                font.pixelSize: hud.fs(13)
                                 font.bold: true
                                 font.family: "monospace"
                             }
@@ -296,7 +296,7 @@ Item {
                             Text {
                                 text: "×"
                                 color: hud.palette.textMuted
-                                font.pixelSize: 13
+                                font.pixelSize: hud.fs(14)
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor

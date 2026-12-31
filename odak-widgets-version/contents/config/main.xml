@@ -90,6 +90,9 @@
     <entry name="calendarShowSpecial" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="uiFontScale" type="Double">
+      <default>1.0</default>
+    </entry>
   </group>
 
   <group name="Pomodoro">
@@ -199,7 +202,7 @@
       <default>{}</default>
     </entry>
     <entry name="dashboardLayoutJson" type="String">
-      <default>[{"id":"clock","visible":true,"full":false,"h":"s"},{"id":"countdown","visible":true,"full":false,"h":"s"},{"id":"today","visible":true,"full":false,"h":"m"},{"id":"focus","visible":true,"full":false,"h":"m"},{"id":"calendar","visible":false,"full":false,"h":"m"},{"id":"tasks","visible":false,"full":false,"h":"m"},{"id":"stopwatch","visible":false,"full":false,"h":"m"},{"id":"progress","visible":false,"full":false,"h":"m"},{"id":"weather","visible":false,"full":false,"h":"s"},{"id":"prayer","visible":false,"full":false,"h":"s"},{"id":"calculator","visible":false,"full":false,"h":"l"},{"id":"goals","visible":false,"full":false,"h":"m"},{"id":"intentions","visible":false,"full":false,"h":"m"},{"id":"topics","visible":false,"full":false,"h":"m"},{"id":"questions","visible":false,"full":false,"h":"s"},{"id":"ambient","visible":false,"full":false,"h":"s"}]</default>
+      <default>[{"id":"clock","visible":true,"wPct":50,"hPx":190},{"id":"countdown","visible":true,"wPct":50,"hPx":190},{"id":"today","visible":true,"wPct":33.33,"hPx":270},{"id":"focus","visible":true,"wPct":66.67,"hPx":270},{"id":"calendar","visible":false,"wPct":50,"hPx":270},{"id":"tasks","visible":false,"wPct":50,"hPx":270},{"id":"stopwatch","visible":false,"wPct":50,"hPx":270},{"id":"progress","visible":false,"wPct":50,"hPx":270},{"id":"weather","visible":false,"wPct":50,"hPx":220},{"id":"prayer","visible":false,"wPct":50,"hPx":220},{"id":"calculator","visible":false,"wPct":50,"hPx":380},{"id":"goals","visible":false,"wPct":50,"hPx":270},{"id":"intentions","visible":false,"wPct":50,"hPx":270},{"id":"topics","visible":false,"wPct":50,"hPx":270},{"id":"questions","visible":false,"wPct":50,"hPx":190},{"id":"ambient","visible":false,"wPct":50,"hPx":190}]</default>
     </entry>
     <entry name="dashboardProfilesJson" type="String">
       <default>[]</default>
