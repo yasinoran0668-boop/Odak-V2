@@ -24,6 +24,12 @@
     <entry name="activeTab" type="Int">
       <default>0</default>
     </entry>
+    <entry name="activeTabId" type="String">
+      <default></default>
+    </entry>
+    <entry name="menuItemsJson" type="String">
+      <default>[{"id":"countdown","visible":true},{"id":"clock","visible":true},{"id":"stopwatch","visible":true},{"id":"focus","visible":true},{"id":"calendar","visible":true},{"id":"notes","visible":true},{"id":"dashboard","visible":true},{"id":"progress","visible":true},{"id":"sysmon","visible":true},{"id":"brightness","visible":true},{"id":"audio","visible":true},{"id":"media","visible":true},{"id":"kdeconnect","visible":true},{"id":"questions","visible":true},{"id":"calculator","visible":true},{"id":"weather","visible":true},{"id":"prayer","visible":true},{"id":"today","visible":true},{"id":"goals","visible":true},{"id":"intentions","visible":true},{"id":"topics","visible":true},{"id":"ambient","visible":true}]</default>
+    </entry>
     <entry name="activeSubject" type="String">
       <default>Matematik</default>
     </entry>

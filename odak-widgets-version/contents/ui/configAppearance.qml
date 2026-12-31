@@ -11,9 +11,132 @@ KCM.SimpleKCM {
     property alias cfg_cardOpacity: opacitySlider.value
     property string cfg_digitStyle
     property string cfg_menuPosition
+    property string cfg_menuItemsJson
     property alias cfg_atmosphericTint: atmosBox.checked
     property alias cfg_uiFontScale: fontScaleSlider.value
     property alias cfg_quoteFontSize: quoteFontSlider.value
+
+    readonly property var menuMeta: [
+        { id: "countdown",  label: "Geri Sayım",          core: true },
+        { id: "clock",      label: "Saat",                core: true },
+        { id: "stopwatch",  label: "Kronometre",          core: true },
+        { id: "focus",      label: "Odak",                core: true },
+        { id: "calendar",   label: "Takvim",              core: true },
+        { id: "notes",      label: "Notlar",              core: true },
+        { id: "dashboard",  label: "Pano",                core: true },
+        { id: "progress",   label: "İlerleme",            core: true },
+        { id: "sysmon",     label: "Sistem Monitörü",     core: false },
+        { id: "brightness", label: "Parlaklık & Renk",    core: false },
+        { id: "audio",      label: "Ses Düzeyi",          core: false },
+        { id: "media",      label: "Ortam Denetleyicisi", core: false },
+        { id: "kdeconnect", label: "KDE Connect",         core: false },
+        { id: "questions",  label: "Soru Sayacı",         core: false },
+        { id: "calculator", label: "Hesap Makinesi",      core: false },
+        { id: "weather",    label: "Hava Durumu",         core: false },
+        { id: "prayer",     label: "Ezan Vakitleri",      core: false },
+        { id: "today",      label: "Bugün Özeti",         core: false },
+        { id: "goals",      label: "Çoklu Hedefler",      core: false },
+        { id: "intentions", label: "Günlük Niyet",        core: false },
+        { id: "topics",     label: "Konular & Tekrar",    core: false },
+        { id: "ambient",    label: "Ortam Sesleri",       core: false }
+    ]
+
+    function metaForMenu(id) {
+        for (var i = 0; i < menuMeta.length; i++) {
+            if (menuMeta[i].id === id) return menuMeta[i];
+        }
+        return null;
+    }
+
+    function normalizedMenuList() {
+        var raw = [];
+        try {
+            raw = JSON.parse(String(cfg_menuItemsJson || "[]"));
+        } catch (e) { raw = []; }
+        var out = [];
+        var seen = {};
+        var i;
+        if (Array.isArray(raw)) {
+            for (i = 0; i < raw.length; i++) {
+                var item = raw[i];
+                if (!item || !item.id || seen[item.id] || !metaForMenu(item.id)) continue;
+                seen[item.id] = true;
+                out.push({ id: String(item.id), visible: item.visible !== false });
+            }
+        }
+        for (i = 0; i < menuMeta.length; i++) {
+            if (!seen[menuMeta[i].id]) {
+                out.push({ id: menuMeta[i].id, visible: true });
+            }
+        }
+        return out;
+    }
+
+    function writeMenuList(list) {
+        cfg_menuItemsJson = JSON.stringify(list);
+    }
+
+    function cfgVisibleCount() {
+        var list = normalizedMenuList();
+        var n = 0;
+        for (var i = 0; i < list.length; i++) if (list[i].visible) n++;
+        return n;
+    }
+
+    function toggleMenuItem(id, checked) {
+        var list = normalizedMenuList();
+        var visCount = 0;
+        var i;
+        for (i = 0; i < list.length; i++) if (list[i].visible) visCount++;
+        if (!checked && visCount <= 1) return;
+        for (i = 0; i < list.length; i++) {
+            if (list[i].id === id) list[i].visible = Boolean(checked);
+        }
+        writeMenuList(list);
+    }
+
+    function moveMenuItem(id, delta) {
+        var list = normalizedMenuList();
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === id) { idx = i; break; }
+        }
+        if (idx < 0) return;
+        var target = Math.max(0, Math.min(list.length - 1, idx + delta));
+        if (target === idx) return;
+        var moved = list.splice(idx, 1)[0];
+        list.splice(target, 0, moved);
+        writeMenuList(list);
+    }
+
+    function moveMenuFront(id) {
+        var list = normalizedMenuList();
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === id) { idx = i; break; }
+        }
+        if (idx <= 0) return;
+        var moved = list.splice(idx, 1)[0];
+        list.unshift(moved);
+        writeMenuList(list);
+    }
+
+    function applyMenuPreset(mode) {
+        var next = [];
+        var i;
+        if (mode === "core8") {
+            for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: menuMeta[i].core });
+        } else if (mode === "system") {
+            var sysSet = { dashboard: 1, focus: 1, clock: 1, sysmon: 1, brightness: 1, audio: 1, media: 1, kdeconnect: 1, calculator: 1 };
+            for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: Boolean(sysSet[menuMeta[i].id]) });
+        } else if (mode === "study") {
+            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, dashboard: 1, progress: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1 };
+            for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: Boolean(stSet[menuMeta[i].id]) });
+        } else {
+            for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: true });
+        }
+        writeMenuList(next);
+    }
 
     function selectTheme(themeId) {
         cfg_themeMode = themeId;
@@ -205,6 +328,94 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: atmosBox
             Kirigami.FormData.label: i18n("Atmosferik Işıklandırma:")
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Menü Öğeleri & Sıralama")
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Hızlı Paket:")
+            spacing: 6
+            QQC2.Button { text: i18n("Hepsi (22)"); onClicked: applyMenuPreset("all") }
+            QQC2.Button { text: i18n("Ana 8 Sekme"); onClicked: applyMenuPreset("core8") }
+            QQC2.Button { text: i18n("Çalışma"); onClicked: applyMenuPreset("study") }
+            QQC2.Button { text: i18n("Sistem"); onClicked: applyMenuPreset("system") }
+        }
+
+        Rectangle {
+            Kirigami.FormData.label: i18n("Menü Listesi:")
+            Layout.fillWidth: true
+            Layout.preferredHeight: 260
+            radius: 6
+            color: Qt.rgba(0.5, 0.5, 0.5, 0.06)
+            border.width: 1
+            border.color: Qt.rgba(0.5, 0.5, 0.5, 0.22)
+
+            QQC2.ScrollView {
+                anchors.fill: parent
+                anchors.margins: 6
+                clip: true
+                contentWidth: availableWidth
+                QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
+                ColumnLayout {
+                    width: Math.max(200, parent.width)
+                    spacing: 4
+
+                    Repeater {
+                        model: normalizedMenuList()
+                        delegate: RowLayout {
+                            id: cfgMenuRow
+                            required property int index
+                            required property var modelData
+                            readonly property var meta: metaForMenu(modelData.id)
+
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            QQC2.Label {
+                                text: "#" + (cfgMenuRow.index + 1)
+                                font.family: "monospace"
+                                opacity: 0.65
+                                Layout.preferredWidth: 26
+                            }
+
+                            QQC2.CheckBox {
+                                checked: Boolean(cfgMenuRow.modelData.visible)
+                                enabled: !(Boolean(cfgMenuRow.modelData.visible) && cfgVisibleCount() <= 1)
+                                text: (cfgMenuRow.meta ? cfgMenuRow.meta.label : cfgMenuRow.modelData.id)
+                                    + (cfgMenuRow.meta && !cfgMenuRow.meta.core ? "  [Çıkartma]" : "")
+                                Layout.fillWidth: true
+                                onToggled: toggleMenuItem(cfgMenuRow.modelData.id, checked)
+                            }
+
+                            QQC2.ToolButton {
+                                text: "⇤"
+                                enabled: cfgMenuRow.index > 0
+                                QQC2.ToolTip.visible: hovered
+                                QQC2.ToolTip.text: i18n("En Başa Al")
+                                onClicked: moveMenuFront(cfgMenuRow.modelData.id)
+                            }
+                            QQC2.ToolButton {
+                                text: "↑"
+                                enabled: cfgMenuRow.index > 0
+                                QQC2.ToolTip.visible: hovered
+                                QQC2.ToolTip.text: i18n("Öne Al")
+                                onClicked: moveMenuItem(cfgMenuRow.modelData.id, -1)
+                            }
+                            QQC2.ToolButton {
+                                text: "↓"
+                                enabled: cfgMenuRow.index < menuMeta.length - 1
+                                QQC2.ToolTip.visible: hovered
+                                QQC2.ToolTip.text: i18n("Geriye Al")
+                                onClicked: moveMenuItem(cfgMenuRow.modelData.id, 1)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

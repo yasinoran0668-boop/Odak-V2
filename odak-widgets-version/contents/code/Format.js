@@ -345,7 +345,13 @@ var TR_STRINGS = {
     "WEB": "WEB",
     "CLOSE": "Kapat",
     "NO_DATA": "Henüz kayıt yok",
-    "NO_HOLIDAY": "Özel gün yok"
+    "NO_HOLIDAY": "Özel gün yok",
+    "SYSMON": "SİSTEM MONİTÖRÜ",
+    "MEDIA": "ORTAM DENETLEYİCİSİ",
+    "AUDIO": "SES DÜZEYİ",
+    "BRIGHTNESS": "PARLAKLIK & RENK",
+    "KDECONNECT": "KDE CONNECT",
+    "AMBIENT": "ORTAM SESLERİ"
 };
 
 function tr(lang, key) {
@@ -382,7 +388,13 @@ function tr(lang, key) {
             "ARCHIVE": "Archive",
             "ACTIVE": "Active",
             "RESTORE": "Restore",
-            "YEARLY": "Yearly"
+            "YEARLY": "Yearly",
+            "SYSMON": "SYSTEM MONITOR",
+            "MEDIA": "MEDIA",
+            "AUDIO": "AUDIO VOLUME",
+            "BRIGHTNESS": "BRIGHTNESS & COLOR",
+            "KDECONNECT": "KDE CONNECT",
+            "AMBIENT": "AMBIENT SOUNDS"
         };
         return EN[key] || key;
     }

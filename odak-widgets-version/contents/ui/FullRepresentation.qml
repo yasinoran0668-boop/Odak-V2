@@ -7,46 +7,65 @@ Item {
     id: full
     required property var hud
 
-    Layout.minimumWidth: 520
+    Layout.minimumWidth: 540
     Layout.minimumHeight: 400
     Layout.preferredWidth: 800
     Layout.preferredHeight: 520
 
     focus: true
 
-    property int activeTab: Math.max(0, Math.min(7, Number(Plasmoid.configuration.activeTab) || 0))
+    property string activeTabId: {
+        var savedId = String(Plasmoid.configuration.activeTabId || "");
+        if (savedId && hud.menuMetaFor(savedId)) return savedId;
+        var legacy = Math.max(0, Math.min(7, Number(Plasmoid.configuration.activeTab) || 0));
+        return hud.coreTabIds[legacy] || "countdown";
+    }
+    readonly property int coreIndex: {
+        var idx = hud.coreTabIds.indexOf(activeTabId);
+        return idx;
+    }
     readonly property string menuPos: {
         var p = String(Plasmoid.configuration.menuPosition || "top");
         if (p === "bottom" || p === "left" || p === "right") return p;
         return "top";
     }
     readonly property bool isSideMenu: menuPos === "left" || menuPos === "right"
-    readonly property var tabs: [
-        { key: "COUNTDOWN", idx: 0 },
-        { key: "CLOCK", idx: 1 },
-        { key: "STOPWATCH", idx: 2 },
-        { key: "FOCUS", idx: 3 },
-        { key: "CALENDAR", idx: 4 },
-        { key: "NOTES", idx: 5 },
-        { key: "DASHBOARD", idx: 6 },
-        { key: "PROGRESS", idx: 7 }
-    ]
+
+    function selectTabById(tabId) {
+        var meta = hud.menuMetaFor(tabId);
+        var cleanId = meta ? meta.id : "countdown";
+        activeTabId = cleanId;
+        Plasmoid.configuration.activeTabId = cleanId;
+        if (meta && meta.legacyIdx >= 0) {
+            Plasmoid.configuration.activeTab = meta.legacyIdx;
+        }
+    }
 
     function selectTab(idx) {
         var clamped = Math.max(0, Math.min(7, Number(idx) || 0));
-        activeTab = clamped;
-        Plasmoid.configuration.activeTab = clamped;
+        selectTabById(hud.coreTabIds[clamped]);
     }
 
     Connections {
         target: full.hud
         function onRequestedTab(idx) {
-            full.activeTab = Math.max(0, Math.min(7, Number(idx) || 0));
+            var clamped = Math.max(0, Math.min(7, Number(idx) || 0));
+            full.activeTabId = full.hud.coreTabIds[clamped];
+        }
+        function onRequestedTabId(tabId) {
+            if (full.hud.menuMetaFor(tabId)) {
+                full.activeTabId = tabId;
+            }
         }
     }
 
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Escape) {
+            if (hud.menuCustomizerOpen) {
+                hud.menuCustomizerOpen = false;
+                event.accepted = true;
+                return;
+            }
             if (hud.shortcutsOpen) {
                 hud.shortcutsOpen = false;
                 event.accepted = true;
@@ -62,125 +81,31 @@ Item {
         // Ignore shortcuts with Ctrl/Alt/Meta modifiers
         if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return;
 
-        if (event.key >= Qt.Key_1 && event.key <= Qt.Key_8 && !hud.zenOpen && !hud.shortcutsOpen) {
-            selectTab(event.key - Qt.Key_1);
+        if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9 && !hud.zenOpen && !hud.shortcutsOpen && !hud.menuCustomizerOpen) {
+            var vis = hud.visibleMenuItems || [];
+            var kIdx = event.key - Qt.Key_1;
+            if (kIdx < vis.length) {
+                selectTabById(vis[kIdx].id);
+            } else if (kIdx < 8) {
+                selectTab(kIdx);
+            }
             event.accepted = true;
             return;
         }
-        if (event.key === Qt.Key_Z && !hud.shortcutsOpen) {
+        if (event.key === Qt.Key_Z && !hud.shortcutsOpen && !hud.menuCustomizerOpen) {
             hud.zenOpen = !hud.zenOpen;
             event.accepted = true;
             return;
         }
-        if (event.text === "?") {
+        if (event.text === "?" && !hud.menuCustomizerOpen) {
             hud.shortcutsOpen = !hud.shortcutsOpen;
             event.accepted = true;
             return;
         }
-        if (event.key === Qt.Key_Space && (hud.zenOpen || activeTab === 3) && !hud.shortcutsOpen) {
+        if (event.key === Qt.Key_Space && (hud.zenOpen || activeTabId === "focus") && !hud.shortcutsOpen && !hud.menuCustomizerOpen) {
             hud.toggleFocus();
             event.accepted = true;
             return;
-        }
-    }
-
-    Component {
-        id: horizTabsComp
-        RowLayout {
-            spacing: 4
-
-            Repeater {
-                model: full.tabs
-                delegate: Rectangle {
-                    required property var modelData
-                    readonly property bool selected: full.activeTab === modelData.idx
-
-                    Layout.fillWidth: true
-                    height: 34
-                    radius: 8
-                    color: selected ? Theme.rgba(hud.palette.accent, 0.16)
-                         : tabMouseH.containsMouse ? hud.palette.buttonHover : "transparent"
-                    border.width: 1
-                    border.color: selected ? Theme.rgba(hud.palette.accent, 0.45) : "transparent"
-
-                    Text {
-                        anchors.centerIn: parent
-                        width: parent.width - 4
-                        horizontalAlignment: Text.AlignHCenter
-                        text: hud.tr(modelData.key)
-                        color: selected ? hud.palette.accent : hud.palette.textSecondary
-                        font.pixelSize: hud.fs(12)
-                        font.bold: true
-                        elide: Text.ElideRight
-                    }
-
-                    MouseArea {
-                        id: tabMouseH
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: full.selectTab(modelData.idx)
-                    }
-                }
-            }
-        }
-    }
-
-    Component {
-        id: vertTabsComp
-        Rectangle {
-            Layout.fillHeight: true
-            Layout.preferredWidth: 128
-            Layout.minimumWidth: 108
-            radius: 10
-            color: hud.palette.subCardBg
-            border.width: 1
-            border.color: hud.palette.cardBorder
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 6
-                spacing: 4
-
-                Repeater {
-                    model: full.tabs
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property bool selected: full.activeTab === modelData.idx
-
-                        Layout.fillWidth: true
-                        height: 36
-                        radius: 8
-                        color: selected ? Theme.rgba(hud.palette.accent, 0.16)
-                             : tabMouseV.containsMouse ? hud.palette.buttonHover : "transparent"
-                        border.width: 1
-                        border.color: selected ? Theme.rgba(hud.palette.accent, 0.45) : "transparent"
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 6
-                            text: hud.tr(modelData.key)
-                            color: selected ? hud.palette.accent : hud.palette.textSecondary
-                            font.pixelSize: hud.fs(12)
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-
-                        MouseArea {
-                            id: tabMouseV
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: full.selectTab(modelData.idx)
-                        }
-                    }
-                }
-
-                Item { Layout.fillHeight: true }
-            }
         }
     }
 
@@ -244,7 +169,7 @@ Item {
                     color: hud.palette.textMuted
                     font.pixelSize: hud.fs(13)
                     font.family: "monospace"
-                    visible: full.activeTab !== 1
+                    visible: full.activeTabId !== "clock"
                     Layout.rightMargin: 4
                 }
 
@@ -380,55 +305,95 @@ Item {
             }
 
             // Top tab strip
-            Loader {
+            MenuHorizontalBar {
                 Layout.fillWidth: true
-                active: full.menuPos === "top"
-                visible: active
-                sourceComponent: horizTabsComp
+                visible: full.menuPos === "top"
+                hud: full.hud
+                menuItemsModel: hud.visibleMenuItems
+                activeTabId: full.activeTabId
+                onTabSelected: function(tabId) { full.selectTabById(tabId) }
+                onCustomizeRequested: hud.menuCustomizerOpen = !hud.menuCustomizerOpen
             }
 
-            // Middle body (optional left/right vertical tab strip + main active view)
+            // Middle body (direct left/right MenuSidebar + main active view)
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 10
 
-                Loader {
+                MenuSidebar {
+                    visible: full.menuPos === "left"
                     Layout.fillHeight: true
-                    active: full.menuPos === "left"
-                    visible: active
-                    sourceComponent: vertTabsComp
+                    Layout.preferredWidth: 164
+                    Layout.minimumWidth: 132
+                    Layout.maximumWidth: 184
+                    hud: full.hud
+                    menuItemsModel: hud.visibleMenuItems
+                    activeTabId: full.activeTabId
+                    onTabSelected: function(tabId) { full.selectTabById(tabId) }
+                    onCustomizeRequested: hud.menuCustomizerOpen = !hud.menuCustomizerOpen
                 }
 
-                StackLayout {
+                // Main content stage (core 8 tabs OR standalone widget view)
+                Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    currentIndex: full.activeTab
 
-                    CountdownTab { hud: full.hud }
-                    ClockTab { hud: full.hud }
-                    StopwatchTab { hud: full.hud }
-                    FocusTab { hud: full.hud }
-                    CalendarTab { hud: full.hud }
-                    NotesTab { hud: full.hud }
-                    DashboardTab { hud: full.hud }
-                    ProgressTab { hud: full.hud }
+                    StackLayout {
+                        anchors.fill: parent
+                        visible: full.coreIndex >= 0
+                        currentIndex: Math.max(0, full.coreIndex)
+
+                        CountdownTab { hud: full.hud }
+                        ClockTab { hud: full.hud }
+                        StopwatchTab { hud: full.hud }
+                        FocusTab { hud: full.hud }
+                        CalendarTab { hud: full.hud }
+                        NotesTab { hud: full.hud }
+                        DashboardTab { hud: full.hud }
+                        ProgressTab { hud: full.hud }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: full.coreIndex < 0
+                        radius: 12
+                        color: hud.palette.subCardBg
+                        border.width: 1
+                        border.color: hud.palette.cardBorder
+                        clip: true
+
+                        DashboardWidgetContent {
+                            anchors.fill: parent
+                            hud: full.hud
+                            widgetId: full.coreIndex < 0 ? full.activeTabId : ""
+                        }
+                    }
                 }
 
-                Loader {
+                MenuSidebar {
+                    visible: full.menuPos === "right"
                     Layout.fillHeight: true
-                    active: full.menuPos === "right"
-                    visible: active
-                    sourceComponent: vertTabsComp
+                    Layout.preferredWidth: 164
+                    Layout.minimumWidth: 132
+                    Layout.maximumWidth: 184
+                    hud: full.hud
+                    menuItemsModel: hud.visibleMenuItems
+                    activeTabId: full.activeTabId
+                    onTabSelected: function(tabId) { full.selectTabById(tabId) }
+                    onCustomizeRequested: hud.menuCustomizerOpen = !hud.menuCustomizerOpen
                 }
             }
 
             // Bottom tab strip
-            Loader {
+            MenuHorizontalBar {
                 Layout.fillWidth: true
-                active: full.menuPos === "bottom"
-                visible: active
-                sourceComponent: horizTabsComp
+                visible: full.menuPos === "bottom"
+                hud: full.hud
+                menuItemsModel: hud.visibleMenuItems
+                activeTabId: full.activeTabId
+                onTabSelected: function(tabId) { full.selectTabById(tabId) }
+                onCustomizeRequested: hud.menuCustomizerOpen = !hud.menuCustomizerOpen
             }
 
             // Quote footer bar (adjustable via Settings -> Görünüm -> Motivasyon Sözü Boyutu)
@@ -530,6 +495,12 @@ Item {
         // Keyboard shortcuts guide overlay
         ShortcutsOverlay {
             visible: hud.shortcutsOpen
+            hud: full.hud
+        }
+
+        // Live menu item toggle & reorder overlay
+        MenuCustomizerOverlay {
+            visible: hud.menuCustomizerOpen
             hud: full.hud
         }
     }

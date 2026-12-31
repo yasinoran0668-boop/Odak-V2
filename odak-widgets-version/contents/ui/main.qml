@@ -4,6 +4,7 @@ import org.kde.plasma.core as PlasmaCore
 import "../code/Theme.js" as Theme
 import "../code/Format.js" as Format
 import "../code/QuoteLibrary.js" as QuoteLib
+import "../code/MathEval.js" as MathEval
 
 PlasmoidItem {
     id: root
@@ -29,11 +30,173 @@ PlasmoidItem {
         Plasmoid.configuration.cardOpacity
     )
 
+    readonly property var coreTabIds: ["countdown", "clock", "stopwatch", "focus", "calendar", "notes", "dashboard", "progress"]
+    readonly property var menuCatalog: [
+        { id: "countdown",   key: "COUNTDOWN",       core: true,  legacyIdx: 0 },
+        { id: "clock",       key: "CLOCK",           core: true,  legacyIdx: 1 },
+        { id: "stopwatch",   key: "STOPWATCH",       core: true,  legacyIdx: 2 },
+        { id: "focus",       key: "FOCUS",           core: true,  legacyIdx: 3 },
+        { id: "calendar",    key: "CALENDAR",        core: true,  legacyIdx: 4 },
+        { id: "notes",       key: "NOTES",           core: true,  legacyIdx: 5 },
+        { id: "dashboard",   key: "DASHBOARD",       core: true,  legacyIdx: 6 },
+        { id: "progress",    key: "PROGRESS",        core: true,  legacyIdx: 7 },
+        { id: "sysmon",      key: "SYSMON",          core: false, legacyIdx: -1 },
+        { id: "brightness",  key: "BRIGHTNESS",      core: false, legacyIdx: -1 },
+        { id: "audio",       key: "AUDIO",           core: false, legacyIdx: -1 },
+        { id: "media",       key: "MEDIA",           core: false, legacyIdx: -1 },
+        { id: "kdeconnect",  key: "KDECONNECT",      core: false, legacyIdx: -1 },
+        { id: "questions",   key: "QUESTIONS",       core: false, legacyIdx: -1 },
+        { id: "calculator",  key: "CALC",            core: false, legacyIdx: -1 },
+        { id: "weather",     key: "WEATHER",         core: false, legacyIdx: -1 },
+        { id: "prayer",      key: "PRAYER",          core: false, legacyIdx: -1 },
+        { id: "today",       key: "TODAY_SUMMARY",   core: false, legacyIdx: -1 },
+        { id: "goals",       key: "MULTI_GOALS",     core: false, legacyIdx: -1 },
+        { id: "intentions",  key: "DAILY_INTENTION", core: false, legacyIdx: -1 },
+        { id: "topics",      key: "TOPICS",          core: false, legacyIdx: -1 },
+        { id: "ambient",     key: "AMBIENT",         core: false, legacyIdx: -1 }
+    ]
+
+    function menuMetaFor(id) {
+        var s = String(id || "");
+        for (var i = 0; i < menuCatalog.length; i++) {
+            if (menuCatalog[i].id === s) return menuCatalog[i];
+        }
+        return null;
+    }
+
+    function menuLabelFor(id) {
+        var m = menuMetaFor(id);
+        return m ? tr(m.key) : String(id || "").toUpperCase();
+    }
+
+    function normalizeMenuItems(raw) {
+        var out = [];
+        var seen = {};
+        var i;
+        if (Array.isArray(raw)) {
+            for (i = 0; i < raw.length; i++) {
+                var item = raw[i];
+                if (!item || !item.id) continue;
+                var id = String(item.id);
+                if (seen[id] || !menuMetaFor(id)) continue;
+                seen[id] = true;
+                out.push({ id: id, visible: item.visible !== false });
+            }
+        }
+        for (i = 0; i < menuCatalog.length; i++) {
+            var catId = menuCatalog[i].id;
+            if (!seen[catId]) {
+                out.push({ id: catId, visible: true });
+            }
+        }
+        var anyVis = false;
+        for (i = 0; i < out.length; i++) {
+            if (out[i].visible) { anyVis = true; break; }
+        }
+        if (!anyVis && out.length > 0) out[0].visible = true;
+        return out;
+    }
+
+    property var menuItems: normalizeMenuItems(Format.safeJsonParse(Plasmoid.configuration.menuItemsJson, []))
+    readonly property var visibleMenuItems: {
+        var out = [];
+        var list = menuItems || [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].visible) {
+                var meta = menuMetaFor(list[i].id);
+                if (meta) out.push(meta);
+            }
+        }
+        return out;
+    }
+
+    function saveMenuItems(next) {
+        var clean = normalizeMenuItems(next);
+        menuItems = clean;
+        Plasmoid.configuration.menuItemsJson = JSON.stringify(clean);
+    }
+
+    function setMenuItemVisible(id, vis) {
+        var visCount = 0;
+        var i;
+        for (i = 0; i < menuItems.length; i++) {
+            if (menuItems[i].visible) visCount++;
+        }
+        if (!vis && visCount <= 1) return;
+        var next = [];
+        for (i = 0; i < menuItems.length; i++) {
+            var it = menuItems[i];
+            next.push({ id: it.id, visible: it.id === id ? Boolean(vis) : Boolean(it.visible) });
+        }
+        saveMenuItems(next);
+    }
+
+    function moveMenuItem(id, delta) {
+        var idx = -1;
+        for (var i = 0; i < menuItems.length; i++) {
+            if (menuItems[i].id === id) { idx = i; break; }
+        }
+        if (idx < 0) return;
+        var target = Math.max(0, Math.min(menuItems.length - 1, idx + Number(delta)));
+        if (target === idx) return;
+        var next = menuItems.slice();
+        var moved = next.splice(idx, 1)[0];
+        next.splice(target, 0, moved);
+        saveMenuItems(next);
+    }
+
+    function moveMenuItemToFront(id) {
+        var idx = -1;
+        for (var i = 0; i < menuItems.length; i++) {
+            if (menuItems[i].id === id) { idx = i; break; }
+        }
+        if (idx <= 0) return;
+        var next = menuItems.slice();
+        var moved = next.splice(idx, 1)[0];
+        next.unshift(moved);
+        saveMenuItems(next);
+    }
+
+    function applyMenuPreset(mode) {
+        var next = [];
+        var i;
+        if (mode === "core8") {
+            for (i = 0; i < menuCatalog.length; i++) {
+                next.push({ id: menuCatalog[i].id, visible: Boolean(menuCatalog[i].core) });
+            }
+        } else if (mode === "system") {
+            var sysSet = { dashboard: 1, focus: 1, clock: 1, sysmon: 1, brightness: 1, audio: 1, media: 1, kdeconnect: 1, calculator: 1 };
+            for (i = 0; i < menuCatalog.length; i++) {
+                next.push({ id: menuCatalog[i].id, visible: Boolean(sysSet[menuCatalog[i].id]) });
+            }
+        } else if (mode === "study") {
+            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, dashboard: 1, progress: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1 };
+            for (i = 0; i < menuCatalog.length; i++) {
+                next.push({ id: menuCatalog[i].id, visible: Boolean(stSet[menuCatalog[i].id]) });
+            }
+        } else {
+            for (i = 0; i < menuCatalog.length; i++) {
+                next.push({ id: menuCatalog[i].id, visible: true });
+            }
+        }
+        saveMenuItems(next);
+    }
+
     signal requestedTab(int idx)
+    signal requestedTabId(string tabId)
+    function openTabById(tabId) {
+        var meta = menuMetaFor(tabId);
+        var cleanId = meta ? meta.id : "countdown";
+        Plasmoid.configuration.activeTabId = cleanId;
+        if (meta && meta.legacyIdx >= 0) {
+            Plasmoid.configuration.activeTab = meta.legacyIdx;
+            requestedTab(meta.legacyIdx);
+        }
+        requestedTabId(cleanId);
+    }
     function openTab(idx) {
         var clamped = Math.max(0, Math.min(7, Number(idx) || 0));
-        Plasmoid.configuration.activeTab = clamped;
-        requestedTab(clamped);
+        openTabById(coreTabIds[clamped]);
     }
 
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Horizontal ||
@@ -44,9 +207,43 @@ PlasmoidItem {
     // Overlays & toast notification banner
     property bool zenOpen: false
     property bool shortcutsOpen: false
+    property bool menuCustomizerOpen: false
     property string toastText: ""
     property bool toastVisible: false
     property string lastPrayerAlertKey: ""
+
+    // Shared Calculator state (persists between Dashboard & standalone Calculator tab)
+    property string calcExpr: ""
+    property string calcResult: "0"
+    property var calcHistory: []
+    function evalCalc() {
+        var res = MathEval.evaluate(calcExpr);
+        calcResult = res.ok ? res.value : res.error;
+    }
+    function appendCalc(tok) {
+        if (tok === "AC") {
+            calcExpr = "";
+            calcResult = "0";
+            calcHistory = [];
+        } else if (tok === "C") {
+            calcExpr = "";
+            calcResult = "0";
+        } else if (tok === "⌫") {
+            calcExpr = calcExpr.slice(0, Math.max(0, calcExpr.length - 1));
+            evalCalc();
+        } else if (tok === "=") {
+            evalCalc();
+            if (calcResult !== "ERR" && calcExpr.length > 0) {
+                var next = [calcExpr + " = " + calcResult];
+                for (var i = 0; i < calcHistory.length && i < 3; i++) next.push(calcHistory[i]);
+                calcHistory = next;
+                calcExpr = calcResult;
+            }
+        } else {
+            calcExpr += tok;
+            evalCalc();
+        }
+    }
 
     // Live ticker state
     property var countdown: Format.computeCountdown(
@@ -1007,6 +1204,12 @@ PlasmoidItem {
             var parsed = root.normalizeDashboardLayout(Format.safeJsonParse(Plasmoid.configuration.dashboardLayoutJson, root.defaultDashboardLayout));
             if (JSON.stringify(parsed) !== JSON.stringify(root.dashboardLayout)) {
                 root.dashboardLayout = parsed;
+            }
+        }
+        function onMenuItemsJsonChanged() {
+            var parsed = root.normalizeMenuItems(Format.safeJsonParse(Plasmoid.configuration.menuItemsJson, []));
+            if (JSON.stringify(parsed) !== JSON.stringify(root.menuItems)) {
+                root.menuItems = parsed;
             }
         }
     }
