@@ -8,24 +8,23 @@ Item {
     id: calcRoot
     required property var hud
 
-    // 0: Tuşlar (Numpad), 1: Cebir & Kalkülüs, 2: Birim & Döviz, 3: Fizik Sabitleri, 4: Geçmiş
+    // 0: Tuşlar (compact only), 1: Cebir & Kalkülüs, 2: Birim & Döviz, 3: Fizik Sabitleri, 4: Geçmiş
     property int subTab: 0
     property string convFromVal: "1"
     property string convFromUnit: "USD"
     property string convToUnit: "TRY"
 
-    readonly property bool isCompact: height < 235
-    readonly property bool wideSplit: width >= 540 && height >= 260
+    readonly property bool isCompact: height < 245 || width < 320
+    readonly property bool wideSplit: width >= 580 && height >= 280
     readonly property bool isEn: hud.uiLang === "en"
+    readonly property int activeRightTab: wideSplit && subTab === 0 ? 1 : subTab
 
     focus: visible
     Component.onCompleted: {
         if (visible) Qt.callLater(function() { calcRoot.forceActiveFocus(); });
     }
     onVisibleChanged: {
-        if (visible) {
-            Qt.callLater(function() { calcRoot.forceActiveFocus(); });
-        }
+        if (visible) Qt.callLater(function() { calcRoot.forceActiveFocus(); });
     }
 
     function insertTemplate(tpl, backChars) {
@@ -155,34 +154,52 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: calcRoot.isCompact ? 8 : 12
-        spacing: calcRoot.isCompact ? 5 : 7
+        anchors.margins: calcRoot.isCompact ? 8 : 14
+        spacing: calcRoot.isCompact ? 5 : 9
 
-        // Top Title & libqalculate Mode Strip
+        // 1. Top Title & libqalculate Mode Strip
         RowLayout {
             Layout.fillWidth: true
-            spacing: 5
+            spacing: 6
 
             Rectangle {
-                width: 7; height: 7; radius: 4
+                width: 8; height: 8; radius: 4
                 color: hud.qalcAvailable && hud.calcUseQalc ? hud.palette.accent : "#F59E0B"
             }
 
             Text {
                 text: hud.tr("CALC")
-                color: hud.palette.textMuted
-                font.pixelSize: hud.fs(11)
+                color: hud.palette.textPrimary
+                font.pixelSize: hud.fs(calcRoot.isCompact ? 11 : 12)
                 font.bold: true
-                font.letterSpacing: 1
-                elide: Text.ElideRight
-                Layout.fillWidth: true
+                font.letterSpacing: 1.1
             }
+
+            Rectangle {
+                visible: calcRoot.width >= 430
+                height: 20
+                width: engTxt.implicitWidth + 12
+                radius: 5
+                color: Theme.rgba(hud.qalcAvailable && hud.calcUseQalc ? hud.palette.accent : "#F59E0B", 0.12)
+                Text {
+                    id: engTxt
+                    anchors.centerIn: parent
+                    text: hud.qalcAvailable && hud.calcUseQalc
+                        ? ("libqalculate" + (hud.qalcVersion ? " " + hud.qalcVersion.split(" ").pop() : ""))
+                        : (calcRoot.isEn ? "Local Engine" : "Yerel Motor")
+                    color: hud.qalcAvailable && hud.calcUseQalc ? hud.palette.accent : "#F59E0B"
+                    font.pixelSize: hud.fs(10)
+                    font.bold: true
+                }
+            }
+
+            Item { Layout.fillWidth: true }
 
             // Angle mode pill (DER / RAD / GRAD)
             Rectangle {
-                height: 22
-                width: angLbl.implicitWidth + 12
-                radius: 5
+                height: calcRoot.isCompact ? 22 : 25
+                width: angLbl.implicitWidth + 14
+                radius: 6
                 color: Theme.rgba(hud.palette.accent, 0.14)
                 border.width: 1; border.color: Theme.rgba(hud.palette.accent, 0.35)
                 Text { id: angLbl; anchors.centerIn: parent; text: calcRoot.angleLabel(); color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true; font.family: "monospace" }
@@ -191,20 +208,20 @@ Item {
 
             // Approx mode pill (Oto / Tam / Ondalık / İkili)
             Rectangle {
-                height: 22
-                width: appLbl.implicitWidth + 12
-                radius: 5
+                height: calcRoot.isCompact ? 22 : 25
+                width: appLbl.implicitWidth + 14
+                radius: 6
                 color: hud.calcApproxMode !== "auto" ? Theme.rgba(hud.palette.accent, 0.18) : hud.palette.buttonBg
                 border.width: 1; border.color: hud.calcApproxMode !== "auto" ? hud.palette.accent : hud.palette.cardBorder
                 Text { id: appLbl; anchors.centerIn: parent; text: calcRoot.approxLabel(); color: hud.calcApproxMode !== "auto" ? hud.palette.accent : hud.palette.textSecondary; font.pixelSize: hud.fs(10); font.bold: true }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: calcRoot.cycleApprox() }
             }
 
-            // Fraction mode pill (Kesir:Oto / a/b / 1+a/b / Kapalı)
+            // Fraction mode pill (Kesir:Oto / a/b / 1+a/b / Kesir:Yok)
             Rectangle {
-                height: 22
-                width: fracLblItem.implicitWidth + 12
-                radius: 5
+                height: calcRoot.isCompact ? 22 : 25
+                width: fracLblItem.implicitWidth + 14
+                radius: 6
                 color: (hud.calcFractionMode === "exact" || hud.calcFractionMode === "mixed") ? Theme.rgba(hud.palette.accent, 0.18) : hud.palette.buttonBg
                 border.width: 1; border.color: (hud.calcFractionMode === "exact" || hud.calcFractionMode === "mixed") ? hud.palette.accent : hud.palette.cardBorder
                 Text { id: fracLblItem; anchors.centerIn: parent; text: calcRoot.fracLabel(); color: (hud.calcFractionMode === "exact" || hud.calcFractionMode === "mixed") ? hud.palette.accent : hud.palette.textSecondary; font.pixelSize: hud.fs(10); font.bold: true }
@@ -213,10 +230,10 @@ Item {
 
             // Currency update button
             Rectangle {
-                visible: hud.qalcAvailable && width > 0
-                height: 22
-                width: calcRoot.width > 240 ? (rateBtnLbl.implicitWidth + 10) : 0
-                radius: 5
+                visible: hud.qalcAvailable && calcRoot.width > 240
+                height: calcRoot.isCompact ? 22 : 25
+                width: rateBtnLbl.implicitWidth + 12
+                radius: 6
                 color: hud.palette.buttonBg
                 border.width: 1; border.color: hud.palette.cardBorder
                 opacity: hud.qalcRatesUpdating ? 0.55 : 1.0
@@ -225,22 +242,22 @@ Item {
             }
         }
 
-        // Editable Expression + Result Display Box
+        // 2. Display Card (Expression + Live Result)
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: calcRoot.isCompact ? 56 : 70
-            radius: 9
+            Layout.preferredHeight: calcRoot.isCompact ? 58 : 78
+            radius: 10
             color: hud.palette.rowAlt
             border.width: 1
             border.color: exprField.activeFocus ? hud.palette.accent : hud.palette.cardBorder
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 8
-                anchors.topMargin: 4
-                anchors.bottomMargin: 4
-                spacing: 2
+                anchors.leftMargin: 12
+                anchors.rightMargin: 10
+                anchors.topMargin: 6
+                anchors.bottomMargin: 6
+                spacing: 3
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -249,14 +266,14 @@ Item {
                     QQC2.TextField {
                         id: exprField
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 24
+                        Layout.preferredHeight: 26
                         text: hud.calcExpr
                         placeholderText: calcRoot.isEn
                             ? "Type with Numpad, diff(x^3;x), solve(x^2-4=0;x), 100 USD to TRY..."
                             : "Numpad ile yaz, türev(x^3;x), çöz(x^2-4=0;x), 100 USD -> TL..."
                         color: hud.palette.textPrimary
                         placeholderTextColor: hud.palette.textMuted
-                        font.pixelSize: hud.fs(12)
+                        font.pixelSize: hud.fs(calcRoot.isCompact ? 12 : 14)
                         font.family: "monospace"
                         leftPadding: 0
                         rightPadding: 0
@@ -284,8 +301,20 @@ Item {
                     }
 
                     Rectangle {
-                        width: 24; height: 22; radius: 5
+                        visible: !calcRoot.isCompact && hud.calcHistory.length > 0
+                        height: 24
+                        width: ansTopLbl.implicitWidth + 12
+                        radius: 6
+                        color: Theme.rgba(hud.palette.accent, 0.14)
+                        border.width: 1; border.color: Theme.rgba(hud.palette.accent, 0.30)
+                        Text { id: ansTopLbl; anchors.centerIn: parent; text: "Ans"; color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true; font.family: "monospace" }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { hud.appendCalc("Ans"); calcRoot.forceActiveFocus(); } }
+                    }
+
+                    Rectangle {
+                        width: 28; height: 24; radius: 6
                         color: hud.palette.buttonBg
+                        border.width: 1; border.color: hud.palette.cardBorder
                         Text { anchors.centerIn: parent; text: "⌫"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(11) }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { hud.appendCalc("⌫"); calcRoot.forceActiveFocus(); } }
                     }
@@ -293,14 +322,14 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 8
 
                     Text {
                         text: hud.calcError
                             ? hud.calcError
                             : (hud.calcBusy ? "…" : (hud.calcResult || "0"))
                         color: hud.calcError ? "#F87171" : hud.palette.accent
-                        font.pixelSize: hud.fs(calcRoot.isCompact ? 15 : (String(hud.calcResult).length > 18 ? 16 : 20))
+                        font.pixelSize: hud.fs(calcRoot.isCompact ? 16 : (String(hud.calcResult).length > 22 ? 17 : 23))
                         font.bold: true
                         font.family: "monospace"
                         elide: Text.ElideRight
@@ -318,43 +347,35 @@ Item {
                         }
                     }
 
-                    Rectangle {
-                        visible: !calcRoot.isCompact && hud.calcHistory.length > 0
-                        height: 20
-                        width: ansLbl.implicitWidth + 10
-                        radius: 4
-                        color: Theme.rgba(hud.palette.accent, 0.14)
-                        Text { id: ansLbl; anchors.centerIn: parent; text: "Ans"; color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true; font.family: "monospace" }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { hud.appendCalc("Ans"); calcRoot.forceActiveFocus(); } }
+                    Text {
+                        visible: !calcRoot.isCompact && Boolean(hud.calcWarning) && !hud.calcError
+                        text: String(hud.calcWarning || "")
+                        color: "#F59E0B"
+                        font.pixelSize: hud.fs(10)
+                        elide: Text.ElideRight
+                        Layout.maximumWidth: calcRoot.width * 0.38
                     }
                 }
             }
         }
 
-        // Sub-tab selector (when compact/narrow, includes Tuşlar tab 0; when wideSplit, Keypad is pinned left and right pane tabs are 1..4)
+        // 3. Compact-mode Sub-Tab Bar (hidden in wideSplit where tabs sit inside Right Toolkit card)
         RowLayout {
+            visible: !calcRoot.wideSplit
             Layout.fillWidth: true
             spacing: 4
 
             Repeater {
-                model: calcRoot.wideSplit
-                    ? [
-                        { idx: 1, tr: "Cebir & Türev/İnt", en: "CAS & Calculus" },
-                        { idx: 2, tr: "Birim & Döviz",     en: "Units & FX" },
-                        { idx: 3, tr: "Sabitler",          en: "Constants" },
-                        { idx: 4, tr: "Geçmiş (" + hud.calcHistory.length + ")", en: "History (" + hud.calcHistory.length + ")" }
-                    ]
-                    : [
-                        { idx: 0, tr: "Tuşlar",   en: "Keys" },
-                        { idx: 1, tr: "Cebir",    en: "CAS" },
-                        { idx: 2, tr: "Birim/Kur",en: "Units" },
-                        { idx: 3, tr: "Sabitler", en: "Const" },
-                        { idx: 4, tr: "Geçmiş",   en: "Hist" }
-                    ]
+                model: [
+                    { idx: 0, tr: "Tuşlar",   en: "Keys" },
+                    { idx: 1, tr: "Cebir",    en: "CAS" },
+                    { idx: 2, tr: "Birim/Kur",en: "Units" },
+                    { idx: 3, tr: "Sabitler", en: "Const" },
+                    { idx: 4, tr: "Geçmiş",   en: "Hist" }
+                ]
                 delegate: Rectangle {
                     required property var modelData
-                    readonly property int effTab: calcRoot.wideSplit && calcRoot.subTab === 0 ? 1 : calcRoot.subTab
-                    readonly property bool sel: effTab === modelData.idx
+                    readonly property bool sel: calcRoot.subTab === modelData.idx
                     Layout.fillWidth: true
                     height: 24
                     radius: 6
@@ -383,425 +404,749 @@ Item {
             }
         }
 
-        // Main Calculator Body (Side-by-side when wideSplit, or single switched pane)
+        // 4. Main Workspace (Proportioned Two-Card Studio on Wide, Single Switched View on Compact)
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 8
+            spacing: 10
 
-            // LEFT (or active subTab === 0): Classic + Scientific Numpad Keypad
-            ColumnLayout {
+            // LEFT CARD: Proportioned Keypad + Scientific Quick-Keys
+            Rectangle {
                 visible: calcRoot.wideSplit || calcRoot.subTab === 0
-                Layout.fillWidth: true
+                Layout.fillWidth: !calcRoot.wideSplit
                 Layout.fillHeight: true
-                Layout.preferredWidth: calcRoot.wideSplit ? 46 : 100
-                spacing: 4
+                Layout.preferredWidth: calcRoot.wideSplit
+                    ? Math.min(390, Math.max(270, Math.round(calcRoot.width * 0.37)))
+                    : 100
+                Layout.maximumWidth: calcRoot.wideSplit ? 410 : 9999
+                radius: calcRoot.wideSplit ? 10 : 0
+                color: calcRoot.wideSplit ? hud.palette.rowAlt : "transparent"
+                border.width: calcRoot.wideSplit ? 1 : 0
+                border.color: hud.palette.cardBorder
 
-                // Parentheses & power mini strip
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Repeater {
-                        model: ["(", ")", "^", "%", "x", ";"]
-                        delegate: Rectangle {
-                            required property string modelData
-                            Layout.fillWidth: true
-                            height: 24
-                            radius: 5
-                            color: hud.palette.buttonBg
-                            border.width: 1; border.color: hud.palette.cardBorder
-                            Text { anchors.centerIn: parent; text: modelData; color: hud.palette.textSecondary; font.pixelSize: hud.fs(12); font.bold: true; font.family: "monospace" }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { hud.appendCalc(modelData); calcRoot.forceActiveFocus(); } }
-                        }
-                    }
-                }
-
-                // 4x5 Numpad Grid
-                GridLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    columns: 4
-                    columnSpacing: 4
-                    rowSpacing: 4
-                    Repeater {
-                        model: [
-                            { t: "C",  k: "clr" }, { t: "÷", k: "op" }, { t: "×", k: "op" }, { t: "AC", k: "clr" },
-                            { t: "7",  k: "num" }, { t: "8", k: "num" }, { t: "9", k: "num" }, { t: "−",  k: "op" },
-                            { t: "4",  k: "num" }, { t: "5", k: "num" }, { t: "6", k: "num" }, { t: "+",  k: "op" },
-                            { t: "1",  k: "num" }, { t: "2", k: "num" }, { t: "3", k: "num" }, { t: "=",  k: "eq", rs: 2 },
-                            { t: "0",  k: "num", cs: 2 }, { t: ",", k: "num" }
-                        ]
-                        delegate: Rectangle {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.preferredWidth: modelData.cs || 1
-                            Layout.preferredHeight: modelData.rs || 1
-                            Layout.minimumWidth: 0
-                            Layout.minimumHeight: 20
-                            Layout.columnSpan: modelData.cs || 1
-                            Layout.rowSpan: modelData.rs || 1
-                            radius: 6
-                            color: modelData.k === "eq" ? hud.palette.accent
-                                 : modelData.k === "clr" ? Qt.rgba(0.9, 0.25, 0.25, 0.22)
-                                 : modelData.k === "op" ? Theme.rgba(hud.palette.accent, 0.14)
-                                 : hud.palette.buttonBg
-                            border.width: modelData.k === "op" ? 1 : 0
-                            border.color: Theme.rgba(hud.palette.accent, 0.30)
-                            Text {
-                                anchors.centerIn: parent
-                                text: modelData.t
-                                color: modelData.k === "eq" ? hud.palette.onAccent
-                                     : modelData.k === "op" ? hud.palette.accent
-                                     : hud.palette.textPrimary
-                                font.pixelSize: hud.fs(calcRoot.isCompact ? 13 : 16)
-                                font.bold: true
-                                font.family: "monospace"
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    hud.appendCalc(modelData.t);
-                                    calcRoot.forceActiveFocus();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // RIGHT (or active subTab 1..4): CAS / Units / Constants / History Panel
-            Item {
-                visible: calcRoot.wideSplit || calcRoot.subTab !== 0
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.preferredWidth: calcRoot.wideSplit ? 54 : 100
-
-                readonly property int panelTab: calcRoot.wideSplit && calcRoot.subTab === 0 ? 1 : calcRoot.subTab
-
-                // TAB 1: Symbolic Calculus, Algebra, Trig & Templates
-                QQC2.ScrollView {
+                ColumnLayout {
                     anchors.fill: parent
-                    visible: parent.panelTab === 1
-                    clip: true
-                    contentWidth: availableWidth
-                    QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+                    anchors.margins: calcRoot.wideSplit ? 10 : 0
+                    spacing: calcRoot.wideSplit ? 7 : 4
 
-                    ColumnLayout {
-                        width: Math.max(120, parent.width)
-                        spacing: 6
-
+                    // Wide-mode keypad header
+                    RowLayout {
+                        visible: calcRoot.wideSplit
+                        Layout.fillWidth: true
                         Text {
-                            text: calcRoot.isEn ? "SYMBOLIC & CALCULUS" : "SEMBOLİK CEBİR & KALKÜLÜS"
-                            color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true
-                        }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 5
-                            Repeater {
-                                model: [
-                                    { l: calcRoot.isEn ? "d/dx Diff" : "d/dx Türev",      tpl: "türev(; x)",      back: 3 },
-                                    { l: calcRoot.isEn ? "∫ Definite" : "∫ Belirli İnt.",tpl: "integral(; 0; 1)", back: 6 },
-                                    { l: calcRoot.isEn ? "∫ Indef."   : "∫ Belirsiz",    tpl: "integral(; x)",    back: 3 },
-                                    { l: calcRoot.isEn ? "Solve =0"   : "Denklem Çöz",   tpl: "çöz( = 0; x)",     back: 7 },
-                                    { l: calcRoot.isEn ? "Factor"     : "Çarpanlara",    tpl: "çarpan()",         back: 1 },
-                                    { l: calcRoot.isEn ? "Simplify"   : "Sadeleştir",    tpl: "sadeleştir()",     back: 1 },
-                                    { l: "Limit",                                         tpl: "limit(; x; 0)",    back: 6 },
-                                    { l: calcRoot.isEn ? "GCD"        : "EBOB",          tpl: "ebob(; )",         back: 3 },
-                                    { l: calcRoot.isEn ? "LCM"        : "EKOK",          tpl: "ekok(; )",         back: 3 }
-                                ]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    height: 28
-                                    width: casLbl.implicitWidth + 14
-                                    radius: 6
-                                    color: Theme.rgba(hud.palette.accent, 0.14)
-                                    border.width: 1; border.color: Theme.rgba(hud.palette.accent, 0.35)
-                                    Text { id: casLbl; anchors.centerIn: parent; text: modelData.l; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: calcRoot.insertTemplate(modelData.tpl, modelData.back) }
-                                }
-                            }
-                        }
-
-                        Text {
-                            text: calcRoot.isEn ? "FUNCTIONS & SYMBOLS" : "FONKSİYONLAR & SEMBOLLER"
-                            color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true
-                        }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Repeater {
-                                model: [
-                                    { l: "sin", tpl: "sin()", back: 1 },
-                                    { l: "cos", tpl: "cos()", back: 1 },
-                                    { l: "tan", tpl: "tan()", back: 1 },
-                                    { l: "asin", tpl: "asin()", back: 1 },
-                                    { l: "√", tpl: "√()", back: 1 },
-                                    { l: "x²", tpl: "^2", back: 0 },
-                                    { l: "xʸ", tpl: "^", back: 0 },
-                                    { l: "ln", tpl: "ln()", back: 1 },
-                                    { l: "log₁₀", tpl: "log10()", back: 1 },
-                                    { l: "n!", tpl: "!", back: 0 },
-                                    { l: "π", tpl: "pi", back: 0 },
-                                    { l: "e", tpl: "e", back: 0 },
-                                    { l: "i", tpl: "i", back: 0 },
-                                    { l: "x", tpl: "x", back: 0 },
-                                    { l: "y", tpl: "y", back: 0 },
-                                    { l: "=", tpl: " = ", back: 0 },
-                                    { l: ";", tpl: "; ", back: 0 }
-                                ]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    height: 26
-                                    width: Math.max(32, fnLbl.implicitWidth + 12)
-                                    radius: 5
-                                    color: hud.palette.buttonBg
-                                    border.width: 1; border.color: hud.palette.cardBorder
-                                    Text { id: fnLbl; anchors.centerIn: parent; text: modelData.l; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true; font.family: "monospace" }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: calcRoot.insertTemplate(modelData.tpl, modelData.back) }
-                                }
-                            }
-                        }
-
-                        Text {
-                            visible: !hud.qalcAvailable
-                            text: calcRoot.isEn
-                                ? "Tip: Install 'libqalculate' for symbolic calculus & units."
-                                : "İpucu: Sembolik türev/integral ve birimler için sistemde 'libqalculate' (qalc) kurulu olmalıdır."
-                            color: "#F59E0B"
+                            text: calcRoot.isEn ? "KEYPAD & QUICK KEYS" : "TUŞ TAKIMI & HIZLI İŞLEVLER"
+                            color: hud.palette.textMuted
                             font.pixelSize: hud.fs(10)
-                            wrapMode: Text.WordWrap
+                            font.bold: true
+                            font.letterSpacing: 0.8
                             Layout.fillWidth: true
+                        }
+                        Rectangle {
+                            height: 18
+                            width: numBadgeLbl.implicitWidth + 10
+                            radius: 4
+                            color: Theme.rgba(hud.palette.accent, 0.12)
+                            Text {
+                                id: numBadgeLbl
+                                anchors.centerIn: parent
+                                text: "Numpad"
+                                color: hud.palette.accent
+                                font.pixelSize: hud.fs(9)
+                                font.bold: true
+                                font.family: "monospace"
+                            }
                         }
                     }
-                }
 
-                // TAB 2: Units & Currency Converter
-                QQC2.ScrollView {
-                    anchors.fill: parent
-                    visible: parent.panelTab === 2
-                    clip: true
-                    contentWidth: availableWidth
-                    QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
-
-                    ColumnLayout {
-                        width: Math.max(120, parent.width)
-                        spacing: 6
-
-                        Text {
-                            text: calcRoot.isEn ? "QUICK CONVERTER" : "HIZLI BİRİM & DÖVİZ ÇEVİRİCİ"
-                            color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            QQC2.TextField {
-                                Layout.preferredWidth: 58
-                                height: 28
-                                text: calcRoot.convFromVal
-                                font.pixelSize: hud.fs(12)
-                                font.family: "monospace"
-                                color: hud.palette.textPrimary
-                                background: Rectangle { radius: 5; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
-                                onTextEdited: calcRoot.convFromVal = text
-                                onAccepted: calcRoot.runConverter()
-                            }
-                            QQC2.TextField {
+                    // Scientific quick strip (2 rows when wideSplit, 1 compact row when compact)
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 6
+                        columnSpacing: 4
+                        rowSpacing: 4
+                        Repeater {
+                            model: calcRoot.wideSplit
+                                ? [
+                                    { l: "(", t: "(" }, { l: ")", t: ")" }, { l: "^", t: "^" }, { l: "√", t: "√(" }, { l: "π", t: "pi" }, { l: "x", t: "x" },
+                                    { l: "%", t: "%" }, { l: ";", t: "; " }, { l: "=", t: " = " }, { l: "e", t: "e" }, { l: "±", t: "±" }, { l: "Ans", t: "Ans" }
+                                  ]
+                                : [
+                                    { l: "(", t: "(" }, { l: ")", t: ")" }, { l: "^", t: "^" }, { l: "%", t: "%" }, { l: "x", t: "x" }, { l: ";", t: "; " }
+                                  ]
+                            delegate: Rectangle {
+                                required property var modelData
                                 Layout.fillWidth: true
-                                height: 28
-                                text: calcRoot.convFromUnit
-                                placeholderText: "USD / km / °C"
-                                font.pixelSize: hud.fs(11)
-                                color: hud.palette.textPrimary
-                                background: Rectangle { radius: 5; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
-                                onTextEdited: calcRoot.convFromUnit = text
-                                onAccepted: calcRoot.runConverter()
-                            }
-                            Text {
-                                text: "⇄"
-                                color: hud.palette.accent
-                                font.pixelSize: hud.fs(14)
-                                font.bold: true
+                                height: calcRoot.wideSplit ? 29 : 23
+                                radius: 6
+                                color: qkMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.buttonBg
+                                border.width: 1; border.color: hud.palette.cardBorder
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.l
+                                    color: hud.palette.textSecondary
+                                    font.pixelSize: hud.fs(11)
+                                    font.bold: true
+                                    font.family: "monospace"
+                                }
                                 MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    id: qkMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        var tmp = calcRoot.convFromUnit;
-                                        calcRoot.convFromUnit = calcRoot.convToUnit;
-                                        calcRoot.convToUnit = tmp;
-                                        calcRoot.runConverter();
+                                        hud.appendCalc(modelData.t);
+                                        calcRoot.forceActiveFocus();
                                     }
                                 }
                             }
-                            QQC2.TextField {
-                                Layout.fillWidth: true
-                                height: 28
-                                text: calcRoot.convToUnit
-                                placeholderText: "TRY / mil / °F"
-                                font.pixelSize: hud.fs(11)
-                                color: hud.palette.textPrimary
-                                background: Rectangle { radius: 5; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
-                                onTextEdited: calcRoot.convToUnit = text
-                                onAccepted: calcRoot.runConverter()
-                            }
-                            Rectangle {
-                                height: 28; width: convGoLbl.implicitWidth + 12; radius: 5; color: hud.palette.accent
-                                Text { id: convGoLbl; anchors.centerIn: parent; text: calcRoot.isEn ? "Go" : "Çevir"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: calcRoot.runConverter() }
-                            }
-                        }
-
-                        Text {
-                            text: calcRoot.isEn ? "CURRENCY & UNITS PRESETS" : "HAZIR DÖVİZ & BİRİM ŞABLONLARI"
-                            color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true
-                        }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Repeater {
-                                model: [
-                                    { l: "100 USD → TL", e: "100 USD -> TL" },
-                                    { l: "100 EUR → TL", e: "100 EUR -> TL" },
-                                    { l: "100 GBP → TL", e: "100 GBP -> TL" },
-                                    { l: "1000 TL → USD", e: "1000 TL -> USD" },
-                                    { l: "1 BTC → USD", e: "1 BTC -> USD" },
-                                    { l: "10 km → mil", e: "10 km -> mile" },
-                                    { l: "120 km/sa → m/sn", e: "120 km/h -> m/s" },
-                                    { l: "25 °C → °F", e: "25 °C -> °F" },
-                                    { l: "10 kg → lb", e: "10 kg -> lb" },
-                                    { l: "100 GB → GiB", e: "100 GB -> GiB" },
-                                    { l: "100 Mbps → MB/s", e: "100 Mbps -> MB/s" },
-                                    { l: "500 kcal → kJ", e: "500 kcal -> kJ" }
-                                ]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    height: 26
-                                    width: uChipLbl.implicitWidth + 12
-                                    radius: 5
-                                    color: hud.palette.buttonBg
-                                    border.width: 1; border.color: hud.palette.cardBorder
-                                    Text { id: uChipLbl; anchors.centerIn: parent; text: modelData.l; color: hud.palette.textPrimary; font.pixelSize: hud.fs(10); font.bold: true }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: calcRoot.runPresetExpr(modelData.e) }
-                                }
-                            }
                         }
                     }
-                }
 
-                // TAB 3: CODATA Physics & Math Constants
-                QQC2.ScrollView {
-                    anchors.fill: parent
-                    visible: parent.panelTab === 3
-                    clip: true
-                    contentWidth: availableWidth
-                    QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
-
-                    ColumnLayout {
-                        width: Math.max(120, parent.width)
-                        spacing: 4
-
-                        Text {
-                            text: calcRoot.isEn ? "PHYSICAL & MATH CONSTANTS (CODATA)" : "FİZİK & MATEMATİK SABİTLERİ (CODATA)"
-                            color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true
-                        }
+                    // 4x5 Tactile Numpad Grid (proportionally capped height so buttons stay crisp)
+                    GridLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: !calcRoot.wideSplit
+                        Layout.preferredHeight: calcRoot.wideSplit ? Math.min(290, Math.max(195, calcRoot.height * 0.44)) : 180
+                        Layout.maximumHeight: calcRoot.wideSplit ? 305 : 9999
+                        columns: 4
+                        columnSpacing: calcRoot.wideSplit ? 6 : 4
+                        rowSpacing: calcRoot.wideSplit ? 6 : 4
 
                         Repeater {
                             model: [
-                                { sym: "c",                 tr: "Işık hızı (vakum)",         en: "Speed of light",       val: "299 792 458 m/s" },
-                                { sym: "G",                 tr: "Evrensel kütleçekim",       en: "Gravitation const.",   val: "6.674×10⁻¹¹" },
-                                { sym: "planck",            tr: "Planck sabiti (h)",         en: "Planck constant",      val: "6.626×10⁻³⁴ J·s" },
-                                { sym: "elementary_charge", tr: "Temel yük (e⁻)",            en: "Elementary charge",    val: "1.602×10⁻¹⁹ C" },
-                                { sym: "avogadro",          tr: "Avogadro sayısı (Nₐ)",      en: "Avogadro const.",      val: "6.022×10²³ mol⁻¹" },
-                                { sym: "gas_constant",      tr: "İdeal gaz sabiti (R)",      en: "Molar gas const.",     val: "8.314 J/(mol·K)" },
-                                { sym: "boltzmann",         tr: "Boltzmann sabiti (k_B)",    en: "Boltzmann const.",     val: "1.381×10⁻²³ J/K" },
-                                { sym: "gn",                tr: "Yerçekimi ivmesi (g₀)",     en: "Standard gravity",     val: "9.80665 m/s²" },
-                                { sym: "m_e",               tr: "Elektron kütlesi",          en: "Electron mass",        val: "9.109×10⁻³¹ kg" },
-                                { sym: "m_p",               tr: "Proton kütlesi",            en: "Proton mass",          val: "1.673×10⁻²⁷ kg" },
-                                { sym: "epsilon_0",         tr: "Boşluk geçirgenliği (ε₀)",  en: "Vacuum permittivity",  val: "8.854×10⁻¹² F/m" },
-                                { sym: "mu_0",              tr: "Manyetik geçirgenlik (μ₀)", en: "Vacuum permeability",  val: "1.257×10⁻⁶ N/A²" },
-                                { sym: "atm",               tr: "Standart atmosfer",         en: "Std. atmosphere",      val: "101 325 Pa" },
-                                { sym: "golden",            tr: "Altın oran (φ)",            en: "Golden ratio",         val: "1.6180339887" }
+                                { t: "C",  k: "clr" }, { t: "÷", k: "op" }, { t: "×", k: "op" }, { t: "AC", k: "clr" },
+                                { t: "7",  k: "num" }, { t: "8", k: "num" }, { t: "9", k: "num" }, { t: "−",  k: "op" },
+                                { t: "4",  k: "num" }, { t: "5", k: "num" }, { t: "6", k: "num" }, { t: "+",  k: "op" },
+                                { t: "1",  k: "num" }, { t: "2", k: "num" }, { t: "3", k: "num" }, { t: "=",  k: "eq", rs: 2 },
+                                { t: "0",  k: "num", cs: 2 }, { t: ",", k: "num" }
                             ]
                             delegate: Rectangle {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                height: 28
-                                radius: 6
-                                color: cMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.14) : hud.palette.rowAlt
-                                RowLayout {
-                                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
-                                    Text { text: modelData.sym; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true; font.family: "monospace" }
-                                    Text { text: calcRoot.isEn ? modelData.en : modelData.tr; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); elide: Text.ElideRight; Layout.fillWidth: true }
-                                    Text { text: modelData.val; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.family: "monospace" }
+                                Layout.fillHeight: true
+                                Layout.preferredWidth: modelData.cs || 1
+                                Layout.preferredHeight: modelData.rs || 1
+                                Layout.minimumWidth: 0
+                                Layout.minimumHeight: 20
+                                Layout.columnSpan: modelData.cs || 1
+                                Layout.rowSpan: modelData.rs || 1
+                                radius: 8
+                                color: modelData.k === "eq"
+                                     ? (btnMouse.containsMouse ? Qt.lighter(hud.palette.accent, 1.08) : hud.palette.accent)
+                                     : modelData.k === "clr"
+                                     ? Qt.rgba(0.9, 0.25, 0.25, btnMouse.containsMouse ? 0.32 : 0.20)
+                                     : modelData.k === "op"
+                                     ? Theme.rgba(hud.palette.accent, btnMouse.containsMouse ? 0.24 : 0.14)
+                                     : (btnMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg)
+                                border.width: modelData.k === "op" ? 1 : 0
+                                border.color: Theme.rgba(hud.palette.accent, 0.32)
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.t
+                                    color: modelData.k === "eq" ? hud.palette.onAccent
+                                         : modelData.k === "op" ? hud.palette.accent
+                                         : modelData.k === "clr" ? "#FCA5A5"
+                                         : hud.palette.textPrimary
+                                    font.pixelSize: hud.fs(calcRoot.isCompact ? 13 : 18)
+                                    font.bold: true
+                                    font.family: "monospace"
                                 }
                                 MouseArea {
-                                    id: cMouse
+                                    id: btnMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: calcRoot.insertTemplate(modelData.sym, 0)
+                                    onClicked: {
+                                        hud.appendCalc(modelData.t);
+                                        calcRoot.forceActiveFocus();
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // TAB 4: Calculation History
-                ColumnLayout {
-                    anchors.fill: parent
-                    visible: parent.panelTab === 4
-                    spacing: 4
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text {
-                            text: calcRoot.isEn ? "CALCULATION HISTORY" : "İŞLEM GEÇMİŞİ"
-                            color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; Layout.fillWidth: true
-                        }
-                        Text {
-                            visible: hud.calcHistory.length > 0
-                            text: calcRoot.isEn ? "Clear" : "Temizle"
-                            color: "#F87171"; font.pixelSize: hud.fs(10); font.bold: true
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.calcHistory = [] }
-                        }
-                    }
-
-                    Text {
-                        visible: hud.calcHistory.length === 0
-                        text: calcRoot.isEn ? "No saved calculations yet. Press Enter or '=' to save." : "Henüz işlem yok. Kaydetmek için Enter veya '=' tuşuna bas."
-                        color: hud.palette.textMuted
-                        font.pixelSize: hud.fs(11)
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
-
-                    ListView {
+                    // Bottom Mini History / Hint inside Left Card (fills spare vertical room cleanly on tall screens)
+                    ColumnLayout {
+                        visible: calcRoot.wideSplit && calcRoot.height >= 430
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        clip: true
                         spacing: 4
-                        model: hud.calcHistory
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: ListView.view.width
-                            height: 36
-                            radius: 6
-                            color: hMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.14) : hud.palette.rowAlt
-                            RowLayout {
-                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
-                                Text { text: String(modelData.expr || ""); color: hud.palette.textSecondary; font.pixelSize: hud.fs(11); font.family: "monospace"; elide: Text.ElideRight; Layout.fillWidth: true }
-                                Text { text: "= " + String(modelData.result || ""); color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true; font.family: "monospace"; elide: Text.ElideRight; Layout.maximumWidth: parent.width * 0.55 }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 1
+                            color: hud.palette.cardBorder
+                        }
+
+                        Text {
+                            text: calcRoot.isEn ? "RECENT" : "SON İŞLEMLER"
+                            color: hud.palette.textMuted
+                            font.pixelSize: hud.fs(9)
+                            font.bold: true
+                            font.letterSpacing: 0.7
+                        }
+
+                        Text {
+                            visible: hud.calcHistory.length === 0
+                            text: calcRoot.isEn
+                                ? "Use physical Numpad (0–9, +-*/, Enter) or click templates on the right."
+                                : "Fiziksel Numpad (0–9, +-*/, Enter) ile yazabilir veya sağdaki şablonları kullanabilirsin."
+                            color: hud.palette.textMuted
+                            font.pixelSize: hud.fs(10)
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+
+                        Repeater {
+                            model: hud.calcHistory.slice(0, 3)
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                height: 26
+                                radius: 6
+                                color: miniHistMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.14) : hud.palette.subCardBg
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
+                                    Text { text: String(modelData.expr || ""); color: hud.palette.textSecondary; font.pixelSize: hud.fs(10); font.family: "monospace"; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Text { text: "= " + String(modelData.result || ""); color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true; font.family: "monospace"; elide: Text.ElideRight; Layout.maximumWidth: parent.width * 0.48 }
+                                }
+                                MouseArea {
+                                    id: miniHistMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: calcRoot.runPresetExpr(String(modelData.expr || ""))
+                                }
                             }
-                            MouseArea {
-                                id: hMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: calcRoot.runPresetExpr(String(modelData.expr || ""))
+                        }
+
+                        Item { Layout.fillHeight: true }
+                    }
+                }
+            }
+
+            // RIGHT CARD: Tabbed Mathematical Toolkit (CAS, Birim/Döviz, Sabitler, Geçmiş)
+            Rectangle {
+                id: rightPaneCard
+                visible: calcRoot.wideSplit || calcRoot.subTab !== 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: calcRoot.wideSplit ? 10 : 0
+                color: calcRoot.wideSplit ? hud.palette.rowAlt : "transparent"
+                border.width: calcRoot.wideSplit ? 1 : 0
+                border.color: hud.palette.cardBorder
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: calcRoot.wideSplit ? 10 : 0
+                    spacing: calcRoot.wideSplit ? 8 : 5
+
+                    // Panel-scoped tabs (Wide mode only)
+                    RowLayout {
+                        visible: calcRoot.wideSplit
+                        Layout.fillWidth: true
+                        spacing: 5
+
+                        Repeater {
+                            model: [
+                                { idx: 1, tr: "Cebir & Türev/İnt", en: "CAS & Calculus" },
+                                { idx: 2, tr: "Birim & Döviz",     en: "Units & FX" },
+                                { idx: 3, tr: "Fizik Sabitleri",   en: "Constants" },
+                                { idx: 4, tr: "Geçmiş (" + hud.calcHistory.length + ")", en: "History (" + hud.calcHistory.length + ")" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property bool sel: calcRoot.activeRightTab === modelData.idx
+                                Layout.fillWidth: true
+                                height: 28
+                                radius: 7
+                                color: sel ? Theme.rgba(hud.palette.accent, 0.20) : hud.palette.buttonBg
+                                border.width: 1
+                                border.color: sel ? hud.palette.accent : hud.palette.cardBorder
+                                Text {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 8
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: calcRoot.isEn ? modelData.en : modelData.tr
+                                    color: sel ? hud.palette.accent : hud.palette.textSecondary
+                                    font.pixelSize: hud.fs(11)
+                                    font.bold: sel
+                                    elide: Text.ElideRight
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        calcRoot.subTab = modelData.idx;
+                                        calcRoot.forceActiveFocus();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        // TAB 1: Symbolic Calculus, Algebra, Functions & Quick Examples
+                        QQC2.ScrollView {
+                            anchors.fill: parent
+                            visible: calcRoot.activeRightTab === 1
+                            clip: true
+                            contentWidth: availableWidth
+                            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
+                            ColumnLayout {
+                                width: Math.max(120, parent.width)
+                                spacing: calcRoot.wideSplit ? 10 : 6
+
+                                Text {
+                                    text: calcRoot.isEn ? "SYMBOLIC ALGEBRA & CALCULUS" : "SEMBOLİK CEBİR & KALKÜLÜS"
+                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 0.7
+                                }
+
+                                // Structured 3x3 (or 2xN) action cards with syntax hint
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: calcRoot.wideSplit && rightPaneCard.width >= 470 ? 3 : 2
+                                    columnSpacing: 6
+                                    rowSpacing: 6
+
+                                    Repeater {
+                                        model: [
+                                            { l: calcRoot.isEn ? "d/dx Derivative" : "d/dx Türev",      hint: "türev(f; x)",       tpl: "türev(; x)",      back: 3 },
+                                            { l: calcRoot.isEn ? "∫ Definite Int." : "∫ Belirli İnt.",  hint: "integral(f; a; b)", tpl: "integral(; 0; 1)", back: 6 },
+                                            { l: calcRoot.isEn ? "∫ Indefinite"    : "∫ Belirsiz İnt.", hint: "integral(f; x)",    tpl: "integral(; x)",    back: 3 },
+                                            { l: calcRoot.isEn ? "Solve Equation"  : "Denklem Çöz",     hint: "çöz(f = 0; x)",     tpl: "çöz( = 0; x)",     back: 7 },
+                                            { l: calcRoot.isEn ? "Factor"          : "Çarpanlara Ayır", hint: "çarpan(ifade)",     tpl: "çarpan()",         back: 1 },
+                                            { l: calcRoot.isEn ? "Simplify"        : "Sadeleştir",      hint: "sadeleştir(ifade)", tpl: "sadeleştir()",     back: 1 },
+                                            { l: "Limit",                                               hint: "limit(f; x; 0)",    tpl: "limit(; x; 0)",    back: 6 },
+                                            { l: calcRoot.isEn ? "Expand"          : "Genişlet",        hint: "genişlet(ifade)",   tpl: "genişlet()",       back: 1 },
+                                            { l: calcRoot.isEn ? "GCD / LCM"       : "EBOB / EKOK",     hint: "ebob(a; b)",        tpl: "ebob(; )",         back: 3 }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: calcRoot.wideSplit ? 48 : 38
+                                            radius: 8
+                                            color: casCardMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.22) : Theme.rgba(hud.palette.accent, 0.11)
+                                            border.width: 1
+                                            border.color: casCardMouse.containsMouse ? hud.palette.accent : Theme.rgba(hud.palette.accent, 0.30)
+
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 9
+                                                anchors.rightMargin: 9
+                                                anchors.topMargin: 5
+                                                anchors.bottomMargin: 5
+                                                spacing: 1
+                                                Text {
+                                                    text: modelData.l
+                                                    color: hud.palette.accent
+                                                    font.pixelSize: hud.fs(calcRoot.wideSplit ? 12 : 11)
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                    Layout.fillWidth: true
+                                                }
+                                                Text {
+                                                    visible: calcRoot.wideSplit
+                                                    text: modelData.hint
+                                                    color: hud.palette.textMuted
+                                                    font.pixelSize: hud.fs(10)
+                                                    font.family: "monospace"
+                                                    elide: Text.ElideRight
+                                                    Layout.fillWidth: true
+                                                }
+                                            }
+                                            MouseArea {
+                                                id: casCardMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: calcRoot.insertTemplate(modelData.tpl, modelData.back)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: calcRoot.isEn ? "SCIENTIFIC FUNCTIONS & VARIABLES" : "BİLİMSEL FONKSİYONLAR & DEĞİŞKENLER"
+                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 0.7
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 5
+                                    Repeater {
+                                        model: [
+                                            { l: "sin", tpl: "sin()", back: 1 },
+                                            { l: "cos", tpl: "cos()", back: 1 },
+                                            { l: "tan", tpl: "tan()", back: 1 },
+                                            { l: "cot", tpl: "cot()", back: 1 },
+                                            { l: "asin", tpl: "asin()", back: 1 },
+                                            { l: "acos", tpl: "acos()", back: 1 },
+                                            { l: "atan", tpl: "atan()", back: 1 },
+                                            { l: "√", tpl: "√()", back: 1 },
+                                            { l: "∛", tpl: "cbrt()", back: 1 },
+                                            { l: "x²", tpl: "^2", back: 0 },
+                                            { l: "xʸ", tpl: "^", back: 0 },
+                                            { l: "ln", tpl: "ln()", back: 1 },
+                                            { l: "log₁₀", tpl: "log10()", back: 1 },
+                                            { l: "log₂", tpl: "log2()", back: 1 },
+                                            { l: "eˣ", tpl: "e^(", back: 0 },
+                                            { l: "n!", tpl: "!", back: 0 },
+                                            { l: "|x|", tpl: "abs()", back: 1 },
+                                            { l: "ekok", tpl: "ekok(; )", back: 3 },
+                                            { l: "π", tpl: "pi", back: 0 },
+                                            { l: "e", tpl: "e", back: 0 },
+                                            { l: "i", tpl: "i", back: 0 },
+                                            { l: "x", tpl: "x", back: 0 },
+                                            { l: "y", tpl: "y", back: 0 },
+                                            { l: "=", tpl: " = ", back: 0 },
+                                            { l: ";", tpl: "; ", back: 0 }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            height: calcRoot.wideSplit ? 30 : 26
+                                            width: Math.max(40, fnLbl.implicitWidth + 14)
+                                            radius: 6
+                                            color: fnMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg
+                                            border.width: 1; border.color: hud.palette.cardBorder
+                                            Text { id: fnLbl; anchors.centerIn: parent; text: modelData.l; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true; font.family: "monospace" }
+                                            MouseArea {
+                                                id: fnMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: calcRoot.insertTemplate(modelData.tpl, modelData.back)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Quick Click-to-Try Examples (makes right pane immediately actionable and eliminates empty space)
+                                ColumnLayout {
+                                    visible: calcRoot.wideSplit
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Text {
+                                        text: calcRoot.isEn ? "ONE-CLICK EXAMPLES" : "TEK TIKLA ÖRNEK HESAPLAMALAR"
+                                        color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 0.7
+                                    }
+
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: 5
+                                        Repeater {
+                                            model: [
+                                                "türev(x^3 + sin(x); x)",
+                                                "integral(x^2; 0; 3)",
+                                                "çöz(x^2 - 5x + 6 = 0; x)",
+                                                "çarpan(x^2 - 9)",
+                                                "sadeleştir((x^2 - 1)/(x - 1))",
+                                                "limit(sin(x)/x; x; 0)",
+                                                "ebob(48; 180)",
+                                                "1/3 + 1/4"
+                                            ]
+                                            delegate: Rectangle {
+                                                required property string modelData
+                                                height: 28
+                                                width: exLbl.implicitWidth + 16
+                                                radius: 6
+                                                color: exMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.subCardBg
+                                                border.width: 1
+                                                border.color: exMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                                                Text { id: exLbl; anchors.centerIn: parent; text: modelData; color: hud.palette.textSecondary; font.pixelSize: hud.fs(11); font.family: "monospace" }
+                                                MouseArea {
+                                                    id: exMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: calcRoot.runPresetExpr(modelData)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    visible: !hud.qalcAvailable
+                                    text: calcRoot.isEn
+                                        ? "Tip: Install 'libqalculate' for symbolic calculus, equations, and unit conversion."
+                                        : "İpucu: Sembolik türev/integral, denklem çözme ve birimler için sistemde 'libqalculate' (qalc) paketi kurulu olmalıdır."
+                                    color: "#F59E0B"
+                                    font.pixelSize: hud.fs(10)
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+                        }
+
+                        // TAB 2: Units & Currency Converter
+                        QQC2.ScrollView {
+                            anchors.fill: parent
+                            visible: calcRoot.activeRightTab === 2
+                            clip: true
+                            contentWidth: availableWidth
+                            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
+                            ColumnLayout {
+                                width: Math.max(120, parent.width)
+                                spacing: 8
+
+                                Text {
+                                    text: calcRoot.isEn ? "QUICK UNIT & CURRENCY CONVERTER" : "HIZLI BİRİM & DÖVİZ ÇEVİRİCİ"
+                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 0.7
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 5
+                                    QQC2.TextField {
+                                        Layout.preferredWidth: 66
+                                        height: 32
+                                        text: calcRoot.convFromVal
+                                        font.pixelSize: hud.fs(12)
+                                        font.family: "monospace"
+                                        color: hud.palette.textPrimary
+                                        background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
+                                        onTextEdited: calcRoot.convFromVal = text
+                                        onAccepted: calcRoot.runConverter()
+                                    }
+                                    QQC2.TextField {
+                                        Layout.fillWidth: true
+                                        height: 32
+                                        text: calcRoot.convFromUnit
+                                        placeholderText: "USD / km / °C"
+                                        font.pixelSize: hud.fs(12)
+                                        color: hud.palette.textPrimary
+                                        background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
+                                        onTextEdited: calcRoot.convFromUnit = text
+                                        onAccepted: calcRoot.runConverter()
+                                    }
+                                    Rectangle {
+                                        width: 30; height: 32; radius: 6
+                                        color: hud.palette.buttonBg
+                                        border.width: 1; border.color: hud.palette.cardBorder
+                                        Text { anchors.centerIn: parent; text: "⇄"; color: hud.palette.accent; font.pixelSize: hud.fs(14); font.bold: true }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                var tmp = calcRoot.convFromUnit;
+                                                calcRoot.convFromUnit = calcRoot.convToUnit;
+                                                calcRoot.convToUnit = tmp;
+                                                calcRoot.runConverter();
+                                            }
+                                        }
+                                    }
+                                    QQC2.TextField {
+                                        Layout.fillWidth: true
+                                        height: 32
+                                        text: calcRoot.convToUnit
+                                        placeholderText: "TRY / mil / °F"
+                                        font.pixelSize: hud.fs(12)
+                                        color: hud.palette.textPrimary
+                                        background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
+                                        onTextEdited: calcRoot.convToUnit = text
+                                        onAccepted: calcRoot.runConverter()
+                                    }
+                                    Rectangle {
+                                        height: 32; width: convGoLbl.implicitWidth + 18; radius: 6; color: hud.palette.accent
+                                        Text { id: convGoLbl; anchors.centerIn: parent; text: calcRoot.isEn ? "Convert" : "Çevir"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: calcRoot.runConverter() }
+                                    }
+                                }
+
+                                Text {
+                                    text: calcRoot.isEn ? "CURRENCY & CRYPTO" : "DÖVİZ & KRİPTO ŞABLONLARI"
+                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 0.7
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 5
+                                    Repeater {
+                                        model: [
+                                            { l: "100 USD → TL", e: "100 USD -> TL" },
+                                            { l: "100 EUR → TL", e: "100 EUR -> TL" },
+                                            { l: "100 GBP → TL", e: "100 GBP -> TL" },
+                                            { l: "1000 TL → USD", e: "1000 TL -> USD" },
+                                            { l: "1000 TL → EUR", e: "1000 TL -> EUR" },
+                                            { l: "1 BTC → USD", e: "1 BTC -> USD" }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            height: 28
+                                            width: fxChipLbl.implicitWidth + 14
+                                            radius: 6
+                                            color: fxM.containsMouse ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.buttonBg
+                                            border.width: 1; border.color: fxM.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                                            Text { id: fxChipLbl; anchors.centerIn: parent; text: modelData.l; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                            MouseArea { id: fxM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: calcRoot.runPresetExpr(modelData.e) }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: calcRoot.isEn ? "PHYSICAL, SPEED, TEMP & DATA UNITS" : "UZUNLUK, HIZ, SICAKLIK & VERİ BİRİMLERİ"
+                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 0.7
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 5
+                                    Repeater {
+                                        model: [
+                                            { l: "10 km → mil", e: "10 km -> mile" },
+                                            { l: "120 km/sa → m/sn", e: "120 km/h -> m/s" },
+                                            { l: "25 °C → °F", e: "25 °C -> °F" },
+                                            { l: "100 °C → K", e: "100 °C -> K" },
+                                            { l: "10 kg → lb", e: "10 kg -> lb" },
+                                            { l: "100 GB → GiB", e: "100 GB -> GiB" },
+                                            { l: "100 Mbps → MB/s", e: "100 Mbps -> MB/s" },
+                                            { l: "500 kcal → kJ", e: "500 kcal -> kJ" },
+                                            { l: "2 atm → kPa", e: "2 atm -> kPa" }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            height: 28
+                                            width: uChipLbl.implicitWidth + 14
+                                            radius: 6
+                                            color: uM.containsMouse ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.buttonBg
+                                            border.width: 1; border.color: uM.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                                            Text { id: uChipLbl; anchors.centerIn: parent; text: modelData.l; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                            MouseArea { id: uM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: calcRoot.runPresetExpr(modelData.e) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // TAB 3: CODATA Physics & Math Constants
+                        QQC2.ScrollView {
+                            anchors.fill: parent
+                            visible: calcRoot.activeRightTab === 3
+                            clip: true
+                            contentWidth: availableWidth
+                            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
+                            ColumnLayout {
+                                width: Math.max(120, parent.width)
+                                spacing: 6
+
+                                Text {
+                                    text: calcRoot.isEn ? "PHYSICAL & MATH CONSTANTS (CODATA)" : "FİZİK & MATEMATİK SABİTLERİ (CODATA)"
+                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 0.7
+                                }
+
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: calcRoot.wideSplit && rightPaneCard.width >= 510 ? 2 : 1
+                                    columnSpacing: 6
+                                    rowSpacing: 5
+
+                                    Repeater {
+                                        model: [
+                                            { sym: "c",                 tr: "Işık hızı (vakum)",         en: "Speed of light",       val: "299 792 458 m/s" },
+                                            { sym: "G",                 tr: "Evrensel kütleçekim",       en: "Gravitation const.",   val: "6.674×10⁻¹¹" },
+                                            { sym: "planck",            tr: "Planck sabiti (h)",         en: "Planck constant",      val: "6.626×10⁻³⁴ J·s" },
+                                            { sym: "elementary_charge", tr: "Temel yük (e⁻)",            en: "Elementary charge",    val: "1.602×10⁻¹⁹ C" },
+                                            { sym: "avogadro",          tr: "Avogadro sayısı (Nₐ)",      en: "Avogadro const.",      val: "6.022×10²³ mol⁻¹" },
+                                            { sym: "gas_constant",      tr: "İdeal gaz sabiti (R)",      en: "Molar gas const.",     val: "8.314 J/(mol·K)" },
+                                            { sym: "boltzmann",         tr: "Boltzmann sabiti (k_B)",    en: "Boltzmann const.",     val: "1.381×10⁻²³ J/K" },
+                                            { sym: "gn",                tr: "Yerçekimi ivmesi (g₀)",     en: "Standard gravity",     val: "9.80665 m/s²" },
+                                            { sym: "m_e",               tr: "Elektron kütlesi",          en: "Electron mass",        val: "9.109×10⁻³¹ kg" },
+                                            { sym: "m_p",               tr: "Proton kütlesi",            en: "Proton mass",          val: "1.673×10⁻²⁷ kg" },
+                                            { sym: "epsilon_0",         tr: "Boşluk geçirgenliği (ε₀)",  en: "Vacuum permittivity",  val: "8.854×10⁻¹² F/m" },
+                                            { sym: "mu_0",              tr: "Manyetik geçirgenlik (μ₀)", en: "Vacuum permeability",  val: "1.257×10⁻⁶ N/A²" },
+                                            { sym: "atm",               tr: "Standart atmosfer",         en: "Std. atmosphere",      val: "101 325 Pa" },
+                                            { sym: "golden",            tr: "Altın oran (φ)",            en: "Golden ratio",         val: "1.6180339887" }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 34
+                                            radius: 7
+                                            color: cMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.subCardBg
+                                            border.width: 1; border.color: cMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                                            RowLayout {
+                                                anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 9; spacing: 6
+                                                Text { text: modelData.sym; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true; font.family: "monospace" }
+                                                Text { text: calcRoot.isEn ? modelData.en : modelData.tr; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); elide: Text.ElideRight; Layout.fillWidth: true }
+                                                Text { text: modelData.val; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.family: "monospace" }
+                                            }
+                                            MouseArea {
+                                                id: cMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: calcRoot.insertTemplate(modelData.sym, 0)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // TAB 4: Calculation History
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: calcRoot.activeRightTab === 4
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: calcRoot.isEn ? "CALCULATION HISTORY" : "İŞLEM GEÇMİŞİ"
+                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 0.7; Layout.fillWidth: true
+                                }
+                                Rectangle {
+                                    visible: hud.calcHistory.length > 0
+                                    height: 22; width: clrHistLbl.implicitWidth + 12; radius: 5
+                                    color: Qt.rgba(0.95, 0.3, 0.3, 0.14)
+                                    Text { id: clrHistLbl; anchors.centerIn: parent; text: calcRoot.isEn ? "Clear" : "Temizle"; color: "#F87171"; font.pixelSize: hud.fs(10); font.bold: true }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.calcHistory = [] }
+                                }
+                            }
+
+                            Text {
+                                visible: hud.calcHistory.length === 0
+                                text: calcRoot.isEn ? "No saved calculations yet. Press Enter or '=' to save." : "Henüz kaydedilmiş işlem yok. Kaydetmek için Enter veya '=' tuşuna bas."
+                                color: hud.palette.textMuted
+                                font.pixelSize: hud.fs(11)
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            ListView {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                spacing: 5
+                                model: hud.calcHistory
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    width: ListView.view.width
+                                    height: 38
+                                    radius: 7
+                                    color: hMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.subCardBg
+                                    border.width: 1; border.color: hMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
+                                        Text { text: String(modelData.expr || ""); color: hud.palette.textSecondary; font.pixelSize: hud.fs(11); font.family: "monospace"; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Text { text: "= " + String(modelData.result || ""); color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true; font.family: "monospace"; elide: Text.ElideRight; Layout.maximumWidth: parent.width * 0.55 }
+                                    }
+                                    MouseArea {
+                                        id: hMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: calcRoot.runPresetExpr(String(modelData.expr || ""))
+                                    }
+                                }
                             }
                         }
                     }

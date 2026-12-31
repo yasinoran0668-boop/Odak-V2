@@ -255,56 +255,96 @@ Item {
             Layout.fillWidth: true
             spacing: 6
 
-            QQC2.ScrollView {
+            Flickable {
+                id: profFlick
                 Layout.fillWidth: true
-                Layout.preferredHeight: 34
+                Layout.preferredHeight: 32
+                height: 32
                 clip: true
-                QQC2.ScrollBar.vertical.policy: QQC2.ScrollBar.AlwaysOff
-                QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+                contentWidth: profBarRow.implicitWidth
+                contentHeight: 32
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
 
-                RowLayout {
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: function(ev) {
+                        var dx = Math.abs(ev.angleDelta.x) > Math.abs(ev.angleDelta.y) ? ev.angleDelta.x : ev.angleDelta.y;
+                        var maxX = Math.max(0, profFlick.contentWidth - profFlick.width);
+                        profFlick.contentX = Math.max(0, Math.min(maxX, profFlick.contentX - dx * 0.65));
+                        ev.accepted = true;
+                    }
+                }
+
+                Row {
+                    id: profBarRow
+                    height: 32
                     spacing: 5
+                    anchors.verticalCenter: parent.verticalCenter
 
                     Repeater {
                         model: view.allProfiles
                         delegate: Rectangle {
+                            id: profChip
                             required property var modelData
+                            readonly property bool isActive: String(hud.activeDashboardProfileId || "") === String(modelData.id || "")
                             height: 28
                             width: profRow.implicitWidth + 16
+                            anchors.verticalCenter: parent.verticalCenter
                             radius: 7
-                            color: profMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.buttonBg
+                            color: isActive
+                                ? Theme.rgba(hud.palette.accent, 0.22)
+                                : (profMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.14) : hud.palette.buttonBg)
                             border.width: 1
-                            border.color: profMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                            border.color: isActive || profMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
 
-                            RowLayout {
-                                id: profRow
-                                anchors.centerIn: parent
-                                spacing: 5
-                                Text {
-                                    text: modelData.name
-                                    color: hud.palette.textSecondary
-                                    font.pixelSize: hud.fs(12)
-                                    font.bold: true
-                                }
-                                Text {
-                                    visible: !modelData.builtin && view.editing
-                                    text: "×"
-                                    color: "#F87171"
-                                    font.pixelSize: hud.fs(13)
-                                    font.bold: true
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: hud.deleteDashboardProfile(modelData.id)
-                                    }
-                                }
-                            }
                             MouseArea {
                                 id: profMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: hud.applyDashboardProfile(modelData.layout)
+                                onClicked: {
+                                    view.cancelInteractions();
+                                    hud.applyDashboardProfileById(modelData.id);
+                                }
+                            }
+
+                            Row {
+                                id: profRow
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: String(modelData.name || "")
+                                    color: profChip.isActive ? hud.palette.accent : hud.palette.textSecondary
+                                    font.pixelSize: hud.fs(12)
+                                    font.bold: true
+                                }
+                                Rectangle {
+                                    visible: !modelData.builtin && view.editing
+                                    width: 16
+                                    height: 16
+                                    radius: 4
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: delProfMouse.containsMouse ? Qt.rgba(0.95, 0.3, 0.3, 0.25) : "transparent"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "×"
+                                        color: "#F87171"
+                                        font.pixelSize: hud.fs(13)
+                                        font.bold: true
+                                    }
+                                    MouseArea {
+                                        id: delProfMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: function(mouse) {
+                                            mouse.accepted = true;
+                                            hud.deleteDashboardProfile(modelData.id);
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -314,6 +354,7 @@ Item {
                         visible: !view.savingProfile
                         height: 28
                         width: saveProfTxt.implicitWidth + 16
+                        anchors.verticalCenter: parent.verticalCenter
                         radius: 7
                         color: "transparent"
                         border.width: 1
@@ -330,7 +371,10 @@ Item {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 view.savingProfile = true;
-                                profNameInput.forceActiveFocus();
+                                Qt.callLater(function() {
+                                    profFlick.contentX = Math.max(0, profFlick.contentWidth - profFlick.width);
+                                    profNameInput.forceActiveFocus();
+                                });
                             }
                         }
                     }
@@ -338,8 +382,9 @@ Item {
                     QQC2.TextField {
                         id: profNameInput
                         visible: view.savingProfile
-                        Layout.preferredWidth: 140
+                        width: 140
                         height: 28
+                        anchors.verticalCenter: parent.verticalCenter
                         placeholderText: hud.uiLang === "en" ? "Profile name" : "Profil adı"
                         color: hud.palette.textPrimary
                         font.pixelSize: hud.fs(12)
@@ -354,6 +399,7 @@ Item {
                     Rectangle {
                         visible: view.savingProfile
                         height: 28; width: 58; radius: 6; color: hud.palette.accent
+                        anchors.verticalCenter: parent.verticalCenter
                         Text { anchors.centerIn: parent; text: hud.uiLang === "en" ? "Save" : "Kaydet"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
@@ -368,6 +414,7 @@ Item {
                     Rectangle {
                         visible: view.savingProfile
                         height: 28; width: 26; radius: 6; color: hud.palette.buttonBg
+                        anchors.verticalCenter: parent.verticalCenter
                         Text { anchors.centerIn: parent; text: "×"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(13) }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.savingProfile = false }
                     }

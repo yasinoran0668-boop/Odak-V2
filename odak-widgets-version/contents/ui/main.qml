@@ -349,6 +349,18 @@ PlasmoidItem {
                 calcExpr += cleanAns;
                 evalCalc(false, false);
             }
+        } else if (tok === "±") {
+            var cur = String(calcExpr || "").trim();
+            if (!cur) {
+                calcExpr = "-";
+            } else if (cur.indexOf("-") === 0) {
+                calcExpr = cur.slice(1);
+            } else if (/[+\-*/^ ]/.test(cur)) {
+                calcExpr = "-(" + cur + ")";
+            } else {
+                calcExpr = "-" + cur;
+            }
+            evalCalc(false, false);
         } else if (tok === "=") {
             evalCalc(true, true);
         } else {
@@ -579,6 +591,7 @@ PlasmoidItem {
           }) }
     ]
 
+    property string activeDashboardProfileId: "preset_default"
     property var customDashboardProfiles: Format.safeJsonParse(Plasmoid.configuration.dashboardProfilesJson, [])
     property var dashboardLayout: normalizeDashboardLayout(
         Format.safeJsonParse(Plasmoid.configuration.dashboardLayoutJson, defaultDashboardLayout)
@@ -589,7 +602,8 @@ PlasmoidItem {
         var out = [];
         var seen = {};
         var i;
-        if (Array.isArray(raw)) {
+        var isArrayLike = Boolean(raw && typeof raw === "object" && typeof raw.length === "number");
+        if (isArrayLike) {
             for (i = 0; i < raw.length; i++) {
                 var item = raw[i];
                 if (!item || !item.id || seen[item.id]) continue;
@@ -621,7 +635,8 @@ PlasmoidItem {
         return out;
     }
 
-    function saveDashboardLayout(next) {
+    function saveDashboardLayout(next, keepProfileId) {
+        if (!keepProfileId) activeDashboardProfileId = "";
         dashboardLayout = next;
         Plasmoid.configuration.dashboardLayoutJson = JSON.stringify(next);
     }
@@ -717,22 +732,59 @@ PlasmoidItem {
     }
 
     function resetDashboardLayout() {
-        saveDashboardLayout(normalizeDashboardLayout(defaultDashboardLayout));
+        activeDashboardProfileId = "preset_default";
+        saveDashboardLayout(normalizeDashboardLayout(defaultDashboardLayout), true);
     }
 
-    function applyDashboardProfile(layoutArr) {
-        saveDashboardLayout(normalizeDashboardLayout(layoutArr));
+    function applyDashboardProfile(layoutArr, profileId, profileName) {
+        var copy = [];
+        if (layoutArr && typeof layoutArr === "object" && typeof layoutArr.length === "number") {
+            for (var i = 0; i < layoutArr.length; i++) {
+                if (layoutArr[i] && layoutArr[i].id) copy.push(cloneDashItem(layoutArr[i]));
+            }
+        }
+        activeDashboardProfileId = String(profileId || "");
+        saveDashboardLayout(normalizeDashboardLayout(copy), true);
+        if (profileName) {
+            showToast((uiLang === "en" ? "Profile applied: " : "Pano profili uygulandı: ") + String(profileName));
+        }
+    }
+
+    function applyDashboardProfileById(profileId) {
+        var targetId = String(profileId || "");
+        var i, prof = null;
+        for (i = 0; i < builtinDashboardPresets.length; i++) {
+            if (String(builtinDashboardPresets[i].id) === targetId) {
+                prof = builtinDashboardPresets[i];
+                break;
+            }
+        }
+        if (!prof && Array.isArray(customDashboardProfiles)) {
+            for (i = 0; i < customDashboardProfiles.length; i++) {
+                if (String(customDashboardProfiles[i].id) === targetId) {
+                    prof = customDashboardProfiles[i];
+                    break;
+                }
+            }
+        }
+        if (!prof) return;
+        applyDashboardProfile(prof.layout, prof.id, prof.name);
     }
 
     function saveDashboardProfile(name) {
         var clean = String(name || "").trim().slice(0, 28);
         if (!clean) return false;
         var existing = Array.isArray(customDashboardProfiles) ? customDashboardProfiles.slice() : [];
+        var newId = "cp_" + Date.now().toString(36);
+        var clonedLayout = [];
+        for (var k = 0; k < dashboardLayout.length; k++) {
+            clonedLayout.push(cloneDashItem(dashboardLayout[k]));
+        }
         var next = [{
-            id: "cp_" + Date.now().toString(36),
+            id: newId,
             name: clean,
             builtin: false,
-            layout: dashboardLayout.slice()
+            layout: clonedLayout
         }];
         for (var i = 0; i < existing.length && next.length < 6; i++) {
             if (String(existing[i].name || "").toLowerCase() !== clean.toLowerCase()) {
@@ -740,7 +792,9 @@ PlasmoidItem {
             }
         }
         customDashboardProfiles = next;
+        activeDashboardProfileId = newId;
         Plasmoid.configuration.dashboardProfilesJson = JSON.stringify(next);
+        showToast((uiLang === "en" ? "Profile saved: " : "Profil kaydedildi: ") + clean);
         return true;
     }
 
@@ -751,6 +805,7 @@ PlasmoidItem {
             if (list[i].id !== id) next.push(list[i]);
         }
         customDashboardProfiles = next;
+        if (activeDashboardProfileId === id) activeDashboardProfileId = "";
         Plasmoid.configuration.dashboardProfilesJson = JSON.stringify(next);
     }
 
@@ -1316,6 +1371,12 @@ PlasmoidItem {
             var parsed = root.normalizeDashboardLayout(Format.safeJsonParse(Plasmoid.configuration.dashboardLayoutJson, root.defaultDashboardLayout));
             if (JSON.stringify(parsed) !== JSON.stringify(root.dashboardLayout)) {
                 root.dashboardLayout = parsed;
+            }
+        }
+        function onDashboardProfilesJsonChanged() {
+            var parsed = Format.safeJsonParse(Plasmoid.configuration.dashboardProfilesJson, []);
+            if (Array.isArray(parsed) && JSON.stringify(parsed) !== JSON.stringify(root.customDashboardProfiles)) {
+                root.customDashboardProfiles = parsed;
             }
         }
         function onMenuItemsJsonChanged() {
