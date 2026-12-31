@@ -12,6 +12,14 @@ Item {
 
     property bool editing: false
     property bool savingProfile: false
+    property string editingProfileId: ""
+    readonly property var editingProfileObj: {
+        var list = hud.dashboardProfiles || [];
+        for (var i = 0; i < list.length; i++) {
+            if (String(list[i].id) === editingProfileId) return list[i];
+        }
+        return null;
+    }
 
     // Drag-to-reorder & corner/edge drag-to-resize state
     property string draggingId: ""
@@ -25,7 +33,7 @@ Item {
     property real resizeStartW: 300
     property real resizeStartH: 270
 
-    onEditingChanged: if (!editing) cancelInteractions()
+    onEditingChanged: if (!editing) { editingProfileId = ""; cancelInteractions(); }
     onVisibleChanged: if (!visible) cancelInteractions()
 
     function cancelInteractions() {
@@ -137,14 +145,13 @@ Item {
         return out;
     }
 
-    readonly property var allProfiles: {
-        var out = [];
-        var i;
-        var b = hud.builtinDashboardPresets || [];
-        var c = hud.customDashboardProfiles || [];
-        for (i = 0; i < b.length; i++) out.push(b[i]);
-        for (i = 0; i < c.length; i++) out.push(c[i]);
-        return out;
+    readonly property var allProfiles: hud.dashboardProfiles || []
+
+    function openProfileEditor(prof) {
+        if (!prof) return;
+        editingProfileId = String(prof.id || "");
+        editProfNameInput.text = String(prof.name || "");
+        Qt.callLater(function() { editProfNameInput.forceActiveFocus(); });
     }
 
     function widgetTitle(id) {
@@ -288,15 +295,18 @@ Item {
                             id: profChip
                             required property var modelData
                             readonly property bool isActive: String(hud.activeDashboardProfileId || "") === String(modelData.id || "")
+                            readonly property bool isBeingEdited: view.editing && view.editingProfileId === String(modelData.id || "")
                             height: 28
                             width: profRow.implicitWidth + 16
                             anchors.verticalCenter: parent.verticalCenter
                             radius: 7
-                            color: isActive
+                            color: isBeingEdited
+                                ? Theme.rgba(hud.palette.accent, 0.30)
+                                : isActive
                                 ? Theme.rgba(hud.palette.accent, 0.22)
                                 : (profMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.14) : hud.palette.buttonBg)
                             border.width: 1
-                            border.color: isActive || profMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                            border.color: isBeingEdited || isActive || profMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
 
                             MouseArea {
                                 id: profMouse
@@ -312,18 +322,47 @@ Item {
                             Row {
                                 id: profRow
                                 anchors.centerIn: parent
-                                spacing: 6
+                                spacing: 5
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: String(modelData.name || "")
-                                    color: profChip.isActive ? hud.palette.accent : hud.palette.textSecondary
+                                    text: String(modelData.name || "") + (profChip.isActive && hud.dashboardProfileDirty ? " *" : "")
+                                    color: profChip.isActive || profChip.isBeingEdited ? hud.palette.accent : hud.palette.textSecondary
                                     font.pixelSize: hud.fs(12)
                                     font.bold: true
                                 }
                                 Rectangle {
-                                    visible: !modelData.builtin && view.editing
-                                    width: 16
-                                    height: 16
+                                    visible: view.editing
+                                    width: 17
+                                    height: 17
+                                    radius: 4
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: editProfMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.25) : "transparent"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "✎"
+                                        color: hud.palette.accent
+                                        font.pixelSize: hud.fs(11)
+                                        font.bold: true
+                                    }
+                                    MouseArea {
+                                        id: editProfMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: function(mouse) {
+                                            mouse.accepted = true;
+                                            if (view.editingProfileId === String(modelData.id || "")) {
+                                                view.editingProfileId = "";
+                                            } else {
+                                                view.openProfileEditor(modelData);
+                                            }
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    visible: view.editing
+                                    width: 17
+                                    height: 17
                                     radius: 4
                                     anchors.verticalCenter: parent.verticalCenter
                                     color: delProfMouse.containsMouse ? Qt.rgba(0.95, 0.3, 0.3, 0.25) : "transparent"
@@ -341,6 +380,9 @@ Item {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: function(mouse) {
                                             mouse.accepted = true;
+                                            if (view.editingProfileId === String(modelData.id || "")) {
+                                                view.editingProfileId = "";
+                                            }
                                             hud.deleteDashboardProfile(modelData.id);
                                         }
                                     }
@@ -421,6 +463,42 @@ Item {
                 }
             }
 
+            // Quick overwrite active profile when modified
+            Rectangle {
+                visible: hud.dashboardProfileDirty && hud.activeDashboardProfileId !== ""
+                height: 28
+                width: updateActiveTxt.implicitWidth + 16
+                radius: 7
+                color: Theme.rgba(hud.palette.accent, 0.20)
+                border.width: 1
+                border.color: hud.palette.accent
+                Text {
+                    id: updateActiveTxt
+                    anchors.centerIn: parent
+                    text: hud.uiLang === "en" ? "Update profile" : "Profili Kaydet"
+                    color: hud.palette.accent
+                    font.pixelSize: hud.fs(11)
+                    font.bold: true
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: hud.updateDashboardProfile(hud.activeDashboardProfileId, "", true)
+                }
+            }
+
+            Rectangle {
+                visible: view.editing
+                height: 28
+                width: restoreProfTxt.implicitWidth + 16
+                radius: 7
+                color: hud.palette.buttonBg
+                border.width: 1
+                border.color: hud.palette.cardBorder
+                Text { id: restoreProfTxt; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Default Profiles" : "Varsayılan Profiller"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(11); font.bold: true }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.restoreDefaultDashboardProfiles() }
+            }
+
             Rectangle {
                 visible: view.editing
                 height: 28
@@ -453,6 +531,105 @@ Item {
                     font.bold: true
                 }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.editing = !view.editing }
+            }
+        }
+
+        // Inline Profile Editor Bar (when clicking ✎ on any profile in Customize mode)
+        Rectangle {
+            visible: view.editing && view.editingProfileObj !== null
+            Layout.fillWidth: true
+            Layout.preferredHeight: editProfFlow.implicitHeight + 14
+            radius: 9
+            color: hud.palette.subCardBg
+            border.width: 1
+            border.color: hud.palette.accent
+
+            Flow {
+                id: editProfFlow
+                anchors.fill: parent
+                anchors.margins: 7
+                spacing: 6
+
+                Text {
+                    height: 26
+                    verticalAlignment: Text.AlignVCenter
+                    text: hud.uiLang === "en" ? "EDIT PROFILE:" : "PROFİL DÜZENLE:"
+                    color: hud.palette.accent
+                    font.pixelSize: hud.fs(11)
+                    font.bold: true
+                }
+
+                QQC2.TextField {
+                    id: editProfNameInput
+                    width: 160
+                    height: 26
+                    placeholderText: hud.uiLang === "en" ? "Profile name" : "Profil adı"
+                    color: hud.palette.textPrimary
+                    font.pixelSize: hud.fs(12)
+                    background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
+                    onAccepted: {
+                        if (hud.updateDashboardProfile(view.editingProfileId, text, false)) {
+                            view.editingProfileId = "";
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 26; width: saveNameLbl.implicitWidth + 14; radius: 6
+                    color: hud.palette.buttonBg
+                    border.width: 1; border.color: hud.palette.cardBorder
+                    Text { id: saveNameLbl; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Save Name" : "Adı Kaydet"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: hud.updateDashboardProfile(view.editingProfileId, editProfNameInput.text, false)
+                    }
+                }
+
+                Rectangle {
+                    height: 26; width: saveLayLbl.implicitWidth + 16; radius: 6
+                    color: hud.palette.accent
+                    Text { id: saveLayLbl; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Save Current Layout Here" : "Mevcut Düzeni Kaydet"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            hud.updateDashboardProfile(view.editingProfileId, editProfNameInput.text, true);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 26; width: 26; radius: 6; color: hud.palette.buttonBg
+                    border.width: 1; border.color: hud.palette.cardBorder
+                    Text { anchors.centerIn: parent; text: "←"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.moveDashboardProfile(view.editingProfileId, -1) }
+                }
+
+                Rectangle {
+                    height: 26; width: 26; radius: 6; color: hud.palette.buttonBg
+                    border.width: 1; border.color: hud.palette.cardBorder
+                    Text { anchors.centerIn: parent; text: "→"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.moveDashboardProfile(view.editingProfileId, 1) }
+                }
+
+                Rectangle {
+                    height: 26; width: delBtnLbl.implicitWidth + 14; radius: 6
+                    color: Qt.rgba(0.95, 0.3, 0.3, 0.20)
+                    Text { id: delBtnLbl; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Delete" : "Sil"; color: "#F87171"; font.pixelSize: hud.fs(11); font.bold: true }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            var target = view.editingProfileId;
+                            view.editingProfileId = "";
+                            hud.deleteDashboardProfile(target);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 26; width: 26; radius: 6; color: hud.palette.buttonBg
+                    Text { anchors.centerIn: parent; text: "×"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(13) }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.editingProfileId = "" }
+                }
             }
         }
 

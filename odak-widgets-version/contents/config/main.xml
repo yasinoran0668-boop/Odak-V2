@@ -216,6 +216,12 @@
     <entry name="dashboardProfilesJson" type="String">
       <default>[]</default>
     </entry>
+    <entry name="dashboardProfilesSeeded" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="activeDashboardProfileId" type="String">
+      <default>preset_default</default>
+    </entry>
   </group>
 
   <group name="SystemMonitor">
