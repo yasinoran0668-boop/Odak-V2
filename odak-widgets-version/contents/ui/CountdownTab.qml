@@ -1,19 +1,23 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import "../code/Theme.js" as Theme
+import "../code/Format.js" as Format
 
 Item {
     id: view
     required property var hud
     readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
+    property bool showAddGoal: false
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 12
+        spacing: 10
 
         Item { Layout.fillHeight: true }
 
+        // Main Flip / Plain countdown
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
             spacing: 12
@@ -40,7 +44,7 @@ Item {
                             delegate: FlipDigit {
                                 required property int index
                                 digit: String(modelData.val)[index]
-                                cardSize: 58
+                                cardSize: 60
                                 cardBg: hud.palette.flipBg
                                 textColor: modelData.hi ? hud.palette.accent : hud.palette.flipText
                                 accentBorder: modelData.hi ? Theme.rgba(hud.palette.accent, 0.45) : "transparent"
@@ -74,9 +78,9 @@ Item {
         ColumnLayout {
             visible: Boolean(Plasmoid.configuration.showProgress)
             Layout.fillWidth: true
-            Layout.maximumWidth: 520
+            Layout.maximumWidth: 560
             Layout.alignment: Qt.AlignHCenter
-            spacing: 5
+            spacing: 4
 
             RowLayout {
                 Layout.fillWidth: true
@@ -111,6 +115,184 @@ Item {
                     width: Math.max(4, parent.width * hud.countdown.ratio)
                     radius: 3
                     color: hud.palette.accent
+                }
+            }
+        }
+
+        // Multi-goal countdown strip
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.maximumWidth: 680
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredHeight: view.showAddGoal ? 114 : (hud.goalsList.length > 0 ? 74 : 36)
+            radius: 10
+            color: hud.palette.subCardBg
+            border.width: 1
+            border.color: hud.palette.cardBorder
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: hud.tr("MULTI_GOALS") + " (" + hud.goalsList.length + ")"
+                        color: hud.palette.textMuted
+                        font.pixelSize: 10
+                        font.bold: true
+                        font.letterSpacing: 1
+                        Layout.fillWidth: true
+                    }
+                    Rectangle {
+                        height: 20
+                        width: addGoalBtnTxt.implicitWidth + 14
+                        radius: 5
+                        color: Theme.rgba(hud.palette.accent, 0.16)
+                        border.width: 1
+                        border.color: Theme.rgba(hud.palette.accent, 0.45)
+
+                        Text {
+                            id: addGoalBtnTxt
+                            anchors.centerIn: parent
+                            text: view.showAddGoal ? hud.tr("CLOSE") : ("+ " + hud.tr("ADD_GOAL"))
+                            color: hud.palette.accent
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: view.showAddGoal = !view.showAddGoal
+                        }
+                    }
+                }
+
+                // Inline add goal form
+                RowLayout {
+                    visible: view.showAddGoal
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    QQC2.TextField {
+                        id: goalNameInput
+                        Layout.fillWidth: true
+                        placeholderText: hud.tr("GOAL_NAME")
+                        color: hud.palette.textPrimary
+                        font.pixelSize: 11
+                        background: Rectangle {
+                            radius: 6
+                            color: hud.palette.rowAlt
+                            border.width: 1
+                            border.color: hud.palette.cardBorder
+                        }
+                    }
+                    QQC2.TextField {
+                        id: goalDateInput
+                        Layout.preferredWidth: 115
+                        placeholderText: "2027-06-20"
+                        text: "2027-06-20"
+                        color: hud.palette.textPrimary
+                        font.pixelSize: 11
+                        font.family: "monospace"
+                        background: Rectangle {
+                            radius: 6
+                            color: hud.palette.rowAlt
+                            border.width: 1
+                            border.color: hud.palette.cardBorder
+                        }
+                    }
+                    Rectangle {
+                        Layout.preferredWidth: 64
+                        height: 26
+                        radius: 6
+                        color: hud.palette.accent
+                        Text {
+                            anchors.centerIn: parent
+                            text: hud.tr("ADD")
+                            color: hud.palette.onAccent
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (hud.addGoal(goalNameInput.text, goalDateInput.text)) {
+                                    goalNameInput.text = "";
+                                    view.showAddGoal = false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Horizontal scrollable goal cards
+                ListView {
+                    visible: hud.goalsList.length > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    orientation: ListView.Horizontal
+                    clip: true
+                    spacing: 6
+                    model: hud.goalsList
+
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property int daysLeft: Format.daysUntilDate(modelData.date)
+                        width: 158
+                        height: 34
+                        radius: 7
+                        color: hud.palette.rowAlt
+                        border.width: 1
+                        border.color: hud.palette.cardBorder
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 6
+                            spacing: 4
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+                                Text {
+                                    text: modelData.title
+                                    color: hud.palette.textPrimary
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: modelData.date
+                                    color: hud.palette.textMuted
+                                    font.pixelSize: 9
+                                    font.family: "monospace"
+                                }
+                            }
+
+                            Text {
+                                text: daysLeft >= 0 ? (daysLeft + "g") : "✓"
+                                color: hud.palette.accent
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.family: "monospace"
+                            }
+
+                            Text {
+                                text: "×"
+                                color: hud.palette.textMuted
+                                font.pixelSize: 13
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: hud.deleteGoal(modelData.id)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import "../code/Theme.js" as Theme
 import "../code/Format.js" as Format
@@ -8,6 +9,7 @@ Item {
     id: view
     required property var hud
     property bool resetArmed: false
+    property bool addingSubject: false
 
     readonly property bool isIdle: hud.wbActive === "idle"
     readonly property bool isWorking: hud.wbActive === "work"
@@ -69,7 +71,7 @@ Item {
             }
         }
 
-        // Subject selector strip
+        // Subject selector strip + inline "+ Ders"
         Flow {
             Layout.fillWidth: true
             spacing: 4
@@ -101,6 +103,56 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: Plasmoid.configuration.activeSubject = modelData
                     }
+                }
+            }
+
+            Rectangle {
+                height: 22
+                width: plusSubjLbl.implicitWidth + 14
+                radius: 11
+                color: hud.palette.subCardBg
+                border.width: 1
+                border.color: hud.palette.cardBorder
+                visible: !view.addingSubject
+
+                Text {
+                    id: plusSubjLbl
+                    anchors.centerIn: parent
+                    text: "+ " + hud.tr("ADD_SUBJECT")
+                    color: hud.palette.textMuted
+                    font.pixelSize: 10
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        view.addingSubject = true;
+                        newSubjField.forceActiveFocus();
+                    }
+                }
+            }
+
+            QQC2.TextField {
+                id: newSubjField
+                visible: view.addingSubject
+                width: 116
+                height: 24
+                placeholderText: hud.tr("SUBJECT")
+                color: hud.palette.textPrimary
+                font.pixelSize: 10
+                background: Rectangle {
+                    radius: 10
+                    color: hud.palette.rowAlt
+                    border.width: 1
+                    border.color: hud.palette.accent
+                }
+                onAccepted: {
+                    hud.addSubject(text);
+                    text = "";
+                    view.addingSubject = false;
+                }
+                onActiveFocusChanged: {
+                    if (!activeFocus && text.trim() === "") view.addingSubject = false;
                 }
             }
         }
@@ -135,7 +187,7 @@ Item {
                     Layout.alignment: Qt.AlignHCenter
                     text: hud.wbPhaseRemaining
                     color: !view.isIdle ? hud.palette.accent : hud.palette.textPrimary
-                    font.pixelSize: 48
+                    font.pixelSize: 52
                     font.bold: true
                     font.family: "monospace"
                 }
@@ -210,7 +262,7 @@ Item {
                             Layout.alignment: Qt.AlignHCenter
                             text: Format.formatHms(modelData.ms)
                             color: modelData.act ? hud.palette.accent : hud.palette.textPrimary
-                            font.pixelSize: 32
+                            font.pixelSize: 34
                             font.bold: true
                             font.family: "monospace"
                         }
@@ -219,7 +271,7 @@ Item {
             }
         }
 
-        // Control buttons
+        // Control buttons (+ Zen button)
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
@@ -249,7 +301,7 @@ Item {
             }
 
             Rectangle {
-                Layout.preferredWidth: 96
+                Layout.preferredWidth: 90
                 Layout.preferredHeight: 34
                 radius: 7
                 color: hud.palette.buttonBg
@@ -274,7 +326,7 @@ Item {
             }
 
             Rectangle {
-                Layout.preferredWidth: 96
+                Layout.preferredWidth: 90
                 Layout.preferredHeight: 34
                 radius: 7
                 color: view.resetArmed ? hud.palette.dangerBg : hud.palette.buttonBg
@@ -302,6 +354,29 @@ Item {
                             resetTimer.restart();
                         }
                     }
+                }
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 64
+                Layout.preferredHeight: 34
+                radius: 7
+                color: Theme.rgba(hud.palette.accent, 0.14)
+                border.width: 1
+                border.color: Theme.rgba(hud.palette.accent, 0.45)
+
+                Text {
+                    anchors.centerIn: parent
+                    text: hud.tr("ZEN")
+                    color: hud.palette.accent
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: hud.zenOpen = true
                 }
             }
         }

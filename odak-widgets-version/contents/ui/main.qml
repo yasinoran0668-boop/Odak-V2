@@ -21,6 +21,9 @@ PlasmoidItem {
                              ? compactRepresentation : fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
+    // Zen mode overlay flag
+    property bool zenOpen: false
+
     // Live ticker state
     property var countdown: Format.computeCountdown(
         Plasmoid.configuration.startTimestamp,
@@ -70,17 +73,40 @@ PlasmoidItem {
     readonly property string wbPhaseRemaining: Format.formatCountdownMs(wbTargetMs - pomoPhaseMs)
     readonly property double wbPhaseProgress: Math.max(0, Math.min(1, pomoPhaseMs / Math.max(1, wbTargetMs)))
 
-    // Live subjects & logs parsed on change
+    // Live subjects, logs & v2.1.0 stores
     property var subjectsList: Format.safeJsonParse(
         Plasmoid.configuration.subjectsJson,
         ["Matematik", "Fizik", "Türkçe", "Kimya", "Biyoloji", "Tarih", "Coğrafya", "İngilizce"]
     )
     property string dailyLogsJsonLive: Plasmoid.configuration.dailyLogsJson || "{}"
     property string subjectLogJsonLive: Plasmoid.configuration.subjectLogJson || "{}"
+    property var goalsList: Format.safeJsonParse(Plasmoid.configuration.goalsJson, [])
+    property var examsList: Format.safeJsonParse(Plasmoid.configuration.examsJson, [])
+    property var eventsList: Format.safeJsonParse(Plasmoid.configuration.eventsJson, [])
+    property var intentionsObj: Format.safeJsonParse(
+        Plasmoid.configuration.intentionsJson,
+        { date: "", focus: "", priorities: [] }
+    )
+    property var questionLogMap: Format.safeJsonParse(Plasmoid.configuration.questionLogJson, {})
+    property var topicsList: Format.safeJsonParse(Plasmoid.configuration.topicsJson, [])
+
+    // Live Weather (Open-Meteo) & Prayer Times (Aladhan Diyanet method 13)
+    property var weatherData: Format.safeJsonParse(Plasmoid.configuration.weatherCacheJson, {})
+    property bool weatherLoading: false
+    property var prayerData: Format.safeJsonParse(Plasmoid.configuration.prayerCacheJson, {})
+    property bool prayerLoading: false
+    property int prayerTick: 0
 
     // Helper for translation
     function tr(key) {
         return Format.tr(uiLang, key);
+    }
+
+    function openExternal(url) {
+        var clean = String(url || "").trim();
+        if (clean.indexOf("https://") === 0 || clean.indexOf("http://") === 0) {
+            Qt.openUrlExternally(clean);
+        }
     }
 
     function refreshClock() {
@@ -102,6 +128,7 @@ PlasmoidItem {
         var oH = Math.floor(Math.abs(offsetMin) / 60);
         var oM = Math.abs(offsetMin) % 60;
         clockTimeZone = "UTC" + sign + Format.pad2(oH) + ":" + Format.pad2(oM);
+        if (now.getSeconds() === 0) prayerTick += 1;
     }
 
     function persistTimers() {
@@ -119,6 +146,300 @@ PlasmoidItem {
         Plasmoid.configuration.swLapsJson = JSON.stringify(swLaps);
         Plasmoid.configuration.dailyLogsJson = dailyLogsJsonLive;
         Plasmoid.configuration.subjectLogJson = subjectLogJsonLive;
+    }
+
+    function addSubject(name) {
+        var clean = String(name || "").trim();
+        if (!clean || clean.length > 24) return;
+        for (var i = 0; i < subjectsList.length; i++) {
+            if (String(subjectsList[i]).toLowerCase() === clean.toLowerCase()) {
+                Plasmoid.configuration.activeSubject = subjectsList[i];
+                return;
+            }
+        }
+        var next = subjectsList.slice();
+        next.push(clean);
+        subjectsList = next;
+        Plasmoid.configuration.subjectsJson = JSON.stringify(next);
+        Plasmoid.configuration.activeSubject = clean;
+    }
+
+    // Multi-goal countdowns
+    function addGoal(title, targetDate) {
+        var t = String(title || "").trim();
+        var d = String(targetDate || "").trim();
+        if (!t || !Format.parseDate(d)) return false;
+        var next = goalsList.slice();
+        next.push({ id: "g_" + Date.now().toString(36), title: t, date: d });
+        goalsList = next;
+        Plasmoid.configuration.goalsJson = JSON.stringify(next);
+        return true;
+    }
+
+    function deleteGoal(id) {
+        var next = [];
+        for (var i = 0; i < goalsList.length; i++) {
+            if (goalsList[i].id !== id) next.push(goalsList[i]);
+        }
+        goalsList = next;
+        Plasmoid.configuration.goalsJson = JSON.stringify(next);
+    }
+
+    // Mock exams
+    function addExam(name, netVal, dateStr) {
+        var n = String(name || "").trim();
+        var net = parseFloat(String(netVal || "").replace(",", "."));
+        if (!n || isNaN(net)) return false;
+        var d = Format.parseDate(dateStr) ? dateStr : Format.dayKey(new Date());
+        var next = [{ id: "ex_" + Date.now().toString(36), name: n, net: Math.round(net * 100) / 100, date: d }];
+        for (var i = 0; i < examsList.length && i < 49; i++) next.push(examsList[i]);
+        examsList = next;
+        Plasmoid.configuration.examsJson = JSON.stringify(next);
+        return true;
+    }
+
+    function deleteExam(id) {
+        var next = [];
+        for (var i = 0; i < examsList.length; i++) {
+            if (examsList[i].id !== id) next.push(examsList[i]);
+        }
+        examsList = next;
+        Plasmoid.configuration.examsJson = JSON.stringify(next);
+    }
+
+    // Calendar custom events
+    function addEvent(dateKey, title, yearly) {
+        var t = String(title || "").trim();
+        if (!t || !Format.parseDate(dateKey)) return false;
+        var next = eventsList.slice();
+        next.push({
+            id: "ev_" + Date.now().toString(36),
+            date: dateKey,
+            title: t,
+            yearly: Boolean(yearly)
+        });
+        eventsList = next;
+        Plasmoid.configuration.eventsJson = JSON.stringify(next);
+        return true;
+    }
+
+    function deleteEvent(id) {
+        var next = [];
+        for (var i = 0; i < eventsList.length; i++) {
+            if (eventsList[i].id !== id) next.push(eventsList[i]);
+        }
+        eventsList = next;
+        Plasmoid.configuration.eventsJson = JSON.stringify(next);
+    }
+
+    // Daily intentions & priority checklist (auto-resets per day)
+    function ensureTodayIntentions() {
+        var todayK = Format.dayKey(new Date());
+        if (!intentionsObj || intentionsObj.date !== todayK) {
+            return { date: todayK, focus: "", priorities: [] };
+        }
+        return {
+            date: todayK,
+            focus: String(intentionsObj.focus || ""),
+            priorities: Array.isArray(intentionsObj.priorities) ? intentionsObj.priorities.slice() : []
+        };
+    }
+
+    function setIntentionFocus(text) {
+        var obj = ensureTodayIntentions();
+        obj.focus = String(text || "");
+        intentionsObj = obj;
+        Plasmoid.configuration.intentionsJson = JSON.stringify(obj);
+    }
+
+    function addIntentionTask(text) {
+        var clean = String(text || "").trim();
+        if (!clean) return;
+        var obj = ensureTodayIntentions();
+        obj.priorities.push({ id: "p_" + Date.now().toString(36), text: clean, done: false });
+        intentionsObj = obj;
+        Plasmoid.configuration.intentionsJson = JSON.stringify(obj);
+    }
+
+    function toggleIntentionTask(id) {
+        var obj = ensureTodayIntentions();
+        for (var i = 0; i < obj.priorities.length; i++) {
+            if (obj.priorities[i].id === id) {
+                obj.priorities[i] = {
+                    id: obj.priorities[i].id,
+                    text: obj.priorities[i].text,
+                    done: !obj.priorities[i].done
+                };
+            }
+        }
+        intentionsObj = obj;
+        Plasmoid.configuration.intentionsJson = JSON.stringify(obj);
+    }
+
+    function deleteIntentionTask(id) {
+        var obj = ensureTodayIntentions();
+        var next = [];
+        for (var i = 0; i < obj.priorities.length; i++) {
+            if (obj.priorities[i].id !== id) next.push(obj.priorities[i]);
+        }
+        obj.priorities = next;
+        intentionsObj = obj;
+        Plasmoid.configuration.intentionsJson = JSON.stringify(obj);
+    }
+
+    // Question counter
+    function addQuestionDelta(delta) {
+        var todayK = Format.dayKey(new Date());
+        var copy = {};
+        for (var k in questionLogMap) copy[k] = Number(questionLogMap[k]) || 0;
+        var cur = copy[todayK] || 0;
+        copy[todayK] = Math.max(0, cur + (Number(delta) || 0));
+        questionLogMap = copy;
+        Plasmoid.configuration.questionLogJson = JSON.stringify(copy);
+    }
+
+    function todayQuestions() {
+        var todayK = Format.dayKey(new Date());
+        return Number(questionLogMap[todayK]) || 0;
+    }
+
+    // Spaced repetition topics (1-3-7-14-30 days)
+    function addTopic(name, subject) {
+        var n = String(name || "").trim();
+        if (!n) return false;
+        var s = String(subject || Plasmoid.configuration.activeSubject || "Genel").trim();
+        var next = [{
+            id: "t_" + Date.now().toString(36),
+            name: n,
+            subject: s,
+            stage: 0,
+            nextReview: Format.nextReviewDate(0)
+        }];
+        for (var i = 0; i < topicsList.length; i++) next.push(topicsList[i]);
+        topicsList = next;
+        Plasmoid.configuration.topicsJson = JSON.stringify(next);
+        return true;
+    }
+
+    function markTopicReviewed(id) {
+        var next = [];
+        for (var i = 0; i < topicsList.length; i++) {
+            var item = topicsList[i];
+            if (item.id === id) {
+                var nextStage = Math.min(4, (Number(item.stage) || 0) + 1);
+                next.push({
+                    id: item.id,
+                    name: item.name,
+                    subject: item.subject,
+                    stage: nextStage,
+                    nextReview: Format.nextReviewDate(nextStage)
+                });
+            } else {
+                next.push(item);
+            }
+        }
+        topicsList = next;
+        Plasmoid.configuration.topicsJson = JSON.stringify(next);
+    }
+
+    function deleteTopic(id) {
+        var next = [];
+        for (var i = 0; i < topicsList.length; i++) {
+            if (topicsList[i].id !== id) next.push(topicsList[i]);
+        }
+        topicsList = next;
+        Plasmoid.configuration.topicsJson = JSON.stringify(next);
+    }
+
+    // Weather fetch (Open-Meteo, 6h cache)
+    function fetchWeather(force) {
+        var lat = Number(Plasmoid.configuration.latitude) || 41.0082;
+        var lon = Number(Plasmoid.configuration.longitude) || 28.9784;
+        var now = Date.now();
+        var cached = weatherData || {};
+        if (!force && cached.ts && (now - cached.ts) < 21600000 &&
+            Math.abs((cached.lat || 0) - lat) < 0.05 && Math.abs((cached.lon || 0) - lon) < 0.05) {
+            return;
+        }
+        weatherLoading = true;
+        var url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat.toFixed(4)
+            + "&longitude=" + lon.toFixed(4)
+            + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto";
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", url);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE) {
+                root.weatherLoading = false;
+                if (xhr.status === 200) {
+                    var parsed = Format.safeJsonParse(xhr.responseText, null);
+                    if (parsed && parsed.current) {
+                        var data = {
+                            ts: Date.now(),
+                            lat: lat,
+                            lon: lon,
+                            city: Plasmoid.configuration.cityName || "İstanbul",
+                            temp: Math.round(Number(parsed.current.temperature_2m)),
+                            feels: Math.round(Number(parsed.current.apparent_temperature)),
+                            code: Number(parsed.current.weather_code) || 0,
+                            wind: Math.round(Number(parsed.current.wind_speed_10m) || 0)
+                        };
+                        root.weatherData = data;
+                        Plasmoid.configuration.weatherCacheJson = JSON.stringify(data);
+                    }
+                }
+            }
+        };
+        xhr.send();
+    }
+
+    // Prayer Times fetch (Aladhan Diyanet method 13, daily cache)
+    function fetchPrayerTimes(force) {
+        var lat = Number(Plasmoid.configuration.latitude) || 41.0082;
+        var lon = Number(Plasmoid.configuration.longitude) || 28.9784;
+        var today = new Date();
+        var todayK = Format.dayKey(today);
+        var cached = prayerData || {};
+        if (!force && cached.date === todayK && cached.timings &&
+            Math.abs((cached.lat || 0) - lat) < 0.05 && Math.abs((cached.lon || 0) - lon) < 0.05) {
+            return;
+        }
+        prayerLoading = true;
+        var dStr = Format.pad2(today.getDate()) + "-" + Format.pad2(today.getMonth() + 1) + "-" + today.getFullYear();
+        var url = "https://api.aladhan.com/v1/timings/" + dStr
+            + "?latitude=" + lat.toFixed(4)
+            + "&longitude=" + lon.toFixed(4)
+            + "&method=13";
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", url);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE) {
+                root.prayerLoading = false;
+                if (xhr.status === 200) {
+                    var parsed = Format.safeJsonParse(xhr.responseText, null);
+                    if (parsed && parsed.data && parsed.data.timings) {
+                        var t = parsed.data.timings;
+                        var data = {
+                            date: todayK,
+                            lat: lat,
+                            lon: lon,
+                            city: Plasmoid.configuration.cityName || "İstanbul",
+                            timings: {
+                                Fajr: String(t.Fajr || "").slice(0, 5),
+                                Sunrise: String(t.Sunrise || "").slice(0, 5),
+                                Dhuhr: String(t.Dhuhr || "").slice(0, 5),
+                                Asr: String(t.Asr || "").slice(0, 5),
+                                Maghrib: String(t.Maghrib || "").slice(0, 5),
+                                Isha: String(t.Isha || "").slice(0, 5)
+                            }
+                        };
+                        root.prayerData = data;
+                        Plasmoid.configuration.prayerCacheJson = JSON.stringify(data);
+                        root.prayerTick += 1;
+                    }
+                }
+            }
+        };
+        xhr.send();
     }
 
     function tickFocus() {
@@ -277,7 +598,6 @@ PlasmoidItem {
 
     Component.onCompleted: {
         refreshClock();
-        // Catch up running timers across restarts
         if (swRunning && swLastTs > 0) {
             var swNow = Date.now();
             swElapsedMs += Math.min(86400000, Math.max(0, swNow - swLastTs));
@@ -286,6 +606,20 @@ PlasmoidItem {
         }
         if (wbActive !== "idle" && wbLastTs > 0) {
             tickFocus();
+        }
+        fetchWeather(false);
+        fetchPrayerTimes(false);
+    }
+
+    Connections {
+        target: Plasmoid.configuration
+        function onLatitudeChanged() {
+            root.fetchWeather(true);
+            root.fetchPrayerTimes(true);
+        }
+        function onLongitudeChanged() {
+            root.fetchWeather(true);
+            root.fetchPrayerTimes(true);
         }
     }
 
@@ -323,6 +657,17 @@ PlasmoidItem {
         running: root.wbActive !== "idle" || root.swRunning
         repeat: true
         onTriggered: root.persistTimers()
+    }
+
+    // Refresh weather & prayer cache every 30 minutes if expired
+    Timer {
+        interval: 1800000
+        running: true
+        repeat: true
+        onTriggered: {
+            root.fetchWeather(false);
+            root.fetchPrayerTimes(false);
+        }
     }
 
     compactRepresentation: CompactRepresentation {

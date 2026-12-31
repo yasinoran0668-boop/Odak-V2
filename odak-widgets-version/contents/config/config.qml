@@ -17,4 +17,9 @@ ConfigModel {
         icon: "chronometer"
         source: "configPomodoro.qml"
     }
+    ConfigCategory {
+        name: i18n("Konum (Hava & Ezan)")
+        icon: "mark-location"
+        source: "configLocation.qml"
+    }
 }

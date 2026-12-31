@@ -7,19 +7,21 @@ Item {
     id: full
     required property var hud
 
-    Layout.minimumWidth: 420
-    Layout.minimumHeight: 330
-    Layout.preferredWidth: 640
-    Layout.preferredHeight: 410
+    Layout.minimumWidth: 520
+    Layout.minimumHeight: 400
+    Layout.preferredWidth: 800
+    Layout.preferredHeight: 520
 
-    property int activeTab: Math.max(0, Math.min(5, Number(Plasmoid.configuration.activeTab) || 0))
+    property int activeTab: Math.max(0, Math.min(7, Number(Plasmoid.configuration.activeTab) || 0))
     readonly property var tabs: [
         { key: "COUNTDOWN", idx: 0 },
         { key: "CLOCK", idx: 1 },
         { key: "STOPWATCH", idx: 2 },
         { key: "FOCUS", idx: 3 },
-        { key: "NOTES", idx: 4 },
-        { key: "PROGRESS", idx: 5 }
+        { key: "CALENDAR", idx: 4 },
+        { key: "NOTES", idx: 5 },
+        { key: "DASHBOARD", idx: 6 },
+        { key: "PROGRESS", idx: 7 }
     ]
 
     Rectangle {
@@ -30,13 +32,13 @@ Item {
         border.color: hud.palette.cardBorder
         clip: true
 
-        // Top subtle specular line
+        // Top subtle specular accent line
         Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             height: 1
-            color: Theme.rgba(hud.palette.accent, 0.35)
+            color: Theme.rgba(hud.palette.accent, 0.40)
         }
 
         ColumnLayout {
@@ -47,7 +49,7 @@ Item {
             // Header bar
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 6
 
                 Rectangle {
                     width: 8
@@ -74,12 +76,93 @@ Item {
                     font.pixelSize: 11
                     font.family: "monospace"
                     visible: full.activeTab !== 1
+                    Layout.rightMargin: 4
                 }
 
+                // Zen quick button
                 Rectangle {
-                    width: 26
-                    height: 26
-                    radius: 7
+                    height: 24
+                    width: zenLbl.implicitWidth + 14
+                    radius: 6
+                    color: zenMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
+                    border.width: 1
+                    border.color: zenMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+
+                    Text {
+                        id: zenLbl
+                        anchors.centerIn: parent
+                        text: hud.tr("ZEN")
+                        color: hud.palette.accent
+                        font.pixelSize: 10
+                        font.bold: true
+                        font.letterSpacing: 0.8
+                    }
+                    MouseArea {
+                        id: zenMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: hud.zenOpen = true
+                    }
+                }
+
+                // Book external launcher
+                Rectangle {
+                    height: 24
+                    width: bookLbl.implicitWidth + 14
+                    radius: 6
+                    color: bookMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg
+                    border.width: 1
+                    border.color: hud.palette.cardBorder
+
+                    Text {
+                        id: bookLbl
+                        anchors.centerIn: parent
+                        text: hud.tr("BOOK")
+                        color: hud.palette.textSecondary
+                        font.pixelSize: 10
+                        font.bold: true
+                    }
+                    MouseArea {
+                        id: bookMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: hud.openExternal(Plasmoid.configuration.bookUrl)
+                    }
+                }
+
+                // Web app external launcher (for Google Auth sync, YouTube/Spotify embeds)
+                Rectangle {
+                    height: 24
+                    width: webLbl.implicitWidth + 14
+                    radius: 6
+                    color: webMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg
+                    border.width: 1
+                    border.color: hud.palette.cardBorder
+
+                    Text {
+                        id: webLbl
+                        anchors.centerIn: parent
+                        text: hud.tr("WEB")
+                        color: hud.palette.textSecondary
+                        font.pixelSize: 10
+                        font.bold: true
+                    }
+                    MouseArea {
+                        id: webMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: hud.openExternal(Plasmoid.configuration.webAppUrl)
+                    }
+                }
+
+                // Settings button
+                Rectangle {
+                    width: 24
+                    height: 24
+                    radius: 6
                     color: settingsMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg
                     border.width: 1
                     border.color: hud.palette.cardBorder
@@ -88,7 +171,7 @@ Item {
                         anchors.centerIn: parent
                         text: "⚙"
                         color: hud.palette.textSecondary
-                        font.pixelSize: 13
+                        font.pixelSize: 12
                     }
 
                     MouseArea {
@@ -101,10 +184,10 @@ Item {
                 }
             }
 
-            // Tab switcher
+            // 8-tab switcher matching Odak Web
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 5
+                spacing: 4
 
                 Repeater {
                     model: full.tabs
@@ -113,7 +196,7 @@ Item {
                         readonly property bool selected: full.activeTab === modelData.idx
 
                         Layout.fillWidth: true
-                        height: 28
+                        height: 26
                         radius: 7
                         color: selected ? Theme.rgba(hud.palette.accent, 0.16)
                              : tabMouse.containsMouse ? hud.palette.buttonHover : "transparent"
@@ -122,11 +205,12 @@ Item {
 
                         Text {
                             anchors.centerIn: parent
+                            width: parent.width - 4
+                            horizontalAlignment: Text.AlignHCenter
                             text: hud.tr(modelData.key)
                             color: selected ? hud.palette.accent : hud.palette.textSecondary
                             font.pixelSize: 10
                             font.bold: true
-                            font.letterSpacing: 0.7
                             elide: Text.ElideRight
                         }
 
@@ -154,7 +238,9 @@ Item {
                 ClockTab { hud: full.hud }
                 StopwatchTab { hud: full.hud }
                 FocusTab { hud: full.hud }
+                CalendarTab { hud: full.hud }
                 NotesTab { hud: full.hud }
+                DashboardTab { hud: full.hud }
                 ProgressTab { hud: full.hud }
             }
 
@@ -162,7 +248,7 @@ Item {
             Rectangle {
                 visible: Boolean(Plasmoid.configuration.showQuoteBar)
                 Layout.fillWidth: true
-                height: 28
+                height: 26
                 radius: 8
                 color: hud.palette.subCardBg
                 border.width: 1
@@ -197,6 +283,12 @@ Item {
                     onClicked: hud.nextQuote()
                 }
             }
+        }
+
+        // Distraction-free Zen overlay
+        ZenOverlay {
+            visible: hud.zenOpen
+            hud: full.hud
         }
     }
 }

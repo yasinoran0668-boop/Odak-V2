@@ -5,6 +5,14 @@ import "../code/Theme.js" as Theme
 Item {
     id: view
     required property var hud
+    property bool resetArmed: false
+
+    Timer {
+        id: resetTimer
+        interval: 3000
+        repeat: false
+        onTriggered: view.resetArmed = false
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -13,7 +21,7 @@ Item {
         // Big stopwatch display
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 96
+            Layout.preferredHeight: 104
             radius: 10
             color: hud.palette.subCardBg
             border.width: 1
@@ -23,7 +31,7 @@ Item {
                 anchors.centerIn: parent
                 text: hud.swDisplay
                 color: hud.swRunning ? hud.palette.accent : hud.palette.textPrimary
-                font.pixelSize: 44
+                font.pixelSize: 48
                 font.bold: true
                 font.family: "monospace"
             }
@@ -57,7 +65,7 @@ Item {
             }
 
             Rectangle {
-                Layout.preferredWidth: 110
+                Layout.preferredWidth: 115
                 Layout.preferredHeight: 34
                 radius: 8
                 color: hud.palette.buttonBg
@@ -82,17 +90,17 @@ Item {
             }
 
             Rectangle {
-                Layout.preferredWidth: 110
+                Layout.preferredWidth: 115
                 Layout.preferredHeight: 34
                 radius: 8
-                color: hud.palette.buttonBg
+                color: view.resetArmed ? hud.palette.dangerBg : hud.palette.buttonBg
                 border.width: 1
-                border.color: hud.palette.cardBorder
+                border.color: view.resetArmed ? "transparent" : hud.palette.cardBorder
 
                 Text {
                     anchors.centerIn: parent
-                    text: hud.tr("RESET")
-                    color: hud.palette.textSecondary
+                    text: view.resetArmed ? hud.tr("CONFIRM") : hud.tr("RESET")
+                    color: view.resetArmed ? hud.palette.onDanger : hud.palette.textSecondary
                     font.pixelSize: 11
                     font.bold: true
                 }
@@ -100,7 +108,16 @@ Item {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: hud.resetStopwatch()
+                    onClicked: {
+                        if (view.resetArmed) {
+                            resetTimer.stop();
+                            view.resetArmed = false;
+                            hud.resetStopwatch();
+                        } else {
+                            view.resetArmed = true;
+                            resetTimer.restart();
+                        }
+                    }
                 }
             }
         }

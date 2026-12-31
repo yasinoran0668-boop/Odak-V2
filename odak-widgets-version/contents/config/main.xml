@@ -10,10 +10,10 @@
       <default>YKS</default>
     </entry>
     <entry name="targetTimestamp" type="String">
-      <default>2026-10-25</default>
+      <default>2027-06-20</default>
     </entry>
     <entry name="startTimestamp" type="String">
-      <default>2026-01-01</default>
+      <default>2026-09-01</default>
     </entry>
     <entry name="language" type="String">
       <default>tr</default>
@@ -33,6 +33,24 @@
     <entry name="showQuoteBar" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="webAppUrl" type="String">
+      <default>https://ais-pre-jzl6u2nsumbwphhklaxjn4-435401433926.europe-west2.run.app</default>
+    </entry>
+    <entry name="bookUrl" type="String">
+      <default>https://ais-pre-jzl6u2nsumbwphhklaxjn4-435401433926.europe-west2.run.app/book/index.html</default>
+    </entry>
+  </group>
+
+  <group name="Location">
+    <entry name="cityName" type="String">
+      <default>İstanbul</default>
+    </entry>
+    <entry name="latitude" type="Double">
+      <default>41.0082</default>
+    </entry>
+    <entry name="longitude" type="Double">
+      <default>28.9784</default>
+    </entry>
   </group>
 
   <group name="Appearance">
@@ -49,6 +67,12 @@
       <default>flip</default>
     </entry>
     <entry name="showProgress" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="calendarShowOfficial" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="calendarShowSpecial" type="Bool">
       <default>true</default>
     </entry>
   </group>
@@ -74,6 +98,12 @@
     </entry>
     <entry name="weeklyGoalHours" type="Int">
       <default>40</default>
+    </entry>
+    <entry name="dailyQuestionGoal" type="Int">
+      <default>120</default>
+    </entry>
+    <entry name="examTargetNet" type="Double">
+      <default>80</default>
     </entry>
   </group>
 
@@ -121,7 +151,31 @@
       <default>{}</default>
     </entry>
     <entry name="notesJson" type="String">
-      <default>[{"id":"welcome","title":"Odak HUD'a Hoş Geldin","body":"Masaüstünde hızlı odak, kronometre, geri sayım ve notların burada saklanır.","color":0,"pinned":true}]</default>
+      <default>[{"id":"welcome","title":"Odak HUD'a Hoş Geldin","body":"Masaüstünde hızlı odak, takvim, Pano, kronometre, geri sayım ve notların burada saklanır.","color":0,"pinned":true,"archived":false}]</default>
+    </entry>
+    <entry name="goalsJson" type="String">
+      <default>[]</default>
+    </entry>
+    <entry name="examsJson" type="String">
+      <default>[]</default>
+    </entry>
+    <entry name="eventsJson" type="String">
+      <default>[]</default>
+    </entry>
+    <entry name="intentionsJson" type="String">
+      <default>{"date":"","focus":"","priorities":[]}</default>
+    </entry>
+    <entry name="questionLogJson" type="String">
+      <default>{}</default>
+    </entry>
+    <entry name="topicsJson" type="String">
+      <default>[]</default>
+    </entry>
+    <entry name="weatherCacheJson" type="String">
+      <default>{}</default>
+    </entry>
+    <entry name="prayerCacheJson" type="String">
+      <default>{}</default>
     </entry>
   </group>
 </kcfg>

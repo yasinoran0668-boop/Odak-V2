@@ -17,6 +17,20 @@ function parseDate(raw) {
     return isNaN(d.getTime()) ? null : d;
 }
 
+function addDaysToKey(keyStr, days) {
+    var d = parseDate(keyStr) || new Date();
+    d.setDate(d.getDate() + (Number(days) || 0));
+    return dayKey(d);
+}
+
+function daysUntilDate(targetStr) {
+    var target = parseDate(targetStr);
+    if (!target) return 0;
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    return Math.round((target.getTime() - today.getTime()) / 86400000);
+}
+
 function formatHms(ms) {
     var totalSec = Math.floor(Math.max(0, Number(ms) || 0) / 1000);
     var hrs = Math.floor(totalSec / 3600);
@@ -60,8 +74,8 @@ function weekOfYear(dateObj) {
 
 function computeCountdown(startStr, targetStr) {
     var nowMs = Date.now();
-    var target = parseDate(targetStr) || new Date(2026, 9, 25);
-    var start = parseDate(startStr) || new Date(2026, 0, 1);
+    var target = parseDate(targetStr) || new Date(2027, 5, 20);
+    var start = parseDate(startStr) || new Date(2026, 8, 1);
     var diff = target.getTime() - nowMs;
     var expired = diff <= 0;
     var d = 0, h = 0, m = 0, s = 0;
@@ -151,6 +165,11 @@ function weekdayName(lang, idx) {
     return arr[idx % 7] || "";
 }
 
+function weekdayShortMon(lang) {
+    if (lang === "en") return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    return ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+}
+
 function monthShort(lang, idx) {
     var tr = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
     var en = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -158,12 +177,87 @@ function monthShort(lang, idx) {
     return arr[idx % 12] || "";
 }
 
+function monthFull(lang, idx) {
+    var tr = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    var en = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    var arr = lang === "en" ? en : tr;
+    return arr[idx % 12] || "";
+}
+
+// Spaced repetition intervals matching Odak Web (1-3-7-14-30 days)
+var REVIEW_INTERVALS = [1, 3, 7, 14, 30];
+
+function nextReviewDate(stage) {
+    var idx = Math.max(0, Math.min(REVIEW_INTERVALS.length - 1, Number(stage) || 0));
+    return addDaysToKey(dayKey(new Date()), REVIEW_INTERVALS[idx]);
+}
+
+// Weather WMO code description
+function weatherDesc(code, lang) {
+    var c = Number(code);
+    var isEn = lang === "en";
+    if (c === 0) return { icon: "☀", label: isEn ? "Clear sky" : "Açık" };
+    if (c === 1 || c === 2) return { icon: "⛅", label: isEn ? "Partly cloudy" : "Parçalı bulutlu" };
+    if (c === 3) return { icon: "☁", label: isEn ? "Overcast" : "Bulutlu" };
+    if (c === 45 || c === 48) return { icon: "🌫", label: isEn ? "Foggy" : "Sisli" };
+    if (c >= 51 && c <= 57) return { icon: "🌦", label: isEn ? "Drizzle" : "Çiseleme" };
+    if (c >= 61 && c <= 67) return { icon: "🌧", label: isEn ? "Rain" : "Yağmurlu" };
+    if (c >= 71 && c <= 77) return { icon: "❄", label: isEn ? "Snow" : "Karlı" };
+    if (c >= 80 && c <= 82) return { icon: "🌦", label: isEn ? "Showers" : "Sağanak" };
+    if (c >= 95) return { icon: "⛈", label: isEn ? "Thunderstorm" : "Fırtına" };
+    return { icon: "🌡", label: isEn ? "Unknown" : "Bilinmiyor" };
+}
+
+// Next prayer helper from cached Aladhan timings object
+function computeNextPrayer(timings, lang) {
+    if (!timings || typeof timings !== "object") return null;
+    var order = [
+        { key: "Fajr", tr: "İmsak", en: "Fajr" },
+        { key: "Sunrise", tr: "Güneş", en: "Sunrise" },
+        { key: "Dhuhr", tr: "Öğle", en: "Dhuhr" },
+        { key: "Asr", tr: "İkindi", en: "Asr" },
+        { key: "Maghrib", tr: "Akşam", en: "Maghrib" },
+        { key: "Isha", tr: "Yatsı", en: "Isha" }
+    ];
+    var now = new Date();
+    var nowMin = now.getHours() * 60 + now.getMinutes();
+    var i;
+    for (i = 0; i < order.length; i++) {
+        var raw = String(timings[order[i].key] || "").slice(0, 5);
+        var parts = raw.split(":");
+        if (parts.length !== 2) continue;
+        var pm = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+        if (pm > nowMin) {
+            var diff = pm - nowMin;
+            return {
+                key: order[i].key,
+                name: lang === "en" ? order[i].en : order[i].tr,
+                time: raw,
+                remain: Math.floor(diff / 60) + (lang === "en" ? "h " : " sa ") + (diff % 60) + (lang === "en" ? "m" : " dk")
+            };
+        }
+    }
+    // After Isha -> next day Fajr
+    var fajr = String(timings.Fajr || "05:30").slice(0, 5);
+    var fp = fajr.split(":");
+    var fMin = parseInt(fp[0] || "5", 10) * 60 + parseInt(fp[1] || "30", 10);
+    var wrap = (1440 - nowMin) + fMin;
+    return {
+        key: "Fajr",
+        name: lang === "en" ? "Fajr" : "İmsak",
+        time: fajr,
+        remain: Math.floor(wrap / 60) + (lang === "en" ? "h " : " sa ") + (wrap % 60) + (lang === "en" ? "m" : " dk")
+    };
+}
+
 var TR_STRINGS = {
     "COUNTDOWN": "GERİ SAYIM",
     "CLOCK": "SAAT",
     "STOPWATCH": "KRONOMETRE",
     "FOCUS": "ODAK",
+    "CALENDAR": "TAKVİM",
     "NOTES": "NOTLAR",
+    "DASHBOARD": "PANO",
     "PROGRESS": "İLERLEME",
     "DAYS": "GÜN",
     "HOURS": "SAAT",
@@ -194,25 +288,94 @@ var TR_STRINGS = {
     "DAYS_UNIT": "gün",
     "GOAL": "hedef",
     "SUBJECT": "DERS",
+    "ADD_SUBJECT": "Ders ekle",
     "LAST 7 DAYS": "SON 7 GÜN",
     "BY SUBJECT": "DERS DAĞILIMI",
     "ADD NOTE": "Not Ekle",
     "TITLE": "Başlık",
     "NOTE_BODY": "Notunu buraya yaz...",
+    "SEARCH": "Ara...",
+    "ARCHIVE": "Arşiv",
+    "ACTIVE": "Aktif",
+    "RESTORE": "Geri Al",
     "DELETE": "Sil",
     "PIN": "Sabitle",
     "DAY": "GÜN",
     "WEEK_NUM": "HAFTA",
-    "TARGET_REACHED": "HEDEF TAMAMLANDI"
+    "TARGET_REACHED": "HEDEF TAMAMLANDI",
+    "MULTI_GOALS": "ÇOKLU HEDEFLER",
+    "ADD_GOAL": "Hedef Ekle",
+    "GOAL_NAME": "Hedef adı (örn. TYT)",
+    "ADD": "Ekle",
+    "EVENTS": "ETKİNLİKLER",
+    "ADD_EVENT": "Etkinlik ekle",
+    "YEARLY": "Yıllık",
+    "TODAY_SUMMARY": "BUGÜN ÖZETİ",
+    "DAILY_INTENTION": "GÜNLÜK NİYET & ÖNCELİKLER",
+    "FOCUS_PLACEHOLDER": "Bugünkü ana odağın...",
+    "TASK_PLACEHOLDER": "Öncelik ekle...",
+    "QUESTIONS": "SORU SAYACI",
+    "SOLVED": "ÇÖZÜLEN SORU",
+    "WEATHER": "HAVA DURUMU",
+    "PRAYER": "EZAN VAKİTLERİ",
+    "REFRESH": "Yenile",
+    "NEXT_PRAYER": "Sıradaki",
+    "CALC": "HESAP MAKİNESİ",
+    "TOPICS": "KONU & ARALIKLI TEKRAR",
+    "TOPIC_NAME": "Konu adı...",
+    "REVIEW_DUE": "Tekrar zamanı",
+    "REVIEWED": "Tekrarlandı",
+    "WEEKLY_REPORT": "HAFTALIK RAPOR",
+    "EXAMS": "DENEME NET TAKİBİ",
+    "EXAM_NAME": "Deneme adı",
+    "NET": "Net",
+    "TARGET_NET": "Hedef Net",
+    "SESSIONS": "Oturum",
+    "ZEN": "ZEN",
+    "BOOK": "KİTAP",
+    "WEB": "WEB",
+    "CLOSE": "Kapat",
+    "NO_DATA": "Henüz kayıt yok",
+    "NO_HOLIDAY": "Özel gün yok"
 };
 
 function tr(lang, key) {
     if (lang === "en") {
-        if (key === "DAYS_UNIT") return "days";
-        if (key === "NOTE_BODY") return "Write your note...";
-        if (key === "WEEK_NUM") return "WEEK";
-        if (key === "TARGET_REACHED") return "TARGET REACHED";
-        return key;
+        var EN = {
+            "DAYS_UNIT": "days",
+            "NOTE_BODY": "Write your note...",
+            "WEEK_NUM": "WEEK",
+            "TARGET_REACHED": "TARGET REACHED",
+            "ADD_SUBJECT": "Add subject",
+            "SEARCH": "Search...",
+            "MULTI_GOALS": "MULTI COUNTDOWNS",
+            "ADD_GOAL": "Add Goal",
+            "GOAL_NAME": "Goal name",
+            "ADD_EVENT": "Add event",
+            "TODAY_SUMMARY": "TODAY SUMMARY",
+            "DAILY_INTENTION": "DAILY INTENTION & PRIORITIES",
+            "FOCUS_PLACEHOLDER": "Main focus today...",
+            "TASK_PLACEHOLDER": "Add priority...",
+            "QUESTIONS": "QUESTION COUNTER",
+            "SOLVED": "SOLVED",
+            "NEXT_PRAYER": "Next",
+            "CALC": "CALCULATOR",
+            "TOPICS": "TOPICS & SPACED REVIEW",
+            "TOPIC_NAME": "Topic name...",
+            "REVIEW_DUE": "Review due",
+            "REVIEWED": "Reviewed",
+            "WEEKLY_REPORT": "WEEKLY REPORT",
+            "EXAMS": "MOCK EXAM NETS",
+            "EXAM_NAME": "Exam name",
+            "TARGET_NET": "Target Net",
+            "NO_DATA": "No entries yet",
+            "NO_HOLIDAY": "No special day",
+            "ARCHIVE": "Archive",
+            "ACTIVE": "Active",
+            "RESTORE": "Restore",
+            "YEARLY": "Yearly"
+        };
+        return EN[key] || key;
     }
     return TR_STRINGS[key] || key;
 }

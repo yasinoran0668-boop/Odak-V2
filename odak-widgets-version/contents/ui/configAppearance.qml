@@ -11,6 +11,8 @@ KCM.SimpleKCM {
     property alias cfg_cardOpacity: opacitySlider.value
     property string cfg_digitStyle
     property alias cfg_showProgress: progressBox.checked
+    property alias cfg_calendarShowOfficial: calOffBox.checked
+    property alias cfg_calendarShowSpecial: calSpecBox.checked
 
     Kirigami.FormLayout {
         QQC2.ComboBox {
@@ -79,6 +81,16 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: progressBox
             Kirigami.FormData.label: i18n("Geri Sayım İlerleme Çubuğu:")
+        }
+
+        QQC2.CheckBox {
+            id: calOffBox
+            Kirigami.FormData.label: i18n("Takvim: Resmi & Dini Tatiller:")
+        }
+
+        QQC2.CheckBox {
+            id: calSpecBox
+            Kirigami.FormData.label: i18n("Takvim: Özel Günler:")
         }
     }
 }

@@ -11,6 +11,8 @@ KCM.SimpleKCM {
     property alias cfg_pomodoroSessionsPerSet: setSpin.value
     property alias cfg_dailyGoalHours: dailyGoalSpin.value
     property alias cfg_weeklyGoalHours: weeklyGoalSpin.value
+    property alias cfg_dailyQuestionGoal: qGoalSpin.value
+    property double cfg_examTargetNet
 
     Kirigami.FormLayout {
         QQC2.CheckBox {
@@ -58,6 +60,24 @@ KCM.SimpleKCM {
             Kirigami.FormData.label: i18n("Haftalık Hedef (saat):")
             from: 1
             to: 168
+        }
+
+        QQC2.SpinBox {
+            id: qGoalSpin
+            Kirigami.FormData.label: i18n("Günlük Soru Hedefi:")
+            from: 10
+            to: 1000
+            stepSize: 10
+        }
+
+        QQC2.TextField {
+            Kirigami.FormData.label: i18n("Deneme Hedef Net:")
+            text: String(cfg_examTargetNet)
+            placeholderText: "80"
+            onTextEdited: {
+                var v = parseFloat(text.replace(",", "."));
+                if (!isNaN(v) && v >= 0 && v <= 200) cfg_examTargetNet = v;
+            }
         }
     }
 }

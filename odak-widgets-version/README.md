@@ -1,44 +1,45 @@
-# Odak HUD — CachyOS / KDE Plasma 6 Widget (`org.odak.hud`)
+# Odak HUD — KDE Plasma 6 Widget (v2.1.0)
 
-Bu klasör, **Odak v2** web/mobil uygulamasının masaüstü widget (KDE Plasma 6 / Qt 6 Plasmoid) sürümüdür. Kök dizindeki web/PWA dosyalarından tamamen ayrı çalışır; web derlemesini veya canlı uygulamayı etkilemez.
+CachyOS / KDE Plasma 6 için geliştirilen **Odak HUD**, web sürümündeki neredeyse tüm araçları yerel Qt 6 / QML performansıyla masaüstüne taşır.
 
-## Özellikler
+## Özellikler (v2.1.0)
 
-- **Geri Sayım:** Hedef tarihe kalan gün/saat/dakika/saniye, flip/sade rakam stili ve ilerleme çubuğu.
-- **Saat:** 24/12 saat biçimli flip/sade saat, tarih, haftanın günü, yılın günü/haftası ve saat dilimi.
-- **Kronometre:** Saliseli kronometre ve tur (lap) kayıtları.
-- **Odak (Serbest & Pomodoro):** Ders seçimi, çalışma/mola takibi, kısa/uzun mola, çift tıkla onaylı sıfırlama ve otomatik kayıt.
-- **Notlar:** Masaüstünde hızlı not alma, düzenleme, sabitleme ve silme.
-- **İlerleme:** Günlük/haftalık hedef özeti, seri (streak), son 7 gün grafiği ve ders dağılımı.
-- **Tema ve Ayarlar:** `Obsidian`, `Ocean` ve `Sistem (Açık)` temaları, vurgu rengi seçici, opaklık ve Pomodoro ayarları.
-- **Panel ve Masaüstü Desteği:** Panelde kompakt özet (`CompactRepresentation`), masaüstünde tam HUD kartı (`FullRepresentation`).
+- **Geri Sayım** — Flip (`D-DIN Condensed Bold`) ve sade rakam seçenekleri, ilerleme çubuğu, **Çoklu Hedefler** ekleme/silme
+- **Saat** — Büyük Flip saat, tarih/hafta/yılın günü, UTC saat dilimi ve alternatif `12H/24H` gösterimi
+- **Kronometre** — Salise hassasiyeti, tur kayıtları ve çift tıklamalı sıfırlama koruması
+- **Odak & Pomodoro** — Serbest/Pomodoro modu, ders seçimi ve satır içi `+ Ders ekle`, set göstergesi ve **Zen Modu** (`ESC` ile kapanır)
+- **Takvim** — Pazartesi başlangıçlı aylık ızgara, Türkiye resmi/dini tatilleri (2026–2027 Diyanet), özel günler ve tek seferlik / yıllık özel etkinlikler
+- **Notlar** — 6 renk etiketi, arama, sabitleme (pin) ve **Arşiv / Geri Al**
+- **Pano (Mini Widget'lar)**
+  - Bugün Özeti
+  - Günlük Niyet & Öncelikler (günlük otomatik yenileme)
+  - Soru Sayacı (`-1 / +1 / +5 / +10 / +20`)
+  - Canlı Hava Durumu (`Open-Meteo`, 6 saat önbellek)
+  - Canlı Ezan Vakitleri (`Aladhan / Diyanet`, sıradaki vakte kalan süre)
+  - Güvenli Hesap Makinesi (`MathEval.js`, `eval()` içermez)
+  - Konu Takibi & Aralıklı Tekrar (`1-3-7-14-30 gün`)
+  - Çoklu Hedefler Özeti
+- **İlerleme** — Günlük/Haftalık/Çözülen Soru/Seri KPI kartları, son 7 gün grafiği, ders dağılımı, **Haftalık Rapor** ve **Deneme Net Takibi**
+- **Hızlı Düğmeler** — Başlık çubuğundan tek tıkla `ZEN`, `KİTAP`, `WEB` ve Ayarlar (`⚙`)
 
-## CachyOS Kurulum ve Güncelleme
+> **Not:** Google ile bulut oturum açma, Yanlış Sorular Kitabı editörü ve YouTube/Spotify gömülü oynatıcıları hafif Plasma 6 eklentisinde `QtWebEngine` yerine üst çubuktaki **KİTAP** ve **WEB** düğmeleriyle tarayıcıda açılır.
 
-```bash
-git pull
-cd odak-widgets-version
+## Kurulum ve Güncelleme (CachyOS / fish)
+
+İlk kurulum:
+```fish
+git clone https://github.com/yasinoran0668-boop/Odak-V2.git
+cd Odak-V2/odak-widgets-version
 chmod +x install.sh
 ./install.sh
 ```
 
-Ardından masaüstünde: **Sağ tık → Masaüstünü Düzenle → Araç Ekle → Odak HUD**.
-
-Hızlı test için pencere içinde çalıştırmak istersen:
-
-```bash
-plasmawindowed org.odak.hud
+Hızlı güncelleme kısayolu (`odak-guncelle`):
+```fish
+alias --save odak-guncelle 'git -C ~/Odak-V2 pull && ~/Odak-V2/odak-widgets-version/install.sh && systemctl --user restart plasma-plasmashell'
 ```
-
-## Dosya Yapısı
-
-```text
-odak-widgets-version/
-├── metadata.json
-├── install.sh
-├── README.md
-└── contents/
-    ├── config/          # main.xml (kalıcı ayar/veri şeması) ve config.qml
-    ├── code/            # Theme.js ve Format.js yardımcı modülleri
-    └── ui/              # main.qml, kompakt/tam görünüm, FlipDigit, 6 sekme ve ayar sayfaları
+Sonrasında sadece:
+```fish
+odak-guncelle
 ```
+yazarak en güncel sürümü kurabilirsiniz.

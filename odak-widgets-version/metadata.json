@@ -6,12 +6,12 @@
       }
     ],
     "Category": "Date and Time",
-    "Description": "Geri sayım, flip saat, kronometre, Pomodoro odak sayacı, hızlı notlar ve günlük ilerleme HUD widget'ı (KDE Plasma 6 / CachyOS).",
+    "Description": "Odak Web özelliklerinin tamamını CachyOS KDE Plasma 6 masaüstüne taşıyan HUD widget: Geri Sayım, Flip Saat, Kronometre, Odak/Pomodoro, Takvim, Noty, Pano (Hava, Ezan, Niyet, Soru, Hesap Makinesi, Konu Takibi), İlerleme & Deneme Net, Zen Modu.",
     "Icon": "preferences-system-time",
     "Id": "org.odak.hud",
     "License": "MIT",
     "Name": "Odak HUD",
-    "Version": "2.0.0"
+    "Version": "2.1.0"
   },
   "KPackageStructure": "Plasma/Applet",
   "X-Plasma-API-Minimum-Version": "6.0",

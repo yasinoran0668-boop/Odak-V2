@@ -8,8 +8,13 @@ Item {
     property color textColor: "#FFFFFF"
     property color accentBorder: "transparent"
 
-    implicitWidth: Math.round(cardSize * 0.78)
+    implicitWidth: Math.round(cardSize * 0.72)
     implicitHeight: cardSize
+
+    FontLoader {
+        id: ddinBold
+        source: Qt.resolvedUrl("../fonts/D-DINCondensed-Bold.ttf")
+    }
 
     Rectangle {
         id: card
@@ -20,23 +25,28 @@ Item {
         border.color: root.accentBorder.a > 0 ? root.accentBorder : Qt.rgba(1, 1, 1, 0.08)
         clip: true
 
-        // Top subtle sheen
+        // Top subtle half-card sheen
         Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             height: parent.height / 2
-            color: Qt.rgba(1, 1, 1, 0.04)
+            color: Qt.rgba(1, 1, 1, 0.045)
         }
 
-        Text {
-            id: label
-            anchors.centerIn: parent
-            text: root.digit
-            color: root.textColor
-            font.pixelSize: Math.round(root.cardSize * 0.64)
-            font.bold: true
-            font.family: "monospace"
+        Item {
+            id: digitHolder
+            anchors.fill: parent
+
+            Text {
+                id: label
+                anchors.centerIn: parent
+                text: root.digit
+                color: root.textColor
+                font.pixelSize: Math.max(12, Math.round(root.cardSize * 0.78))
+                font.bold: true
+                font.family: ddinBold.status === FontLoader.Ready ? ddinBold.name : "monospace"
+            }
         }
 
         // Center split seam
@@ -45,15 +55,15 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             height: 1.5
-            color: Qt.rgba(0, 0, 0, 0.48)
+            color: Qt.rgba(0, 0, 0, 0.52)
         }
 
         SequentialAnimation {
-            id: pulseAnim
+            id: flipAnim
             NumberAnimation {
-                target: label
+                target: digitHolder
                 property: "scale"
-                from: 0.90
+                from: 0.88
                 to: 1.0
                 duration: 180
                 easing.type: Easing.OutBack
@@ -62,6 +72,6 @@ Item {
     }
 
     onDigitChanged: {
-        pulseAnim.restart();
+        flipAnim.restart();
     }
 }

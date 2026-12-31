@@ -10,7 +10,36 @@ Item {
     required property var hud
 
     property var notes: Format.safeJsonParse(Plasmoid.configuration.notesJson, [])
-    property int selectedIdx: notes.length > 0 ? 0 : -1
+    property string selectedId: notes.length > 0 ? String(notes[0].id || "") : ""
+    property string searchQuery: ""
+    property bool showArchived: false
+
+    readonly property var filteredNotes: {
+        var q = String(searchQuery || "").trim().toLowerCase();
+        var pinned = [];
+        var regular = [];
+        for (var i = 0; i < notes.length; i++) {
+            var n = notes[i];
+            var isArch = Boolean(n.archived);
+            if (isArch !== showArchived) continue;
+            if (q) {
+                var hay = (String(n.title || "") + " " + String(n.body || "")).toLowerCase();
+                if (hay.indexOf(q) === -1) continue;
+            }
+            if (n.pinned) pinned.push(n);
+            else regular.push(n);
+        }
+        return pinned.concat(regular);
+    }
+
+    readonly property int selectedRawIdx: {
+        for (var i = 0; i < notes.length; i++) {
+            if (String(notes[i].id) === selectedId) return i;
+        }
+        return -1;
+    }
+
+    readonly property var currentNote: selectedRawIdx >= 0 ? notes[selectedRawIdx] : null
 
     function saveNotes(arr) {
         notes = arr;
@@ -18,34 +47,39 @@ Item {
     }
 
     function addNote() {
+        var id = "n_" + Date.now().toString(36);
         var next = [{
-            id: "n_" + Date.now().toString(36),
+            id: id,
             title: hud.tr("ADD NOTE"),
             body: "",
             color: 0,
-            pinned: false
+            pinned: false,
+            archived: false
         }];
         for (var i = 0; i < notes.length; i++) next.push(notes[i]);
-        selectedIdx = 0;
+        showArchived = false;
+        selectedId = id;
         saveNotes(next);
     }
 
     function updateSelected(field, value) {
-        if (selectedIdx < 0 || selectedIdx >= notes.length) return;
+        var idx = selectedRawIdx;
+        if (idx < 0) return;
         var next = notes.slice();
-        var item = Object.assign({}, next[selectedIdx]);
+        var item = Object.assign({}, next[idx]);
         item[field] = value;
-        next[selectedIdx] = item;
+        next[idx] = item;
         saveNotes(next);
     }
 
     function deleteSelected() {
-        if (selectedIdx < 0 || selectedIdx >= notes.length) return;
+        var idx = selectedRawIdx;
+        if (idx < 0) return;
         var next = [];
         for (var i = 0; i < notes.length; i++) {
-            if (i !== selectedIdx) next.push(notes[i]);
+            if (i !== idx) next.push(notes[i]);
         }
-        selectedIdx = next.length > 0 ? Math.min(selectedIdx, next.length - 1) : -1;
+        selectedId = next.length > 0 ? String(next[0].id || "") : "";
         saveNotes(next);
     }
 
@@ -53,49 +87,89 @@ Item {
         anchors.fill: parent
         spacing: 8
 
-        // Left note list
+        // Left list + search + archive toggle
         ColumnLayout {
-            Layout.preferredWidth: 165
+            Layout.preferredWidth: 205
             Layout.fillHeight: true
             spacing: 6
 
-            Rectangle {
+            RowLayout {
                 Layout.fillWidth: true
-                height: 28
-                radius: 7
-                color: hud.palette.accent
+                spacing: 4
 
-                Text {
-                    anchors.centerIn: parent
-                    text: "+ " + hud.tr("ADD NOTE")
-                    color: hud.palette.onAccent
-                    font.pixelSize: 11
-                    font.bold: true
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 26
+                    radius: 7
+                    color: hud.palette.accent
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "+ " + hud.tr("ADD NOTE")
+                        color: hud.palette.onAccent
+                        font.pixelSize: 10
+                        font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: view.addNote()
+                    }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: view.addNote()
+                Rectangle {
+                    width: 60
+                    height: 26
+                    radius: 7
+                    color: view.showArchived ? Theme.rgba(hud.palette.accent, 0.18) : hud.palette.buttonBg
+                    border.width: 1
+                    border.color: view.showArchived ? hud.palette.accent : hud.palette.cardBorder
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: view.showArchived ? hud.tr("ACTIVE") : hud.tr("ARCHIVE")
+                        color: view.showArchived ? hud.palette.accent : hud.palette.textSecondary
+                        font.pixelSize: 10
+                        font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: view.showArchived = !view.showArchived
+                    }
                 }
+            }
+
+            QQC2.TextField {
+                Layout.fillWidth: true
+                placeholderText: hud.tr("SEARCH")
+                color: hud.palette.textPrimary
+                font.pixelSize: 11
+                background: Rectangle {
+                    radius: 6
+                    color: hud.palette.subCardBg
+                    border.width: 1
+                    border.color: hud.palette.cardBorder
+                }
+                onTextChanged: view.searchQuery = text
             }
 
             ListView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                model: view.notes
+                model: view.filteredNotes
                 spacing: 4
 
                 delegate: Rectangle {
-                    required property int index
                     required property var modelData
-                    readonly property bool sel: view.selectedIdx === index
+                    readonly property bool sel: view.selectedId === String(modelData.id)
+                    readonly property color swatch: Theme.NOTE_COLORS[Math.max(0, Math.min(Theme.NOTE_COLORS.length - 1, Number(modelData.color) || 0))]
 
                     width: ListView.view.width
-                    height: 44
+                    height: 46
                     radius: 7
-                    color: sel ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.subCardBg
+                    color: sel ? Theme.rgba(hud.palette.accent, 0.16) : swatch
                     border.width: 1
                     border.color: sel ? hud.palette.accent : hud.palette.cardBorder
 
@@ -106,7 +180,7 @@ Item {
 
                         Text {
                             text: (modelData.pinned ? "📌 " : "") + (modelData.title || hud.tr("TITLE"))
-                            color: hud.palette.textPrimary
+                            color: hud.palette.isLight && !sel ? "#F8FAFC" : hud.palette.textPrimary
                             font.pixelSize: 11
                             font.bold: true
                             elide: Text.ElideRight
@@ -114,7 +188,7 @@ Item {
                         }
                         Text {
                             text: String(modelData.body || "").replace(/\n/g, " ")
-                            color: hud.palette.textMuted
+                            color: hud.palette.isLight && !sel ? "#CBD5E1" : hud.palette.textMuted
                             font.pixelSize: 10
                             elide: Text.ElideRight
                             Layout.fillWidth: true
@@ -124,7 +198,7 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: view.selectedIdx = index
+                        onClicked: view.selectedId = String(modelData.id)
                     }
                 }
             }
@@ -140,19 +214,18 @@ Item {
             border.color: hud.palette.cardBorder
 
             ColumnLayout {
-                visible: view.selectedIdx >= 0 && view.selectedIdx < view.notes.length
+                visible: view.currentNote !== null
                 anchors.fill: parent
                 anchors.margins: 10
                 spacing: 6
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 5
 
                     QQC2.TextField {
                         Layout.fillWidth: true
-                        text: (view.selectedIdx >= 0 && view.selectedIdx < view.notes.length)
-                              ? (view.notes[view.selectedIdx].title || "") : ""
+                        text: view.currentNote ? String(view.currentNote.title || "") : ""
                         placeholderText: hud.tr("TITLE")
                         color: hud.palette.textPrimary
                         font.pixelSize: 12
@@ -166,39 +239,53 @@ Item {
                         onTextEdited: view.updateSelected("title", text)
                     }
 
+                    // Pin
                     Rectangle {
-                        width: 28
-                        height: 28
+                        width: 26
+                        height: 26
                         radius: 6
-                        color: (view.selectedIdx >= 0 && view.selectedIdx < view.notes.length && view.notes[view.selectedIdx].pinned)
+                        color: (view.currentNote && view.currentNote.pinned)
                                ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
                         border.width: 1
                         border.color: hud.palette.cardBorder
+                        Text { anchors.centerIn: parent; text: "📌"; font.pixelSize: 11 }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (view.currentNote) view.updateSelected("pinned", !view.currentNote.pinned)
+                        }
+                    }
 
+                    // Archive / Restore
+                    Rectangle {
+                        width: 26
+                        height: 26
+                        radius: 6
+                        color: (view.currentNote && view.currentNote.archived)
+                               ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
+                        border.width: 1
+                        border.color: hud.palette.cardBorder
                         Text {
                             anchors.centerIn: parent
-                            text: "📌"
+                            text: (view.currentNote && view.currentNote.archived) ? "↩" : "🗄"
                             font.pixelSize: 11
+                            color: hud.palette.textPrimary
                         }
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (view.selectedIdx >= 0 && view.selectedIdx < view.notes.length) {
-                                    view.updateSelected("pinned", !view.notes[view.selectedIdx].pinned);
-                                }
-                            }
+                            onClicked: if (view.currentNote) view.updateSelected("archived", !view.currentNote.archived)
                         }
                     }
 
+                    // Delete
                     Rectangle {
-                        width: 28
-                        height: 28
+                        width: 26
+                        height: 26
                         radius: 6
                         color: hud.palette.buttonBg
                         border.width: 1
                         border.color: hud.palette.cardBorder
-
                         Text {
                             anchors.centerIn: parent
                             text: "✕"
@@ -214,13 +301,38 @@ Item {
                     }
                 }
 
+                // 6 color tags
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: Theme.NOTE_COLORS
+                        delegate: Rectangle {
+                            required property int index
+                            required property string modelData
+                            readonly property bool chosen: view.currentNote && Number(view.currentNote.color) === index
+                            width: 18
+                            height: 18
+                            radius: 9
+                            color: modelData
+                            border.width: chosen ? 2 : 1
+                            border.color: chosen ? hud.palette.accent : hud.palette.cardBorder
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: view.updateSelected("color", index)
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+
                 QQC2.ScrollView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
                     QQC2.TextArea {
-                        text: (view.selectedIdx >= 0 && view.selectedIdx < view.notes.length)
-                              ? (view.notes[view.selectedIdx].body || "") : ""
+                        text: view.currentNote ? String(view.currentNote.body || "") : ""
                         placeholderText: hud.tr("NOTE_BODY")
                         color: hud.palette.textPrimary
                         font.pixelSize: 12
