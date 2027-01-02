@@ -11,7 +11,7 @@ Item {
     required property var hud
 
     readonly property bool isEn: hud.uiLang === "en"
-    readonly property int cardR: Math.max(4, Math.min(14, Number(hud.palette.cardRadius) || 9))
+    readonly property int cardR: Math.max(6, Math.min(14, Number(hud.palette.cardRadius) || 10))
 
     // Local disk storage state (synced from ~/.local/share/odak-hud/book via odak-sys.py)
     property bool loaded: false
@@ -26,31 +26,36 @@ Item {
     property var questions: []
     property var notes: []
 
-    // Sub-tab: "questions" | "notes" | "manage"
+    // Top navigation: "questions" | "notes" | "manage"
     property string subTab: "questions"
+    onSubTabChanged: flushDirtyNote()
+
+    // Sidebar accordion & search
+    property string sidebarSearch: ""
+    property var expandedSubjects: ({})
 
     // Questions composer & filters
-    property string filterMode: "all" // "all" | "due" | "starred" | "unsolved" | "solved"
+    property string filterMode: "all" // "all" | "due" | "starred" | "unsolved"
     property string filterSubjectId: ""
+    property string filterTopicId: ""
     property string filterReason: ""
-    property string searchQuery: ""
     property string addSubjectId: ""
     property string addTopicId: ""
     property string addTestId: ""
     property string addFilterMode: "clean_marks"
 
-    // Quick inline add prompts in Questions bar
-    property bool quickTopicOpen: false
+    // Inline prompts
     property bool quickTestOpen: false
     property string spectacleMode: "single" // "single" | "slicer"
 
-    // Offscreen upload / clean / quick-rotate canvas job
+    // Offscreen upload / clean / rotate queue
     property string jobSrcUrl: ""
     property int jobW: 1
     property int jobH: 1
-    property var activeImgJob: null // { type: "upload" | "rotate", ... }
+    property var activeImgJob: null
+    property var _imgJobQueue: []
 
-    // Active question detail/editor overlay
+    // Question editor overlay
     property string selectedQuestionId: ""
     readonly property var selectedQuestion: {
         if (!selectedQuestionId) return null;
@@ -60,16 +65,17 @@ Item {
         return null;
     }
 
-    // Notes state (with nested folders & debounced autosave)
-    property string noteSubjectId: ""
+    // Notes workspace state
     property string activeNoteTopicId: ""
-    property string activeFolderId: "" // "" = root topic note, else folder.id
+    property string activeFolderId: ""
+    property string notesPdfTheme: "dark" // "light" | "dark"
     property bool noteDirty: false
     property bool noteSaving: false
     property string lastSavedClock: ""
     property string folderPromptMode: "" // "" | "addRoot" | "addChild" | "rename"
     property string folderPromptTargetId: ""
     property bool suppressNoteEditorSignal: false
+    property bool noteImgTargetIsFolder: false
 
     // Image lightbox overlay
     property string previewImageUrl: ""
@@ -79,7 +85,13 @@ Item {
     property string manageTopicId: ""
     property string newSubjectColor: BookImageProc.SUBJECT_COLORS[0]
 
-    // Computed lists & helpers
+    // Sequential backend queue (eliminates concurrent book.json races)
+    property var _cmdQueue: []
+    property bool _cmdRunning: false
+
+    // ============================================================
+    // HELPERS & LOOKUPS
+    // ============================================================
     function subjectById(sid) {
         var k = String(sid || "");
         for (var i = 0; i < subjects.length; i++) {
@@ -131,6 +143,75 @@ Item {
         return null;
     }
 
+    function countQuestionsForSubject(sid) {
+        var k = String(sid || "");
+        var c = 0;
+        for (var i = 0; i < questions.length; i++) if (String(questions[i].subjectId) === k) c++;
+        return c;
+    }
+
+    function countQuestionsForTopic(tid) {
+        var k = String(tid || "");
+        var c = 0;
+        for (var i = 0; i < questions.length; i++) if (String(questions[i].topicId) === k) c++;
+        return c;
+    }
+
+    function folderListHasContent(folders) {
+        if (!folders) return false;
+        for (var i = 0; i < folders.length; i++) {
+            var f = folders[i];
+            if (String(f.content || "").trim().length > 0 || (f.images && f.images.length > 0) || folderListHasContent(f.children)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function topicHasNote(tid) {
+        var n = noteForTopic(tid);
+        if (!n) return false;
+        return String(n.content || "").trim().length > 0 || (n.images && n.images.length > 0) || folderListHasContent(n.folders);
+    }
+
+    function countNotesForSubject(sid) {
+        var k = String(sid || "");
+        var c = 0;
+        for (var i = 0; i < topics.length; i++) {
+            if (String(topics[i].subjectId) === k && topicHasNote(topics[i].id)) c++;
+        }
+        return c;
+    }
+
+    function isSubjectExpanded(sid) {
+        var k = String(sid || "");
+        if (String(sidebarSearch || "").trim().length > 0) return true;
+        if (expandedSubjects[k] !== undefined) return Boolean(expandedSubjects[k]);
+        if (subTab === "questions" && filterSubjectId === k) return true;
+        if (subTab === "notes" && activeNoteTopicId) {
+            var t = topicById(activeNoteTopicId);
+            if (t && String(t.subjectId) === k) return true;
+        }
+        if (subTab === "questions") return countQuestionsForSubject(k) > 0;
+        return countNotesForSubject(k) > 0;
+    }
+
+    function toggleSubjectExpand(sid) {
+        var k = String(sid || "");
+        var next = {};
+        for (var key in expandedSubjects) next[key] = expandedSubjects[key];
+        next[k] = !isSubjectExpanded(k);
+        expandedSubjects = next;
+    }
+
+    function expandSubject(sid) {
+        var k = String(sid || "");
+        var next = {};
+        for (var key in expandedSubjects) next[key] = expandedSubjects[key];
+        next[k] = true;
+        expandedSubjects = next;
+    }
+
     function findFolderInTree(folders, fid) {
         var k = String(fid || "");
         if (!k || !folders) return null;
@@ -162,7 +243,7 @@ Item {
         var out = [];
         for (var i = 0; i < folders.length; i++) {
             var f = folders[i];
-            var copy = {
+            out.push({
                 id: f.id,
                 name: f.name,
                 content: (String(f.id) === String(fid)) ? newContent : f.content,
@@ -170,20 +251,20 @@ Item {
                 children: cloneAndPatchFolderContent(f.children || [], fid, newContent),
                 createdAt: f.createdAt || 0,
                 updatedAt: (String(f.id) === String(fid)) ? Date.now() : (f.updatedAt || 0)
-            };
-            out.push(copy);
+            });
         }
         return out;
     }
 
     function ensureSelections() {
+        if (filterSubjectId && !subjectById(filterSubjectId)) filterSubjectId = "";
+        if (filterTopicId && !topicById(filterTopicId)) filterTopicId = "";
+
         if (subjects.length > 0) {
             if (!addSubjectId || !subjectById(addSubjectId)) addSubjectId = String(subjects[0].id);
-            if (!noteSubjectId || !subjectById(noteSubjectId)) noteSubjectId = String(subjects[0].id);
             if (!manageSubjectId || !subjectById(manageSubjectId)) manageSubjectId = String(subjects[0].id);
         } else {
             addSubjectId = "";
-            noteSubjectId = "";
             manageSubjectId = "";
         }
 
@@ -205,16 +286,13 @@ Item {
         }
         if (!okTst) addTestId = "";
 
-        var noteTops = topicsForSubject(noteSubjectId);
-        if (noteTops.length > 0) {
-            var okNote = false;
-            for (var j = 0; j < noteTops.length; j++) {
-                if (String(noteTops[j].id) === activeNoteTopicId) { okNote = true; break; }
+        if (!activeNoteTopicId || !topicById(activeNoteTopicId)) {
+            if (topics.length > 0) {
+                selectNoteTarget(String(topics[0].id), "");
+            } else {
+                activeNoteTopicId = "";
+                activeFolderId = "";
             }
-            if (!okNote) selectNoteTarget(String(noteTops[0].id), "");
-        } else {
-            activeNoteTopicId = "";
-            activeFolderId = "";
         }
 
         var mTops = topicsForSubject(manageSubjectId);
@@ -232,7 +310,7 @@ Item {
     function flushDirtyNote() {
         if (noteDirty && activeNoteTopicId) {
             noteAutosaveTimer.stop();
-            saveCurrentNote(true);
+            saveNotePayload(true, false);
         }
     }
 
@@ -242,18 +320,19 @@ Item {
         }
         activeNoteTopicId = String(tid || "");
         activeFolderId = String(fid || "");
+        var tObj = topicById(activeNoteTopicId);
+        if (tObj) expandSubject(String(tObj.subjectId));
+
         var n = noteForTopic(activeNoteTopicId);
-        var desired = "";
-        if (n) {
-            if (activeFolderId) {
-                var fld = findFolderInTree(n.folders || [], activeFolderId);
-                if (fld) desired = String(fld.content || "");
-                else activeFolderId = "";
-            }
-            if (!activeFolderId) desired = String(n.content || "");
-        }
         suppressNoteEditorSignal = true;
-        noteEditor.text = desired;
+        mainNoteEditor.text = n ? String(n.content || "") : "";
+        if (activeFolderId && n) {
+            var fld = findFolderInTree(n.folders || [], activeFolderId);
+            if (fld) folderNoteEditor.text = String(fld.content || "");
+            else { activeFolderId = ""; folderNoteEditor.text = ""; }
+        } else {
+            folderNoteEditor.text = "";
+        }
         suppressNoteEditorSignal = false;
         noteDirty = false;
     }
@@ -274,14 +353,35 @@ Item {
         return hh + ":" + mm;
     }
 
-    readonly property var subjectFilterModel: {
-        var arr = [{ id: "", name: isEn ? "All Subjects" : "Tüm Dersler" }];
-        for (var i = 0; i < subjects.length; i++) arr.push(subjects[i]);
-        return arr;
+    // Sidebar flattened accordion items
+    readonly property var sidebarRows: {
+        var q = String(sidebarSearch || "").trim().toLowerCase();
+        var out = [];
+        for (var i = 0; i < subjects.length; i++) {
+            var s = subjects[i];
+            var subMatch = !q || String(s.name || "").toLowerCase().indexOf(q) >= 0;
+            var allTops = topicsForSubject(s.id);
+            var matchedTops = [];
+            for (var j = 0; j < allTops.length; j++) {
+                var t = allTops[j];
+                if (!q || subMatch || String(t.name || "").toLowerCase().indexOf(q) >= 0) {
+                    matchedTops.push(t);
+                }
+            }
+            if (q && !subMatch && matchedTops.length === 0) continue;
+            var open = isSubjectExpanded(s.id);
+            out.push({ kind: "subject", subject: s, open: open });
+            if (open) {
+                for (var k = 0; k < matchedTops.length; k++) {
+                    out.push({ kind: "topic", subject: s, topic: matchedTops[k] });
+                }
+            }
+        }
+        return out;
     }
 
     readonly property var reasonFilterModel: {
-        var arr = [{ val: "", label: isEn ? "All Reasons" : "Tüm Hata Sebepleri" }];
+        var arr = [{ val: "", label: isEn ? "Mistake Reason: All" : "Hata Sebebi: Tümü" }];
         for (var i = 0; i < BookImageProc.ERROR_REASONS.length; i++) {
             arr.push({ val: BookImageProc.ERROR_REASONS[i], label: BookImageProc.ERROR_REASONS[i] });
         }
@@ -290,23 +390,20 @@ Item {
 
     readonly property var addTopicsModel: topicsForSubject(addSubjectId)
     readonly property var addTestsModel: {
-        var arr = [{ id: "", name: isEn ? "No Test" : "Test Seçilmedi" }];
+        var arr = [{ id: "", name: isEn ? "No test specified" : "Test belirtilmedi" }];
         var list = testsForTopic(addTopicId);
         for (var i = 0; i < list.length; i++) arr.push(list[i]);
         return arr;
     }
-    readonly property var noteTopicsModel: topicsForSubject(noteSubjectId)
     readonly property var manageTopicsModel: topicsForSubject(manageSubjectId)
     readonly property var manageTestsModel: testsForTopic(manageTopicId)
 
+    readonly property var activeNoteTopicObj: topicById(activeNoteTopicId)
+    readonly property var activeNoteSubjectObj: activeNoteTopicObj ? subjectById(activeNoteTopicObj.subjectId) : null
     readonly property var activeNoteObj: noteForTopic(activeNoteTopicId)
+    readonly property var activeNoteImages: (activeNoteObj && activeNoteObj.images) ? activeNoteObj.images : []
     readonly property var activeFoldersFlat: flattenFolders(activeNoteObj ? (activeNoteObj.folders || []) : [], 0)
     readonly property var activeFolderObj: (activeNoteObj && activeFolderId) ? findFolderInTree(activeNoteObj.folders || [], activeFolderId) : null
-    readonly property var activeDisplayedImages: {
-        if (activeFolderObj && activeFolderObj.images) return activeFolderObj.images;
-        if (activeNoteObj && activeNoteObj.images) return activeNoteObj.images;
-        return [];
-    }
 
     readonly property int solvedCount: {
         var c = 0;
@@ -325,43 +422,51 @@ Item {
 
     readonly property int nonEmptyNotesCount: {
         var c = 0;
-        for (var i = 0; i < notes.length; i++) {
-            var n = notes[i];
-            if (String(n.content || "").trim().length > 0 || (n.images && n.images.length > 0) || (n.folders && n.folders.length > 0)) c++;
+        for (var i = 0; i < topics.length; i++) {
+            if (topicHasNote(topics[i].id)) c++;
         }
         return c;
     }
 
     readonly property var filteredQuestions: {
-        var qTxt = String(searchQuery || "").trim().toLowerCase();
         var nowMs = Date.now();
         var out = [];
         for (var i = 0; i < questions.length; i++) {
             var item = questions[i];
             if (!item) continue;
             if (filterSubjectId && String(item.subjectId) !== filterSubjectId) continue;
+            if (filterTopicId && String(item.topicId) !== filterTopicId) continue;
             if (filterReason && String(item.reason || "") !== filterReason) continue;
             if (filterMode === "due" && (item.solved || Number(item.nextReviewAt || 0) > nowMs)) continue;
             if (filterMode === "starred" && !item.starred) continue;
             if (filterMode === "unsolved" && item.solved) continue;
-            if (filterMode === "solved" && !item.solved) continue;
-            if (qTxt) {
-                var sub = subjectById(item.subjectId);
-                var top = topicById(item.topicId);
-                var tst = testById(item.testId);
-                var hay = [
-                    sub ? sub.name : "",
-                    top ? top.name : "",
-                    tst ? tst.name : "",
-                    item.answer || "",
-                    item.reason || "",
-                    item.note || ""
-                ].join(" ").toLowerCase();
-                if (hay.indexOf(qTxt) < 0) continue;
-            }
             out.push(item);
         }
         return out;
+    }
+
+    // Grouped by subject + topic just like App.tsx
+    readonly property var questionGroups: {
+        var groups = [];
+        var mapIdx = {};
+        for (var i = 0; i < filteredQuestions.length; i++) {
+            var q = filteredQuestions[i];
+            var key = String(q.subjectId || "") + ":" + String(q.topicId || "");
+            if (mapIdx[key] === undefined) {
+                var sub = subjectById(q.subjectId);
+                var top = topicById(q.topicId);
+                mapIdx[key] = groups.length;
+                groups.push({
+                    key: key,
+                    subjectName: sub ? String(sub.name) : (isEn ? "General" : "Genel"),
+                    subjectColor: sub && sub.color ? String(sub.color) : String(hud.palette.accent),
+                    topicName: top ? String(top.name) : (isEn ? "Topic" : "Konu"),
+                    items: []
+                });
+            }
+            groups[mapIdx[key]].items.push(q);
+        }
+        return groups;
     }
 
     function applyBookState(res) {
@@ -378,28 +483,22 @@ Item {
         ensureSelections();
         if (activeNoteTopicId && !noteDirty) {
             var n = noteForTopic(activeNoteTopicId);
-            var desired = "";
-            if (n) {
-                if (activeFolderId) {
-                    var fld = findFolderInTree(n.folders || [], activeFolderId);
-                    if (fld) desired = String(fld.content || "");
-                    else activeFolderId = "";
-                }
-                if (!activeFolderId) desired = String(n.content || "");
+            var desiredMain = n ? String(n.content || "") : "";
+            var desiredFolder = "";
+            if (activeFolderId && n) {
+                var fld = findFolderInTree(n.folders || [], activeFolderId);
+                if (fld) desiredFolder = String(fld.content || "");
+                else activeFolderId = "";
             }
-            if (noteEditor.text !== desired) {
-                suppressNoteEditorSignal = true;
-                noteEditor.text = desired;
-                suppressNoteEditorSignal = false;
-            }
+            suppressNoteEditorSignal = true;
+            if (mainNoteEditor.text !== desiredMain) mainNoteEditor.text = desiredMain;
+            if (folderNoteEditor.text !== desiredFolder) folderNoteEditor.text = desiredFolder;
+            suppressNoteEditorSignal = false;
         }
         if (selectedQuestionId && !selectedQuestion) {
             selectedQuestionId = "";
         }
     }
-
-    property var _cmdQueue: []
-    property bool _cmdRunning: false
 
     function runBook(args, busyLabel) {
         if (!bookExec.available) {
@@ -436,43 +535,49 @@ Item {
         bookExec.run(next.args);
     }
 
-    function saveCurrentNote(silent) {
+    function saveNotePayload(silent, showSavedToast) {
         if (!activeNoteTopicId) return;
         var n = noteForTopic(activeNoteTopicId);
-        var payload;
+        var foldersPayload = (n && n.folders) ? n.folders : [];
         if (activeFolderId && n) {
-            var updatedFolders = cloneAndPatchFolderContent(n.folders || [], activeFolderId, noteEditor.text);
-            payload = JSON.stringify({ content: String(n.content || ""), folders: updatedFolders });
-        } else if (n && n.folders && n.folders.length > 0) {
-            payload = JSON.stringify({ content: noteEditor.text, folders: n.folders });
-        } else {
-            payload = noteEditor.text;
+            foldersPayload = cloneAndPatchFolderContent(foldersPayload, activeFolderId, folderNoteEditor.text);
         }
+        var payload = JSON.stringify({ content: mainNoteEditor.text, folders: foldersPayload });
         noteSaving = true;
         runBook(["book-save-note", activeNoteTopicId, payload], silent ? "" : (isEn ? "Saving note..." : "Not kaydediliyor..."));
+        if (showSavedToast && hud && hud.showToast) {
+            hud.showToast(isEn ? "Note saved." : "Ders notu kaydedildi.");
+        }
     }
 
-    function startUploadWithFilter(urlStr, sid, tid, testId, fMode) {
+    function queueUploadFiles(urlsList) {
+        if (!urlsList || urlsList.length === 0) return;
+        for (var i = 0; i < urlsList.length; i++) {
+            var u = String(urlsList[i] || "");
+            if (!u) continue;
+            enqueueUploadOrFilter(u, addSubjectId, addTopicId, addTestId, addFilterMode);
+        }
+    }
+
+    function enqueueUploadOrFilter(urlStr, sid, tid, testId, fMode) {
         if (!fMode || fMode === "original") {
             runBook(["book-add-question-file", sid, tid, urlStr, testId || "", "original"], isEn ? "Adding question..." : "Soru ekleniyor...");
             return;
         }
-        if (jobSrcUrl && jobSrcUrl !== urlStr && jobOrigCanvas.isImageLoaded(jobSrcUrl)) {
-            jobOrigCanvas.unloadImage(jobSrcUrl);
-        }
-        jobSrcUrl = urlStr;
-        activeImgJob = {
+        var job = {
             type: "upload",
+            url: urlStr,
             sid: sid,
             tid: tid,
             testId: testId || "",
-            filterMode: fMode,
-            stage: "load"
+            filterMode: fMode
         };
-        if (jobMetaImg.status === Image.Ready && jobOrigCanvas.isImageLoaded(urlStr)) {
-            executeImgJob();
+        if (activeImgJob) {
+            var jq = _imgJobQueue.slice();
+            jq.push(job);
+            _imgJobQueue = jq;
         } else {
-            jobOrigCanvas.loadImage(urlStr);
+            _startImgJob(job);
         }
     }
 
@@ -484,23 +589,44 @@ Item {
             runBook(["book-rotate-question", String(q.id)], "");
             return;
         }
-        if (jobSrcUrl && jobSrcUrl !== src && jobOrigCanvas.isImageLoaded(jobSrcUrl)) {
-            jobOrigCanvas.unloadImage(jobSrcUrl);
-        }
-        jobSrcUrl = src;
-        activeImgJob = {
+        var job = {
             type: "rotate",
+            url: src,
             qid: String(q.id),
             filterMode: String(q.filterMode || "clean_marks"),
             strength: Number(q.cleanStrength !== undefined ? q.cleanStrength : 65),
-            rmHi: q.removeHighlighter !== false,
-            stage: "load"
+            rmHi: q.removeHighlighter !== false
         };
-        if (jobMetaImg.status === Image.Ready && jobOrigCanvas.isImageLoaded(src)) {
+        if (activeImgJob) {
+            var jq = _imgJobQueue.slice();
+            jq.push(job);
+            _imgJobQueue = jq;
+        } else {
+            _startImgJob(job);
+        }
+    }
+
+    function _startImgJob(job) {
+        var u = job.url;
+        if (jobSrcUrl && jobSrcUrl !== u && jobOrigCanvas.isImageLoaded(jobSrcUrl)) {
+            jobOrigCanvas.unloadImage(jobSrcUrl);
+        }
+        jobSrcUrl = u;
+        job.stage = "load";
+        activeImgJob = job;
+        if (jobMetaImg.status === Image.Ready && jobOrigCanvas.isImageLoaded(u)) {
             executeImgJob();
         } else {
-            jobOrigCanvas.loadImage(src);
+            jobOrigCanvas.loadImage(u);
         }
+    }
+
+    function _pumpImgJobQueue() {
+        if (activeImgJob || _imgJobQueue.length === 0) return;
+        var jq = _imgJobQueue.slice();
+        var next = jq.shift();
+        _imgJobQueue = jq;
+        _startImgJob(next);
     }
 
     function executeImgJob() {
@@ -512,7 +638,6 @@ Item {
         var sc = Math.min(1, maxDim / Math.max(natW, natH));
         var tw = Math.max(1, Math.round(natW * sc));
         var th = Math.max(1, Math.round(natH * sc));
-
         if (activeImgJob.type === "rotate") {
             jobW = th;
             jobH = tw;
@@ -539,7 +664,7 @@ Item {
         repeat: false
         onTriggered: {
             if (root.noteDirty && root.activeNoteTopicId) {
-                root.saveCurrentNote(true);
+                root.saveNotePayload(true, false);
             }
         }
     }
@@ -633,6 +758,7 @@ Item {
                         job.procPath
                     ], isEn ? "Cleaning & saving question..." : "Kağıt temizlenip kaydediliyor...");
                 }
+                root._pumpImgJobQueue();
             }
         }
     }
@@ -657,10 +783,7 @@ Item {
         var raw = String(stdout || "").trim();
         var res = Format.safeJsonParse(raw, null);
         if (!res) {
-            root.showStatus(
-                isEn ? "Local book command failed." : "Yerel kitap komutu yanıt vermedi.",
-                true
-            );
+            root.showStatus(isEn ? "Local book command failed." : "Yerel kitap komutu yanıt vermedi.", true);
             return;
         }
         if (!res.ok) {
@@ -673,7 +796,7 @@ Item {
             if (root.spectacleMode === "slicer") {
                 slicerOverlay.loadPageUrl(capUrl);
             } else {
-                root.startUploadWithFilter(capUrl, root.addSubjectId, root.addTopicId, root.addTestId, root.addFilterMode);
+                root.enqueueUploadOrFilter(capUrl, root.addSubjectId, root.addTopicId, root.addTestId, root.addFilterMode);
             }
             return;
         }
@@ -691,16 +814,13 @@ Item {
             return;
         }
 
-        // State-updating commands
         root.applyBookState(res);
 
         if (command.indexOf("'book-import-json'") >= 0) {
             var iq = Number(res.importedQuestions) || 0;
             var ino = Number(res.importedNotes) || 0;
             root.showStatus(
-                isEn
-                    ? ("Imported " + iq + " questions, " + ino + " notes")
-                    : (iq + " soru, " + ino + " not içe aktarıldı"),
+                isEn ? ("Imported " + iq + " questions, " + ino + " notes") : (iq + " soru, " + ino + " not içe aktarıldı"),
                 false
             );
         } else if (command.indexOf("'book-save-note'") >= 0) {
@@ -710,9 +830,9 @@ Item {
             var ad = Number(res.addedCount) || 0;
             root.showStatus(ad + (isEn ? " demo questions loaded" : " örnek soru yüklendi"), false);
         } else if (command.indexOf("'book-add-question-") >= 0) {
-            root.showStatus(isEn ? "Question added to local book" : "Soru yerel kitaba eklendi", false);
+            root.showStatus(isEn ? "Question added" : "Soru kitaba eklendi", false);
         } else if (command.indexOf("'book-add-note-image'") >= 0 || command.indexOf("'book-add-folder-image'") >= 0) {
-            root.showStatus(isEn ? "Image attached to note" : "Görsel nota eklendi", false);
+            root.showStatus(isEn ? "Image attached" : "Görsel eklendi", false);
         } else if (command.indexOf("'book-add-folder'") >= 0 && res.addedFolderId) {
             root.selectNoteTarget(root.activeNoteTopicId, String(res.addedFolderId));
         } else if (command.indexOf("'book-delete-question'") >= 0) {
@@ -724,11 +844,14 @@ Item {
     // Native File Dialogs
     Dialogs.FileDialog {
         id: questionFileDialog
-        title: isEn ? "Select Question Image" : "Soru Görseli Seç"
+        title: isEn ? "Select Question Image(s)" : "Soru Görseli Seç"
+        fileMode: Dialogs.FileDialog.OpenFiles
         nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)", "All files (*)"]
         onAccepted: {
-            if (selectedFile && selectedFile.toString().length > 0) {
-                root.startUploadWithFilter(selectedFile.toString(), root.addSubjectId, root.addTopicId, root.addTestId, root.addFilterMode);
+            if (selectedFiles && selectedFiles.length > 0) {
+                root.queueUploadFiles(selectedFiles);
+            } else if (selectedFile && selectedFile.toString().length > 0) {
+                root.queueUploadFiles([selectedFile.toString()]);
             }
         }
     }
@@ -739,7 +862,7 @@ Item {
         nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)", "All files (*)"]
         onAccepted: {
             if (selectedFile && selectedFile.toString().length > 0 && root.activeNoteTopicId) {
-                if (root.activeFolderId) {
+                if (root.noteImgTargetIsFolder && root.activeFolderId) {
                     root.runBook(["book-add-folder-image", root.activeNoteTopicId, root.activeFolderId, selectedFile.toString()], isEn ? "Attaching image..." : "Görsel ekleniyor...");
                 } else {
                     root.runBook(["book-add-note-image", root.activeNoteTopicId, selectedFile.toString()], isEn ? "Attaching image..." : "Görsel ekleniyor...");
@@ -750,7 +873,7 @@ Item {
 
     Dialogs.FileDialog {
         id: importJsonDialog
-        title: isEn ? "Import HTML Book Backup (.json)" : "HTML Kitap Yedeğini İçe Aktar (.json)"
+        title: isEn ? "Import Backup (.json)" : "Yedeği İçe Aktar (.json)"
         nameFilters: ["JSON Backup (*.json)", "All files (*)"]
         onAccepted: {
             if (selectedFile && selectedFile.toString().length > 0) {
@@ -759,91 +882,143 @@ Item {
         }
     }
 
+    // ============================================================
+    // ROOT VERTICAL LAYOUT: TOPBAR + WORKSPACE SPLIT
+    // ============================================================
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 8
+        spacing: 0
 
-        // Top Header & Sub-tabs
-        RowLayout {
+        // TOPBAR (1-to-1 TopBar.tsx)
+        Rectangle {
             Layout.fillWidth: true
-            spacing: 6
-
-            ColumnLayout {
-                spacing: 1
-                Text {
-                    text: isEn ? "MISTAKE BOOK & NOTES" : "YANLIŞ SORULAR KİTABIM"
-                    color: hud.palette.textPrimary
-                    font.pixelSize: hud.fs(13)
-                    font.bold: true
-                    font.letterSpacing: 0.8
-                }
-                Text {
-                    text: root.questions.length + (isEn ? " Q · " : " soru · ") + root.dueCount + (isEn ? " due · " : " tekrar · ") + root.solvedCount + (isEn ? " solved" : " çözüldü")
-                    color: hud.palette.textMuted
-                    font.pixelSize: hud.fs(10)
-                    font.family: hud.palette.fontMono || "monospace"
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-
-            Repeater {
-                model: [
-                    { id: "questions", tr: "Sorular",  en: "Questions" },
-                    { id: "notes",     tr: "Notlar",   en: "Notes" },
-                    { id: "manage",    tr: "Yönetim",  en: "Manage" }
-                ]
-                delegate: Rectangle {
-                    required property var modelData
-                    readonly property bool active: root.subTab === modelData.id
-                    height: 28
-                    width: tabLbl.implicitWidth + 18
-                    radius: 7
-                    color: active ? hud.palette.accent : hud.palette.buttonBg
-                    border.width: 1
-                    border.color: active ? hud.palette.accent : hud.palette.cardBorder
-                    Text {
-                        id: tabLbl
-                        anchors.centerIn: parent
-                        text: root.isEn ? modelData.en : modelData.tr
-                        color: active ? hud.palette.onAccent : hud.palette.textSecondary
-                        font.pixelSize: hud.fs(11)
-                        font.bold: true
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.subTab = modelData.id
-                    }
-                }
-            }
+            Layout.preferredHeight: 48
+            color: Theme.rgba(hud.palette.cardBg, 0.72)
 
             Rectangle {
-                width: 28; height: 28; radius: 7
-                color: hud.palette.buttonBg
-                border.width: 1; border.color: hud.palette.cardBorder
-                Text { anchors.centerIn: parent; text: "↻"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(14); font.bold: true }
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                height: 1; color: hud.palette.cardBorder
+            }
+
+            // Left Wordmark
+            Text {
+                anchors.left: parent.left; anchors.leftMargin: 16; anchors.verticalCenter: parent.verticalCenter
+                text: isEn ? "Wrong Questions" : "Yanlış Sorular"
+                color: hud.palette.textPrimary
+                font.pixelSize: hud.fs(15)
+                font.bold: true
                 MouseArea {
                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                    onClicked: root.runBook(["book-load"], "")
+                    onClicked: root.subTab = "questions"
+                }
+            }
+
+            // Center Segmented Pill Navigation (Sorular | Ders Notları)
+            Rectangle {
+                anchors.centerIn: parent
+                height: 32
+                width: navRow.implicitWidth + 6
+                radius: 8
+                color: hud.palette.rowAlt
+                border.width: 1; border.color: hud.palette.cardBorder
+
+                Row {
+                    id: navRow
+                    anchors.centerIn: parent
+                    spacing: 2
+
+                    Repeater {
+                        model: [
+                            { id: "questions", tr: "Sorular",      en: "Questions" },
+                            { id: "notes",     tr: "Ders Notları", en: "Study Notes" }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property bool active: root.subTab === modelData.id
+                            height: 26
+                            width: navLbl.implicitWidth + 22
+                            radius: 6
+                            color: active ? hud.palette.buttonBg : "transparent"
+                            border.width: active ? 1 : 0
+                            border.color: active ? hud.palette.cardBorder : "transparent"
+                            Text {
+                                id: navLbl; anchors.centerIn: parent
+                                text: root.isEn ? modelData.en : modelData.tr
+                                color: active ? hud.palette.textPrimary : hud.palette.textMuted
+                                font.pixelSize: hud.fs(11); font.bold: active
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: root.subTab = modelData.id
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right Action Cluster (Refresh, Settings/Manage, Divider, PDF Oluştur)
+            Row {
+                anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                Rectangle {
+                    width: 30; height: 30; radius: 7
+                    color: rfrMouse.containsMouse ? hud.palette.buttonBg : "transparent"
+                    Text { anchors.centerIn: parent; text: "↻"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(14); font.bold: true }
+                    MouseArea {
+                        id: rfrMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: root.runBook(["book-load"], "")
+                    }
+                }
+
+                Rectangle {
+                    width: 30; height: 30; radius: 7
+                    color: root.subTab === "manage" ? Theme.rgba(hud.palette.accent, 0.22) : (setMouse.containsMouse ? hud.palette.buttonBg : "transparent")
+                    border.width: root.subTab === "manage" ? 1 : 0; border.color: hud.palette.accent
+                    Text {
+                        anchors.centerIn: parent; text: "⚙"
+                        color: root.subTab === "manage" ? hud.palette.accent : hud.palette.textSecondary
+                        font.pixelSize: hud.fs(14)
+                    }
+                    MouseArea {
+                        id: setMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: root.subTab = (root.subTab === "manage" ? "questions" : "manage")
+                    }
+                }
+
+                Rectangle { width: 1; height: 18; anchors.verticalCenter: parent.verticalCenter; color: hud.palette.cardBorder }
+
+                Rectangle {
+                    height: 30; width: topPdfLbl.implicitWidth + 22; radius: 7
+                    color: hud.palette.textPrimary
+                    Text {
+                        id: topPdfLbl; anchors.centerIn: parent
+                        text: isEn ? "📄 Create PDF" : "📄 PDF Oluştur"
+                        color: hud.palette.cardBg
+                        font.pixelSize: hud.fs(11); font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: pdfOverlay.openForMode(
+                            root.subTab === "notes" ? "notes" : "questions",
+                            root.subTab === "notes"
+                                ? (root.activeNoteTopicId ? ("top:" + root.activeNoteTopicId) : "all")
+                                : (root.filterTopicId ? ("top:" + root.filterTopicId) : (root.filterSubjectId ? ("sub:" + root.filterSubjectId) : "all"))
+                        )
+                    }
                 }
             }
         }
 
-        // Subtle inline status bar
+        // Subtle inline status bar (when busy or feedback)
         Rectangle {
             visible: root.statusMsg.length > 0 || root.busy
             Layout.fillWidth: true
-            height: 24
-            radius: 6
+            Layout.preferredHeight: 24
             color: root.statusIsError ? Qt.rgba(0.95, 0.25, 0.25, 0.18) : Theme.rgba(hud.palette.accent, 0.14)
-            border.width: 1
-            border.color: root.statusIsError ? "#EF4444" : Theme.rgba(hud.palette.accent, 0.40)
+            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: root.statusIsError ? "#EF4444" : Theme.rgba(hud.palette.accent, 0.35) }
             Text {
-                anchors.left: parent.left; anchors.right: parent.right
-                anchors.leftMargin: 10; anchors.rightMargin: 10
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left; anchors.right: parent.right; anchors.leftMargin: 16; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter
                 text: root.statusMsg.length > 0 ? root.statusMsg : (isEn ? "Working..." : "İşleniyor...")
                 color: root.statusIsError ? "#F87171" : hud.palette.accent
                 font.pixelSize: hud.fs(10); font.bold: true; elide: Text.ElideMiddle
@@ -851,935 +1026,925 @@ Item {
         }
 
         // ============================================================
-        // SUB-TAB 1: YANLIŞ SORULAR
+        // MAIN WORKSPACE: LEFT SIDEBAR + RIGHT CONTENT
         // ============================================================
-        ColumnLayout {
-            visible: root.subTab === "questions"
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 7
+            spacing: 0
 
-            // Quick Add Bar (Subject + Topic + +Topic + Test + +Test + FilterMode + Actions)
+            // PERSISTENT LEFT ACCORDION SIDEBAR (Sidebar.tsx 1-to-1)
             Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: addComposerCol.implicitHeight + 12
-                radius: root.cardR
-                color: hud.palette.rowAlt
-                border.width: 1
-                border.color: hud.palette.cardBorder
+                visible: root.subTab !== "manage"
+                Layout.fillHeight: true
+                Layout.preferredWidth: 246
+                Layout.minimumWidth: 210
+                color: Theme.rgba(hud.palette.cardBg, 0.45)
+
+                Rectangle {
+                    anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right
+                    width: 1; color: hud.palette.cardBorder
+                }
 
                 ColumnLayout {
-                    id: addComposerCol
-                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                    anchors.margins: 6
-                    spacing: 6
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 8
 
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 5
-
-                        QQC2.ComboBox {
-                            width: 118; height: 28
-                            model: root.subjects; textRole: "name"
-                            currentIndex: {
-                                for (var i = 0; i < root.subjects.length; i++) if (String(root.subjects[i].id) === root.addSubjectId) return i;
-                                return 0;
-                            }
-                            onActivated: function(idx) {
-                                if (root.subjects[idx]) {
-                                    root.addSubjectId = String(root.subjects[idx].id);
-                                    root.ensureSelections();
-                                }
-                            }
-                        }
-
-                        Row {
-                            spacing: 2
-                            QQC2.ComboBox {
-                                width: 126; height: 28
-                                model: root.addTopicsModel; textRole: "name"
-                                currentIndex: {
-                                    for (var i = 0; i < root.addTopicsModel.length; i++) if (String(root.addTopicsModel[i].id) === root.addTopicId) return i;
-                                    return 0;
-                                }
-                                onActivated: function(idx) {
-                                    if (root.addTopicsModel[idx]) {
-                                        root.addTopicId = String(root.addTopicsModel[idx].id);
-                                        root.addTestId = "";
-                                    }
-                                }
-                            }
-                            Rectangle {
-                                width: 24; height: 28; radius: 5
-                                color: root.quickTopicOpen ? hud.palette.accent : hud.palette.buttonBg
-                                border.width: 1; border.color: hud.palette.cardBorder
-                                Text { anchors.centerIn: parent; text: "+"; color: root.quickTopicOpen ? hud.palette.onAccent : hud.palette.textPrimary; font.pixelSize: hud.fs(13); font.bold: true }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.quickTopicOpen = !root.quickTopicOpen;
-                                        root.quickTestOpen = false;
-                                        if (root.quickTopicOpen) quickTopicInput.forceActiveFocus();
-                                    }
-                                }
-                            }
-                        }
-
-                        Row {
-                            spacing: 2
-                            QQC2.ComboBox {
-                                width: 108; height: 28
-                                model: root.addTestsModel; textRole: "name"
-                                currentIndex: {
-                                    for (var i = 0; i < root.addTestsModel.length; i++) if (String(root.addTestsModel[i].id) === root.addTestId) return i;
-                                    return 0;
-                                }
-                                onActivated: function(idx) {
-                                    if (root.addTestsModel[idx]) root.addTestId = String(root.addTestsModel[idx].id);
-                                }
-                            }
-                            Rectangle {
-                                width: 24; height: 28; radius: 5
-                                color: root.quickTestOpen ? hud.palette.accent : hud.palette.buttonBg
-                                border.width: 1; border.color: hud.palette.cardBorder
-                                Text { anchors.centerIn: parent; text: "+"; color: root.quickTestOpen ? hud.palette.onAccent : hud.palette.textPrimary; font.pixelSize: hud.fs(13); font.bold: true }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.quickTestOpen = !root.quickTestOpen;
-                                        root.quickTopicOpen = false;
-                                        if (root.quickTestOpen) quickTestInput.forceActiveFocus();
-                                    }
-                                }
-                            }
-                        }
-
-                        QQC2.ComboBox {
-                            width: 142; height: 28
-                            model: BookImageProc.FILTER_MODES
-                            textRole: root.isEn ? "en" : "tr"
-                            currentIndex: {
-                                for (var i = 0; i < BookImageProc.FILTER_MODES.length; i++) if (BookImageProc.FILTER_MODES[i].id === root.addFilterMode) return i;
-                                return 0;
-                            }
-                            onActivated: function(idx) {
-                                if (BookImageProc.FILTER_MODES[idx]) root.addFilterMode = BookImageProc.FILTER_MODES[idx].id;
-                            }
-                        }
-
-                        Rectangle {
-                            height: 28; width: specLbl.implicitWidth + 14; radius: 6
-                            color: hud.palette.accent
-                            Text { id: specLbl; anchors.centerIn: parent; text: isEn ? "📷 Spectacle" : "📷 Ekran Yakala"; color: hud.palette.onAccent; font.pixelSize: hud.fs(10); font.bold: true }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (root.addFilterMode === "original") {
-                                        root.runBook(["book-add-question-spectacle", root.addSubjectId, root.addTopicId, root.addTestId, "original"], isEn ? "Select a region with Spectacle..." : "Spectacle ile soru alanını seç...");
-                                    } else {
-                                        root.spectacleMode = "single";
-                                        root.runBook(["book-capture-temp"], isEn ? "Select a region with Spectacle..." : "Spectacle ile soru alanını seç...");
-                                    }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            height: 28; width: fileLbl.implicitWidth + 14; radius: 6
-                            color: Theme.rgba(hud.palette.accent, 0.16); border.width: 1; border.color: hud.palette.accent
-                            Text { id: fileLbl; anchors.centerIn: parent; text: isEn ? "+ Image" : "+ Dosyadan"; color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: questionFileDialog.open() }
-                        }
-
-                        Rectangle {
-                            height: 28; width: slcLbl.implicitWidth + 14; radius: 6
-                            color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                            Text { id: slcLbl; anchors.centerIn: parent; text: isEn ? "✂ Slice Page" : "✂ Sayfa Doğra"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(10); font.bold: true }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: slicerOverlay.openWithDefaults()
-                            }
-                        }
-
-                        Rectangle {
-                            height: 28; width: pdfTopLbl.implicitWidth + 14; radius: 6
-                            color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                            Text { id: pdfTopLbl; anchors.centerIn: parent; text: isEn ? "📄 PDF Book" : "📄 PDF Kitap"; color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: pdfOverlay.openForMode("questions", root.filterSubjectId ? ("sub:" + root.filterSubjectId) : "all")
-                            }
-                        }
-                    }
-
-                    // Inline quick Topic creation
+                    // Header ("Dersler ve Konular" / "Not Defteri" + count)
                     RowLayout {
-                        visible: root.quickTopicOpen
                         Layout.fillWidth: true
-                        spacing: 6
-                        QQC2.TextField {
-                            id: quickTopicInput
-                            Layout.fillWidth: true; height: 26
-                            placeholderText: isEn ? "New topic name..." : "Hızlı yeni konu adı..."
-                            color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
-                            background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.accent }
-                            onAccepted: {
-                                if (root.addSubjectId && text.trim().length > 0) {
-                                    root.runBook(["book-add-topic", root.addSubjectId, text.trim()], "");
-                                    text = ""; root.quickTopicOpen = false;
-                                }
-                            }
-                        }
-                        Rectangle {
-                            height: 26; width: qtAddLbl.implicitWidth + 14; radius: 6; color: hud.palette.accent
-                            Text { id: qtAddLbl; anchors.centerIn: parent; text: isEn ? "Add Topic" : "Konu Ekle"; color: hud.palette.onAccent; font.pixelSize: hud.fs(10); font.bold: true }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (root.addSubjectId && quickTopicInput.text.trim().length > 0) {
-                                        root.runBook(["book-add-topic", root.addSubjectId, quickTopicInput.text.trim()], "");
-                                        quickTopicInput.text = ""; root.quickTopicOpen = false;
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Inline quick Test creation
-                    RowLayout {
-                        visible: root.quickTestOpen
-                        Layout.fillWidth: true
-                        spacing: 6
-                        QQC2.TextField {
-                            id: quickTestInput
-                            Layout.fillWidth: true; height: 26
-                            placeholderText: isEn ? "New test/exam name (e.g. Test 1)..." : "Yeni test / deneme adı (Örn: Test 1)..."
-                            color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
-                            background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.accent }
-                            onAccepted: {
-                                if (root.addTopicId && text.trim().length > 0) {
-                                    root.runBook(["book-add-test", root.addTopicId, text.trim()], "");
-                                    text = ""; root.quickTestOpen = false;
-                                }
-                            }
-                        }
-                        Rectangle {
-                            height: 26; width: qtsAddLbl.implicitWidth + 14; radius: 6; color: hud.palette.accent
-                            Text { id: qtsAddLbl; anchors.centerIn: parent; text: isEn ? "Add Test" : "Test Ekle"; color: hud.palette.onAccent; font.pixelSize: hud.fs(10); font.bold: true }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (root.addTopicId && quickTestInput.text.trim().length > 0) {
-                                        root.runBook(["book-add-test", root.addTopicId, quickTestInput.text.trim()], "");
-                                        quickTestInput.text = ""; root.quickTestOpen = false;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Filter chips + Subject filter + Error Reason filter + Search
-            Flow {
-                Layout.fillWidth: true
-                spacing: 5
-
-                Repeater {
-                    model: [
-                        { id: "all",      tr: "Tümü",         en: "All" },
-                        { id: "due",      tr: "Tekrar (" + root.dueCount + ")", en: "Due (" + root.dueCount + ")" },
-                        { id: "starred",  tr: "★ Yıldızlı",   en: "★ Starred" },
-                        { id: "unsolved", tr: "Çözülecek",    en: "Unsolved" },
-                        { id: "solved",   tr: "✓ Çözüldü",    en: "✓ Solved" }
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property bool active: root.filterMode === modelData.id
-                        height: 25
-                        width: fChipLbl.implicitWidth + 14
-                        radius: 6
-                        color: active ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
-                        border.width: 1
-                        border.color: active ? hud.palette.accent : hud.palette.cardBorder
                         Text {
-                            id: fChipLbl; anchors.centerIn: parent
-                            text: root.isEn ? modelData.en : modelData.tr
-                            color: active ? hud.palette.accent : hud.palette.textSecondary
-                            font.pixelSize: hud.fs(10); font.bold: true
+                            text: root.subTab === "questions"
+                                ? (isEn ? "Subjects & Topics" : "Dersler ve Konular")
+                                : (isEn ? "Notebook" : "Not Defteri")
+                            color: hud.palette.textMuted
+                            font.pixelSize: hud.fs(11); font.bold: true
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: root.subTab === "questions"
+                                ? String(root.questions.length)
+                                : (root.nonEmptyNotesCount + (isEn ? " notes" : " not"))
+                            color: hud.palette.textMuted
+                            font.pixelSize: hud.fs(11)
+                            font.family: hud.palette.fontMono || "monospace"
+                        }
+                    }
+
+                    // Search box ("Ders veya konu ara...")
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 32; radius: 7
+                        color: hud.palette.rowAlt
+                        border.width: 1; border.color: sideSearchInput.activeFocus ? hud.palette.accent : hud.palette.cardBorder
+
+                        RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 5
+                            Text { text: "⌕"; color: hud.palette.textMuted; font.pixelSize: hud.fs(13) }
+                            QQC2.TextField {
+                                id: sideSearchInput
+                                Layout.fillWidth: true; height: 30
+                                placeholderText: isEn ? "Search subject or topic..." : "Ders veya konu ara..."
+                                color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
+                                background: Item {}
+                                onTextChanged: root.sidebarSearch = text
+                            }
+                            Text {
+                                visible: root.sidebarSearch.length > 0
+                                text: "×"; color: hud.palette.textMuted; font.pixelSize: hud.fs(13)
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sideSearchInput.text = "" }
+                            }
+                        }
+                    }
+
+                    // "Tüm Sorular" row (only in Questions mode)
+                    Rectangle {
+                        id: allBtnRect
+                        visible: root.subTab === "questions"
+                        Layout.fillWidth: true
+                        height: 30; radius: 7
+                        readonly property bool selAll: !root.filterSubjectId && !root.filterTopicId
+                        color: selAll ? Theme.rgba(hud.palette.accent, 0.20) : (allMouse.containsMouse ? hud.palette.buttonBg : "transparent")
+
+                        RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
+                            Text { text: "☷"; color: allBtnRect.selAll ? hud.palette.accent : hud.palette.textMuted; font.pixelSize: hud.fs(12) }
+                            Text {
+                                text: isEn ? "All Questions" : "Tüm Sorular"
+                                color: allBtnRect.selAll ? hud.palette.accent : hud.palette.textPrimary
+                                font.pixelSize: hud.fs(11); font.bold: allBtnRect.selAll
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: String(root.questions.length)
+                                color: hud.palette.textMuted
+                                font.pixelSize: hud.fs(10); font.family: hud.palette.fontMono || "monospace"
+                            }
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: root.filterMode = modelData.id
+                            id: allMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { root.filterSubjectId = ""; root.filterTopicId = ""; }
                         }
                     }
-                }
 
-                QQC2.ComboBox {
-                    width: 122; height: 25
-                    model: root.subjectFilterModel; textRole: "name"
-                    currentIndex: {
-                        for (var i = 0; i < root.subjectFilterModel.length; i++) if (String(root.subjectFilterModel[i].id) === root.filterSubjectId) return i;
-                        return 0;
-                    }
-                    onActivated: function(idx) {
-                        if (root.subjectFilterModel[idx]) root.filterSubjectId = String(root.subjectFilterModel[idx].id);
-                    }
-                }
-
-                QQC2.ComboBox {
-                    width: 132; height: 25
-                    model: root.reasonFilterModel; textRole: "label"
-                    currentIndex: {
-                        for (var i = 0; i < root.reasonFilterModel.length; i++) if (root.reasonFilterModel[i].val === root.filterReason) return i;
-                        return 0;
-                    }
-                    onActivated: function(idx) {
-                        if (root.reasonFilterModel[idx]) root.filterReason = String(root.reasonFilterModel[idx].val);
-                    }
-                }
-
-                QQC2.TextField {
-                    width: 140; height: 25
-                    placeholderText: isEn ? "Search..." : "Soru/konu/test ara..."
-                    color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
-                    background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
-                    onTextEdited: root.searchQuery = text
-                }
-            }
-
-            // Empty state (with Slice Page + Load Demos buttons)
-            Rectangle {
-                visible: root.filteredQuestions.length === 0
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                radius: root.cardR
-                color: hud.palette.rowAlt
-                border.width: 1
-                border.color: hud.palette.cardBorder
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 10
-                    width: Math.min(parent.width - 40, 420)
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: root.questions.length === 0
-                            ? (isEn ? "No wrong questions yet" : "Henüz yanlış soru eklenmedi")
-                            : (isEn ? "No questions match this filter" : "Bu filtreye uyan soru yok")
-                        color: hud.palette.textPrimary
-                        font.pixelSize: hud.fs(14); font.bold: true
-                    }
-                    Text {
+                    // Accordion Subject & Topic List
+                    ListView {
                         Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        text: root.questions.length === 0
-                            ? (isEn
-                                ? "Capture with Spectacle, slice multiple questions from a page, load sample questions, or import your HTML backup."
-                                : "Spectacle ile soru yakala, tam sayfadan çoklu soru kes, örnek soruları yükle veya HTML yedeğini içe aktar.")
-                            : (isEn ? "Try clearing your search or switching filters." : "Aramayı temizlemeyi veya başka bir filtre seçmeyi dene.")
-                        color: hud.palette.textMuted
-                        font.pixelSize: hud.fs(11)
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 2
+                        model: root.sidebarRows
+                        delegate: Item {
+                            required property var modelData
+                            width: ListView.view.width
+                            height: modelData.kind === "subject" ? 30 : 27
+
+                            // SUBJECT ROW
+                            Rectangle {
+                                id: subjectRowRect
+                                visible: modelData.kind === "subject"
+                                anchors.fill: parent; radius: 7
+                                readonly property var sub: modelData.subject
+                                readonly property bool isSel: root.subTab === "questions" && root.filterSubjectId === String(sub.id) && !root.filterTopicId
+                                readonly property int cnt: root.subTab === "questions" ? root.countQuestionsForSubject(sub.id) : root.countNotesForSubject(sub.id)
+
+                                color: isSel ? Theme.rgba(hud.palette.accent, 0.20) : (sRowMouse.containsMouse ? hud.palette.buttonBg : "transparent")
+
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 4; anchors.rightMargin: 6; spacing: 5
+                                    Text {
+                                        text: modelData.open ? "⌄" : "›"
+                                        color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true
+                                        Layout.preferredWidth: 14; horizontalAlignment: Text.AlignHCenter
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.toggleSubjectExpand(sub.id)
+                                        }
+                                    }
+                                    Rectangle { width: 7; height: 7; radius: 3.5; color: sub.color || hud.palette.accent }
+                                    Text {
+                                        text: String(sub.name || "")
+                                        color: isSel ? hud.palette.accent : hud.palette.textPrimary
+                                        font.pixelSize: hud.fs(11); font.bold: isSel
+                                        Layout.fillWidth: true; elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        visible: cnt > 0
+                                        text: String(cnt)
+                                        color: hud.palette.textMuted
+                                        font.pixelSize: hud.fs(10); font.family: hud.palette.fontMono || "monospace"
+                                    }
+                                    Text {
+                                        visible: root.subTab === "questions" && sRowMouse.containsMouse
+                                        text: "×"; color: "#F87171"; font.pixelSize: hud.fs(12); font.bold: true
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.runBook(["book-delete-subject", String(sub.id)], "")
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    id: sRowMouse; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (root.subTab === "questions") {
+                                            root.filterSubjectId = String(sub.id);
+                                            root.filterTopicId = "";
+                                            root.expandSubject(sub.id);
+                                        } else {
+                                            root.toggleSubjectExpand(sub.id);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // TOPIC ROW (indented with vertical guide line)
+                            Item {
+                                id: topicRowItem
+                                visible: modelData.kind === "topic"
+                                anchors.fill: parent
+                                readonly property var sub: modelData.subject
+                                readonly property var top: modelData.topic
+                                readonly property bool isSel: top ? (root.subTab === "questions"
+                                    ? (root.filterTopicId === String(top.id))
+                                    : (root.activeNoteTopicId === String(top.id))) : false
+                                readonly property int tqCnt: top ? root.countQuestionsForTopic(top.id) : 0
+                                readonly property bool hasN: top ? root.topicHasNote(top.id) : false
+
+                                Rectangle {
+                                    anchors.left: parent.left; anchors.leftMargin: 10
+                                    anchors.top: parent.top; anchors.bottom: parent.bottom
+                                    width: 1; color: hud.palette.cardBorder
+                                }
+
+                                Rectangle {
+                                    anchors.left: parent.left; anchors.leftMargin: 17; anchors.right: parent.right
+                                    anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: 1; anchors.bottomMargin: 1
+                                    radius: 6
+                                    color: topicRowItem.isSel
+                                        ? Theme.rgba(hud.palette.accent, 0.24)
+                                        : (tRowMouse.containsMouse ? hud.palette.buttonBg : "transparent")
+
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 4
+                                        Text {
+                                            text: topicRowItem.top ? String(topicRowItem.top.name || "") : ""
+                                            color: topicRowItem.isSel ? hud.palette.accent : hud.palette.textSecondary
+                                            font.pixelSize: hud.fs(11); font.bold: topicRowItem.isSel
+                                            Layout.fillWidth: true; elide: Text.ElideRight
+                                        }
+                                        Text {
+                                            visible: root.subTab === "questions" && topicRowItem.tqCnt > 0
+                                            text: String(topicRowItem.tqCnt)
+                                            color: hud.palette.textMuted
+                                            font.pixelSize: hud.fs(10); font.family: hud.palette.fontMono || "monospace"
+                                        }
+                                        Text {
+                                            visible: root.subTab === "questions" && tRowMouse.containsMouse
+                                            text: "×"; color: "#F87171"; font.pixelSize: hud.fs(11); font.bold: true
+                                            MouseArea {
+                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                onClicked: if (topicRowItem.top) root.runBook(["book-delete-topic", String(topicRowItem.top.id)], "")
+                                            }
+                                        }
+                                        Text {
+                                            visible: root.subTab === "notes" && topicRowItem.hasN
+                                            text: "📄"; color: "#22C55E"; font.pixelSize: hud.fs(10)
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: tRowMouse; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (!topicRowItem.top || !topicRowItem.sub) return;
+                                            if (root.subTab === "questions") {
+                                                root.filterSubjectId = String(topicRowItem.sub.id);
+                                                root.filterTopicId = String(topicRowItem.top.id);
+                                            } else {
+                                                root.selectNoteTarget(topicRowItem.top.id, "");
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    // Bottom "Yeni ders ekle..." (only in Questions mode)
                     RowLayout {
-                        visible: root.questions.length === 0
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 8
-                        Rectangle {
-                            height: 30; width: empSliceLbl.implicitWidth + 18; radius: 7
-                            color: hud.palette.accent
-                            Text { id: empSliceLbl; anchors.centerIn: parent; text: isEn ? "✂ Open Page Slicer" : "✂ Sayfa Doğrama Aç"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: slicerOverlay.openWithDefaults() }
+                        visible: root.subTab === "questions"
+                        Layout.fillWidth: true
+                        spacing: 5
+                        QQC2.TextField {
+                            id: sideNewSubField
+                            Layout.fillWidth: true; height: 28
+                            placeholderText: isEn ? "Add subject..." : "Yeni ders ekle..."
+                            color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
+                            background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
+                            onAccepted: {
+                                if (text.trim().length > 0) {
+                                    root.runBook(["book-add-subject", text.trim(), root.newSubjectColor], "");
+                                    text = "";
+                                }
+                            }
                         }
                         Rectangle {
-                            height: 30; width: empDemoLbl.implicitWidth + 18; radius: 7
-                            color: Theme.rgba(hud.palette.accent, 0.16)
-                            border.width: 1; border.color: hud.palette.accent
-                            Text { id: empDemoLbl; anchors.centerIn: parent; text: isEn ? "✨ Load Demo Questions" : "✨ Örnek Soruları Yükle"; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-load-demos"], isEn ? "Loading demos..." : "Örnekler yükleniyor...") }
+                            width: 28; height: 28; radius: 6; color: hud.palette.textPrimary
+                            opacity: sideNewSubField.text.trim().length > 0 ? 1.0 : 0.40
+                            Text { anchors.centerIn: parent; text: "+"; color: hud.palette.cardBg; font.pixelSize: hud.fs(14); font.bold: true }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (sideNewSubField.text.trim().length > 0) {
+                                        root.runBook(["book-add-subject", sideNewSubField.text.trim(), root.newSubjectColor], "");
+                                        sideNewSubField.text = "";
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Scrollable Question Grid (QuestionCard parity)
+            // ============================================================
+            // RIGHT WORKSPACE 1: SORULAR (App.tsx + UploadComposer + QuestionCard)
+            // ============================================================
             QQC2.ScrollView {
-                id: qScroll
-                visible: root.filteredQuestions.length > 0
+                id: qMainScroll
+                visible: root.subTab === "questions"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
                 contentWidth: availableWidth
                 QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
-                Grid {
-                    id: qGrid
-                    width: Math.max(200, qScroll.availableWidth)
-                    columns: Math.max(1, Math.floor((width + 8) / 225))
-                    spacing: 8
+                Item {
+                    width: qMainScroll.availableWidth
+                    implicitHeight: qCol.implicitHeight + 36
 
-                    Repeater {
-                        model: root.filteredQuestions
-                        delegate: Rectangle {
-                            id: qCard
-                            required property var modelData
-                            required property int index
-                            readonly property var subObj: root.subjectById(modelData.subjectId)
-                            readonly property var topObj: root.topicById(modelData.topicId)
-                            readonly property var tstObj: root.testById(modelData.testId)
-                            readonly property bool isDue: !modelData.solved && Number(modelData.nextReviewAt || 0) <= Date.now()
-                            readonly property int cardW: Math.floor((qGrid.width - (qGrid.columns - 1) * qGrid.spacing) / qGrid.columns)
+                    ColumnLayout {
+                        id: qCol
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 18
+                        width: Math.min(parent.width - 32, 1020)
+                        spacing: 14
 
-                            width: Math.max(175, cardW)
-                            height: 236
-                            radius: root.cardR
+                        // Workspace Header ("Tüm Sorular" or Active Subject/Topic + "✨ Örnek Sorular")
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Row {
+                                    visible: root.filterSubjectId.length > 0
+                                    spacing: 6
+                                    readonly property var fSub: root.subjectById(root.filterSubjectId)
+                                    readonly property var fTop: root.topicById(root.filterTopicId)
+                                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; radius: 3.5; color: parent.fSub && parent.fSub.color ? parent.fSub.color : hud.palette.accent }
+                                    Text {
+                                        text: (parent.fSub ? String(parent.fSub.name) : "") + (parent.fTop ? (" / " + String(parent.fTop.name)) : "")
+                                        color: hud.palette.textMuted; font.pixelSize: hud.fs(11)
+                                    }
+                                }
+                                Text {
+                                    readonly property var fSub: root.subjectById(root.filterSubjectId)
+                                    readonly property var fTop: root.topicById(root.filterTopicId)
+                                    text: fTop ? String(fTop.name) : (fSub ? String(fSub.name) : (isEn ? "All Questions" : "Tüm Sorular"))
+                                    color: hud.palette.textPrimary
+                                    font.pixelSize: hud.fs(20); font.bold: true
+                                }
+                            }
+
+                            Rectangle {
+                                height: 30; width: demoTopLbl.implicitWidth + 18; radius: 7
+                                color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                Text { id: demoTopLbl; anchors.centerIn: parent; text: isEn ? "✨ Sample Questions" : "✨ Örnek Sorular"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.runBook(["book-load-demos"], isEn ? "Loading demos..." : "Örnekler yükleniyor...")
+                                }
+                            }
+                        }
+
+                        // UploadComposer Card (5 selectors + Dropzone + Spectacle + Slice Page)
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: upCol.implicitHeight + 24
+                            radius: 11
                             color: hud.palette.rowAlt
-                            border.width: qCardMouse.containsMouse ? 1.5 : 1
-                            border.color: qCardMouse.containsMouse
-                                ? hud.palette.accent
-                                : (isDue ? Theme.rgba(hud.palette.accent, 0.50) : hud.palette.cardBorder)
-                            clip: true
+                            border.width: 1; border.color: hud.palette.cardBorder
 
                             ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 7
-                                spacing: 4
+                                id: upCol
+                                anchors.fill: parent; anchors.margins: 12; spacing: 10
 
-                                // Header row: Subject dot + name + badges
-                                RowLayout {
+                                // 5-column metadata row
+                                GridLayout {
                                     Layout.fillWidth: true
-                                    spacing: 4
-                                    Rectangle {
-                                        width: 8; height: 8; radius: 4
-                                        color: subObj && subObj.color ? subObj.color : hud.palette.accent
-                                    }
-                                    Text {
-                                        text: subObj ? String(subObj.name) : (isEn ? "General" : "Genel")
-                                        color: hud.palette.textPrimary
-                                        font.pixelSize: hud.fs(10); font.bold: true
-                                        Layout.fillWidth: true; elide: Text.ElideRight
-                                    }
-                                    Rectangle {
-                                        visible: Boolean(modelData.fullWidth)
-                                        height: 15; width: wideLbl.implicitWidth + 8; radius: 4
-                                        color: Theme.rgba(hud.palette.accent, 0.22)
-                                        Text { id: wideLbl; anchors.centerIn: parent; text: isEn ? "Wide" : "Geniş"; color: hud.palette.accent; font.pixelSize: hud.fs(8); font.bold: true }
-                                    }
-                                    Text { visible: Boolean(modelData.starred); text: "★"; color: "#FBBF24"; font.pixelSize: hud.fs(11) }
-                                    Text { visible: Boolean(modelData.solved); text: "✓"; color: "#22C55E"; font.pixelSize: hud.fs(11); font.bold: true }
-                                }
+                                    columns: width > 680 ? 5 : (width > 420 ? 2 : 1)
+                                    columnSpacing: 8; rowSpacing: 8
 
-                                // Thumbnail area
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    radius: 6
-                                    color: Qt.rgba(0, 0, 0, 0.24)
-                                    clip: true
-
-                                    Image {
-                                        anchors.fill: parent
-                                        anchors.margins: 3
-                                        source: String(modelData.imageUrl || "")
-                                        fillMode: Image.PreserveAspectFit
-                                        asynchronous: true
-                                        cache: false
-                                    }
-                                    Rectangle {
-                                        visible: qCard.isDue
-                                        anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 4
-                                        height: 15; width: dueLbl.implicitWidth + 8; radius: 4
-                                        color: hud.palette.accent
-                                        Text { id: dueLbl; anchors.centerIn: parent; text: isEn ? "DUE" : "TEKRAR"; color: hud.palette.onAccent; font.pixelSize: hud.fs(8); font.bold: true }
-                                    }
-                                    MouseArea {
-                                        id: qCardMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectedQuestionId = String(modelData.id)
-                                    }
-                                }
-
-                                // Meta row: #idx · Answer · TestName / Topic
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 4
-                                    Text {
-                                        text: "#" + (qCard.index + 1)
-                                        color: hud.palette.textMuted
-                                        font.pixelSize: hud.fs(9); font.family: hud.palette.fontMono || "monospace"
-                                    }
-                                    Text {
-                                        text: (topObj ? String(topObj.name) : "") + (tstObj ? (" · " + String(tstObj.name)) : "")
-                                        color: hud.palette.textSecondary
-                                        font.pixelSize: hud.fs(9); font.bold: true
-                                        Layout.fillWidth: true; elide: Text.ElideRight
-                                    }
-                                    Rectangle {
-                                        visible: String(modelData.answer || "").length > 0
-                                        height: 15; width: ansChipLbl.implicitWidth + 8; radius: 4
-                                        color: Theme.rgba(hud.palette.accent, 0.20)
-                                        Text { id: ansChipLbl; anchors.centerIn: parent; text: String(modelData.answer || ""); color: hud.palette.accent; font.pixelSize: hud.fs(9); font.bold: true }
-                                    }
-                                }
-
-                                // Optional reason / note preview
-                                Text {
-                                    visible: String(modelData.reason || "").length > 0 || String(modelData.note || "").length > 0
-                                    Layout.fillWidth: true
-                                    text: (modelData.reason ? ("[" + modelData.reason + "] ") : "") + String(modelData.note || "")
-                                    color: hud.palette.textMuted
-                                    font.pixelSize: hud.fs(9)
-                                    elide: Text.ElideRight
-                                }
-
-                                // Quick Action Bar (✎, ↻, ★, 🔔, ✓, 🗑)
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 4
-
-                                    Rectangle {
-                                        height: 22; Layout.fillWidth: true; radius: 5
-                                        color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                                        Text { anchors.centerIn: parent; text: isEn ? "✎ Edit" : "✎ Düzenle"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(9); font.bold: true }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.selectedQuestionId = String(modelData.id) }
-                                    }
-                                    Rectangle {
-                                        width: 24; height: 22; radius: 5
-                                        color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                                        Text { anchors.centerIn: parent; text: "↻"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(11); font.bold: true }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.startQuickRotate(modelData) }
-                                    }
-                                    Rectangle {
-                                        width: 24; height: 22; radius: 5
-                                        color: modelData.starred ? Qt.rgba(0.98, 0.75, 0.14, 0.22) : hud.palette.buttonBg
-                                        border.width: 1; border.color: modelData.starred ? "#FBBF24" : hud.palette.cardBorder
-                                        Text { anchors.centerIn: parent; text: "★"; color: modelData.starred ? "#FBBF24" : hud.palette.textMuted; font.pixelSize: hud.fs(11) }
-                                        MouseArea {
-                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.runBook(["book-update-question", JSON.stringify({ id: String(modelData.id), starred: !modelData.starred })], "")
+                                    // 1. Ders
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 3
+                                        Text { text: isEn ? "Subject" : "Ders"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true }
+                                        QQC2.ComboBox {
+                                            Layout.fillWidth: true; height: 30
+                                            model: root.subjects; textRole: "name"
+                                            currentIndex: {
+                                                for (var i = 0; i < root.subjects.length; i++) if (String(root.subjects[i].id) === root.addSubjectId) return i;
+                                                return 0;
+                                            }
+                                            onActivated: function(idx) {
+                                                if (root.subjects[idx]) { root.addSubjectId = String(root.subjects[idx].id); root.ensureSelections(); }
+                                            }
                                         }
                                     }
-                                    Rectangle {
-                                        width: 24; height: 22; radius: 5
-                                        color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                                        Text { anchors.centerIn: parent; text: "🔔"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(10) }
-                                        MouseArea {
-                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                root.runBook(["book-update-question", JSON.stringify({ id: String(modelData.id), solved: false, nextReviewAt: Date.now() })], "");
-                                                root.showStatus(isEn ? "Moved to today's review" : "Bugünkü tekrar listesine alındı", false);
+
+                                    // 2. Konu
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 3
+                                        Text { text: isEn ? "Topic" : "Konu"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true }
+                                        QQC2.ComboBox {
+                                            Layout.fillWidth: true; height: 30
+                                            model: root.addTopicsModel; textRole: "name"
+                                            currentIndex: {
+                                                for (var i = 0; i < root.addTopicsModel.length; i++) if (String(root.addTopicsModel[i].id) === root.addTopicId) return i;
+                                                return 0;
+                                            }
+                                            onActivated: function(idx) {
+                                                if (root.addTopicsModel[idx]) { root.addTopicId = String(root.addTopicsModel[idx].id); root.addTestId = ""; }
+                                            }
+                                        }
+                                    }
+
+                                    // 3. Test + (+)
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 3
+                                        Text { text: isEn ? "Test" : "Test"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true }
+                                        RowLayout {
+                                            Layout.fillWidth: true; spacing: 4
+                                            QQC2.ComboBox {
+                                                Layout.fillWidth: true; height: 30
+                                                model: root.addTestsModel; textRole: "name"
+                                                currentIndex: {
+                                                    for (var i = 0; i < root.addTestsModel.length; i++) if (String(root.addTestsModel[i].id) === root.addTestId) return i;
+                                                    return 0;
+                                                }
+                                                onActivated: function(idx) { if (root.addTestsModel[idx]) root.addTestId = String(root.addTestsModel[idx].id); }
+                                            }
+                                            Rectangle {
+                                                width: 30; height: 30; radius: 6
+                                                color: root.quickTestOpen ? hud.palette.accent : hud.palette.buttonBg
+                                                border.width: 1; border.color: hud.palette.cardBorder
+                                                Text { anchors.centerIn: parent; text: "+"; color: root.quickTestOpen ? hud.palette.onAccent : hud.palette.textPrimary; font.pixelSize: hud.fs(14); font.bold: true }
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: { root.quickTestOpen = !root.quickTestOpen; if (root.quickTestOpen) quickTestField.forceActiveFocus(); }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // 4. Hızlı Konu Ekle
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 3
+                                        Text { text: isEn ? "Quick Add Topic" : "Hızlı Konu Ekle"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true }
+                                        RowLayout {
+                                            Layout.fillWidth: true; spacing: 4
+                                            QQC2.TextField {
+                                                id: quickTopicField
+                                                Layout.fillWidth: true; height: 30
+                                                placeholderText: isEn ? "Topic name..." : "Konu adı..."
+                                                color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
+                                                background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
+                                                onAccepted: {
+                                                    if (root.addSubjectId && text.trim().length > 0) {
+                                                        root.runBook(["book-add-topic", root.addSubjectId, text.trim()], "");
+                                                        text = "";
+                                                    }
+                                                }
+                                            }
+                                            Rectangle {
+                                                width: 30; height: 30; radius: 6
+                                                color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
+                                                opacity: quickTopicField.text.trim().length > 0 ? 1.0 : 0.45
+                                                Text { anchors.centerIn: parent; text: "+"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(14); font.bold: true }
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        if (root.addSubjectId && quickTopicField.text.trim().length > 0) {
+                                                            root.runBook(["book-add-topic", root.addSubjectId, quickTopicField.text.trim()], "");
+                                                            quickTopicField.text = "";
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // 5. Görsel Temizleme
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 3
+                                        Text { text: isEn ? "Image Cleaning" : "Görsel Temizleme"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true }
+                                        QQC2.ComboBox {
+                                            Layout.fillWidth: true; height: 30
+                                            model: BookImageProc.FILTER_MODES
+                                            textRole: root.isEn ? "en" : "tr"
+                                            currentIndex: {
+                                                for (var i = 0; i < BookImageProc.FILTER_MODES.length; i++) if (BookImageProc.FILTER_MODES[i].id === root.addFilterMode) return i;
+                                                return 0;
+                                            }
+                                            onActivated: function(idx) { if (BookImageProc.FILTER_MODES[idx]) root.addFilterMode = BookImageProc.FILTER_MODES[idx].id; }
+                                        }
+                                    }
+                                }
+
+                                // Optional inline Test Add bar
+                                RowLayout {
+                                    visible: root.quickTestOpen
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    QQC2.TextField {
+                                        id: quickTestField
+                                        Layout.fillWidth: true; height: 28
+                                        placeholderText: isEn ? "New test / exam name (e.g. Test 1)..." : "Yeni test / deneme adı (Örn: Test 1)..."
+                                        color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
+                                        background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.accent }
+                                        onAccepted: {
+                                            if (root.addTopicId && text.trim().length > 0) {
+                                                root.runBook(["book-add-test", root.addTopicId, text.trim()], "");
+                                                text = ""; root.quickTestOpen = false;
                                             }
                                         }
                                     }
                                     Rectangle {
-                                        width: 24; height: 22; radius: 5
-                                        color: modelData.solved ? Qt.rgba(0.13, 0.77, 0.37, 0.22) : hud.palette.buttonBg
-                                        border.width: 1; border.color: modelData.solved ? "#22C55E" : hud.palette.cardBorder
-                                        Text { anchors.centerIn: parent; text: "✓"; color: modelData.solved ? "#22C55E" : hud.palette.textMuted; font.pixelSize: hud.fs(11); font.bold: true }
-                                        MouseArea {
-                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.runBook(["book-update-question", JSON.stringify({ id: String(modelData.id), solved: !modelData.solved })], "")
-                                        }
-                                    }
-                                    Rectangle {
-                                        width: 24; height: 22; radius: 5
-                                        color: Qt.rgba(0.95, 0.25, 0.25, 0.14); border.width: 1; border.color: Qt.rgba(0.95, 0.25, 0.25, 0.45)
-                                        Text { anchors.centerIn: parent; text: "×"; color: "#F87171"; font.pixelSize: hud.fs(12); font.bold: true }
-                                        MouseArea {
-                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.runBook(["book-delete-question", String(modelData.id)], "")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ============================================================
-        // SUB-TAB 2: DERS NOTLARI (OTOMATİK KAYIT & ALT KLASÖR AĞACI)
-        // ============================================================
-        RowLayout {
-            visible: root.subTab === "notes"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 10
-
-            // Left sidebar: Subject + Topic list + Nested Subfolders tree
-            Rectangle {
-                Layout.fillHeight: true
-                Layout.preferredWidth: 226
-                Layout.minimumWidth: 180
-                radius: root.cardR
-                color: hud.palette.rowAlt
-                border.width: 1
-                border.color: hud.palette.cardBorder
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 6
-
-                    QQC2.ComboBox {
-                        Layout.fillWidth: true
-                        height: 28
-                        model: root.subjects
-                        textRole: "name"
-                        currentIndex: {
-                            for (var i = 0; i < root.subjects.length; i++) {
-                                if (String(root.subjects[i].id) === root.noteSubjectId) return i;
-                            }
-                            return 0;
-                        }
-                        onActivated: function(idx) {
-                            if (root.subjects[idx]) {
-                                root.noteSubjectId = String(root.subjects[idx].id);
-                                root.ensureSelections();
-                            }
-                        }
-                    }
-
-                    Text { text: isEn ? "TOPICS" : "KONULAR"; color: hud.palette.textMuted; font.pixelSize: hud.fs(9); font.bold: true; font.letterSpacing: 0.8 }
-                    ListView {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(180, Math.max(84, parent.height * 0.36))
-                        clip: true
-                        spacing: 3
-                        model: root.noteTopicsModel
-                        delegate: Rectangle {
-                            required property var modelData
-                            readonly property bool sel: root.activeNoteTopicId === String(modelData.id)
-                            readonly property var nObj: root.noteForTopic(modelData.id)
-                            readonly property bool hasContent: Boolean(nObj && (String(nObj.content || "").trim().length > 0 || (nObj.images && nObj.images.length > 0) || (nObj.folders && nObj.folders.length > 0)))
-
-                            width: ListView.view.width
-                            height: 28
-                            radius: 6
-                            color: sel ? Theme.rgba(hud.palette.accent, 0.22) : (tMouse.containsMouse ? hud.palette.buttonBg : "transparent")
-                            border.width: sel ? 1 : 0
-                            border.color: hud.palette.accent
-
-                            RowLayout {
-                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 5
-                                Rectangle { width: 6; height: 6; radius: 3; color: hasContent ? hud.palette.accent : hud.palette.cardBorder }
-                                Text {
-                                    text: String(modelData.name || "")
-                                    color: sel ? hud.palette.accent : hud.palette.textPrimary
-                                    font.pixelSize: hud.fs(11); font.bold: sel
-                                    Layout.fillWidth: true; elide: Text.ElideRight
-                                }
-                            }
-                            MouseArea {
-                                id: tMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: root.selectNoteTarget(modelData.id, "")
-                            }
-                        }
-                    }
-
-                    // Topic root note item + Subfolder Tree header
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-                        Text { text: isEn ? "SUBFOLDERS" : "ALT KLASÖRLER"; color: hud.palette.textMuted; font.pixelSize: hud.fs(9); font.bold: true; Layout.fillWidth: true }
-                        Rectangle {
-                            height: 20; width: addRFldLbl.implicitWidth + 10; radius: 5
-                            color: Theme.rgba(hud.palette.accent, 0.16); border.width: 1; border.color: hud.palette.accent
-                            Text { id: addRFldLbl; anchors.centerIn: parent; text: isEn ? "+ Folder" : "+ Klasör"; color: hud.palette.accent; font.pixelSize: hud.fs(9); font.bold: true }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (!root.activeNoteTopicId) return;
-                                    root.folderPromptMode = "addRoot";
-                                    root.folderPromptTargetId = "";
-                                    folderNameField.text = "";
-                                    folderNameField.forceActiveFocus();
-                                }
-                            }
-                        }
-                    }
-
-                    // Inline add/rename folder prompt
-                    RowLayout {
-                        visible: root.folderPromptMode.length > 0
-                        Layout.fillWidth: true
-                        spacing: 4
-                        QQC2.TextField {
-                            id: folderNameField
-                            Layout.fillWidth: true; height: 24
-                            placeholderText: root.folderPromptMode === "rename" ? (isEn ? "Rename..." : "Yeni ad...") : (isEn ? "Folder name..." : "Klasör adı...")
-                            color: hud.palette.textPrimary; font.pixelSize: hud.fs(10)
-                            background: Rectangle { radius: 5; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.accent }
-                            onAccepted: confirmFolderBtn.submit()
-                        }
-                        Rectangle {
-                            id: confirmFolderBtn
-                            width: 24; height: 24; radius: 5; color: hud.palette.accent
-                            function submit() {
-                                var nm = folderNameField.text.trim();
-                                if (!nm || !root.activeNoteTopicId) { root.folderPromptMode = ""; return; }
-                                if (root.folderPromptMode === "addRoot") {
-                                    root.runBook(["book-add-folder", root.activeNoteTopicId, "", nm], "");
-                                } else if (root.folderPromptMode === "addChild") {
-                                    root.runBook(["book-add-folder", root.activeNoteTopicId, root.folderPromptTargetId, nm], "");
-                                } else if (root.folderPromptMode === "rename") {
-                                    root.runBook(["book-rename-folder", root.activeNoteTopicId, root.folderPromptTargetId, nm], "");
-                                }
-                                root.folderPromptMode = "";
-                                folderNameField.text = "";
-                            }
-                            Text { anchors.centerIn: parent; text: "✓"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: confirmFolderBtn.submit() }
-                        }
-                    }
-
-                    // Root topic note selector button
-                    Rectangle {
-                        visible: root.activeNoteTopicId.length > 0
-                        Layout.fillWidth: true
-                        height: 26; radius: 6
-                        color: root.activeFolderId === "" ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.subCardBg
-                        border.width: root.activeFolderId === "" ? 1 : 0; border.color: hud.palette.accent
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 8
-                            text: isEn ? "📄 Topic Main Note" : "📄 Konu Ana Notu"
-                            color: root.activeFolderId === "" ? hud.palette.accent : hud.palette.textPrimary
-                            font.pixelSize: hud.fs(10); font.bold: root.activeFolderId === ""
-                        }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.selectNoteTarget(root.activeNoteTopicId, "") }
-                    }
-
-                    // Indented recursive folder list
-                    ListView {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        spacing: 3
-                        model: root.activeFoldersFlat
-                        delegate: Rectangle {
-                            required property var modelData
-                            readonly property var fld: modelData.folder
-                            readonly property int depth: modelData.depth
-                            readonly property bool sel: root.activeFolderId === String(fld.id)
-
-                            width: ListView.view.width
-                            height: 26; radius: 6
-                            color: sel ? Theme.rgba(hud.palette.accent, 0.22) : (fRowMouse.containsMouse ? hud.palette.buttonBg : "transparent")
-                            border.width: sel ? 1 : 0; border.color: hud.palette.accent
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 6 + Math.min(depth, 4) * 12
-                                anchors.rightMargin: 4
-                                spacing: 3
-
-                                Text { text: "▸"; color: sel ? hud.palette.accent : hud.palette.textMuted; font.pixelSize: hud.fs(10) }
-                                Text {
-                                    text: String(fld.name || "")
-                                    color: sel ? hud.palette.accent : hud.palette.textPrimary
-                                    font.pixelSize: hud.fs(10); font.bold: sel
-                                    Layout.fillWidth: true; elide: Text.ElideRight
-                                }
-                                // + Alt Klasör
-                                Text {
-                                    text: "+"; color: hud.palette.accent; font.pixelSize: hud.fs(12); font.bold: true
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            root.folderPromptMode = "addChild";
-                                            root.folderPromptTargetId = String(fld.id);
-                                            folderNameField.text = "";
-                                            folderNameField.forceActiveFocus();
-                                        }
-                                    }
-                                }
-                                // Rename
-                                Text {
-                                    text: "✎"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10)
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            root.folderPromptMode = "rename";
-                                            root.folderPromptTargetId = String(fld.id);
-                                            folderNameField.text = String(fld.name || "");
-                                            folderNameField.forceActiveFocus();
-                                        }
-                                    }
-                                }
-                                // Delete
-                                Text {
-                                    text: "×"; color: "#F87171"; font.pixelSize: hud.fs(12); font.bold: true
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (root.activeFolderId === String(fld.id)) root.activeFolderId = "";
-                                            root.runBook(["book-delete-folder", root.activeNoteTopicId, String(fld.id)], "");
-                                        }
-                                    }
-                                }
-                            }
-                            MouseArea {
-                                id: fRowMouse; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: root.selectNoteTarget(root.activeNoteTopicId, String(fld.id))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Right side: Note editor + autosave status + attached images
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                radius: root.cardR
-                color: hud.palette.rowAlt
-                border.width: 1
-                border.color: hud.palette.cardBorder
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Text {
-                            readonly property var tObj: root.topicById(root.activeNoteTopicId)
-                            text: (tObj ? String(tObj.name) : (isEn ? "Select a topic" : "Bir konu seç"))
-                                + (root.activeFolderObj ? (" › " + String(root.activeFolderObj.name)) : "")
-                            color: hud.palette.textPrimary
-                            font.pixelSize: hud.fs(13); font.bold: true
-                            Layout.fillWidth: true; elide: Text.ElideRight
-                        }
-                        Text {
-                            text: root.noteSaving
-                                ? (isEn ? "Saving..." : "Kaydediliyor...")
-                                : (root.noteDirty
-                                    ? (isEn ? "• Unsaved" : "• Değişiklik var")
-                                    : (root.lastSavedClock ? ((isEn ? "✓ Saved · " : "✓ Kaydedildi · ") + root.lastSavedClock) : ""))
-                            color: root.noteDirty ? "#F59E0B" : (root.noteSaving ? hud.palette.accent : "#22C55E")
-                            font.pixelSize: hud.fs(10); font.bold: true
-                        }
-                        Rectangle {
-                            height: 26; width: snLbl.implicitWidth + 14; radius: 6
-                            color: hud.palette.accent; opacity: root.activeNoteTopicId ? 1.0 : 0.45
-                            Text { id: snLbl; anchors.centerIn: parent; text: isEn ? "Save" : "Kaydet"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.saveCurrentNote(false) }
-                        }
-                        Rectangle {
-                            height: 26; width: sImgLbl.implicitWidth + 12; radius: 6
-                            color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                            Text { id: sImgLbl; anchors.centerIn: parent; text: "📷"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (!root.activeNoteTopicId) return;
-                                    if (root.activeFolderId) {
-                                        root.runBook(["book-add-folder-image", root.activeNoteTopicId, root.activeFolderId, "spectacle"], isEn ? "Capturing with Spectacle..." : "Spectacle ile görsel seç...");
-                                    } else {
-                                        root.runBook(["book-add-note-image", root.activeNoteTopicId, "spectacle"], isEn ? "Capturing with Spectacle..." : "Spectacle ile görsel seç...");
-                                    }
-                                }
-                            }
-                        }
-                        Rectangle {
-                            height: 26; width: fImgLbl.implicitWidth + 12; radius: 6
-                            color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                            Text { id: fImgLbl; anchors.centerIn: parent; text: isEn ? "+ Img" : "+ Görsel"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(10); font.bold: true }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.activeNoteTopicId) noteImageDialog.open()
-                            }
-                        }
-                        Rectangle {
-                            height: 26; width: nPdfLbl.implicitWidth + 12; radius: 6
-                            color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                            Text { id: nPdfLbl; anchors.centerIn: parent; text: "PDF"; color: hud.palette.accent; font.pixelSize: hud.fs(10); font.bold: true }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: pdfOverlay.openForMode("notes", root.activeNoteTopicId ? ("top:" + root.activeNoteTopicId) : "all")
-                            }
-                        }
-                    }
-
-                    QQC2.ScrollView {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-
-                        QQC2.TextArea {
-                            id: noteEditor
-                            placeholderText: root.activeFolderObj
-                                ? (isEn ? "Notes for this subfolder..." : "Bu alt klasörün notlarını, formüllerini yaz...")
-                                : (isEn ? "Write your topic summary, formulas, or key takeaways here..." : "Konu özetini, formülleri ve önemli noktaları buraya yaz...")
-                            color: hud.palette.textPrimary
-                            font.pixelSize: hud.fs(12)
-                            wrapMode: TextEdit.Wrap
-                            selectByMouse: true
-                            background: Rectangle {
-                                radius: 7; color: hud.palette.subCardBg
-                                border.width: 1; border.color: hud.palette.cardBorder
-                            }
-                            onTextChanged: {
-                                if (!root.suppressNoteEditorSignal && activeFocus) {
-                                    root.noteDirty = true;
-                                    noteAutosaveTimer.restart();
-                                }
-                            }
-                        }
-                    }
-
-                    // Attached images horizontal strip (Topic or Active Subfolder)
-                    Flickable {
-                        visible: root.activeDisplayedImages.length > 0
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 82
-                        contentWidth: nImgRow.implicitWidth
-                        contentHeight: 82
-                        clip: true
-                        flickableDirection: Flickable.HorizontalFlick
-
-                        Row {
-                            id: nImgRow
-                            spacing: 8
-                            height: 82
-
-                            Repeater {
-                                model: root.activeDisplayedImages
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    width: 108; height: 78; radius: 7
-                                    color: Qt.rgba(0, 0, 0, 0.25)
-                                    border.width: 1; border.color: hud.palette.cardBorder
-                                    clip: true
-
-                                    Image {
-                                        anchors.fill: parent; anchors.margins: 3
-                                        source: String(modelData.url || "")
-                                        fillMode: Image.PreserveAspectFit
-                                        asynchronous: true; cache: false
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.previewImageUrl = String(modelData.url || "")
-                                    }
-                                    Rectangle {
-                                        anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 3
-                                        width: 18; height: 18; radius: 9; color: Qt.rgba(0, 0, 0, 0.72)
-                                        Text { anchors.centerIn: parent; text: "×"; color: "#F87171"; font.pixelSize: hud.fs(12); font.bold: true }
+                                        height: 28; width: qtSaveLbl.implicitWidth + 16; radius: 6; color: hud.palette.accent
+                                        Text { id: qtSaveLbl; anchors.centerIn: parent; text: isEn ? "Add Test" : "Test Ekle"; color: hud.palette.onAccent; font.pixelSize: hud.fs(10); font.bold: true }
                                         MouseArea {
                                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                             onClicked: {
-                                                if (root.activeFolderId) {
-                                                    root.runBook(["book-delete-folder-image", root.activeNoteTopicId, root.activeFolderId, String(modelData.file || "")], "");
+                                                if (root.addTopicId && quickTestField.text.trim().length > 0) {
+                                                    root.runBook(["book-add-test", root.addTopicId, quickTestField.text.trim()], "");
+                                                    quickTestField.text = ""; root.quickTestOpen = false;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Dropzone + Spectacle + Page Slicer row
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    // Dropzone Card
+                                    Rectangle {
+                                        id: dropCard
+                                        Layout.fillWidth: true
+                                        height: 62
+                                        radius: 9
+                                        color: dropArea.containsDrag ? Theme.rgba(hud.palette.accent, 0.14) : hud.palette.subCardBg
+                                        border.width: 1.5
+                                        border.color: dropArea.containsDrag ? hud.palette.accent : hud.palette.cardBorder
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            width: Math.min(parent.width - 24, 420)
+                                            spacing: 10
+                                            Rectangle {
+                                                width: 36; height: 36; radius: 8
+                                                color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
+                                                Text { anchors.centerIn: parent; text: "☁"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(16) }
+                                            }
+                                            ColumnLayout {
+                                                Layout.fillWidth: true; spacing: 1
+                                                Text {
+                                                    text: isEn ? "Add or drag question photo" : "Soru fotoğrafı ekle veya sürükle"
+                                                    color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true
+                                                }
+                                                Text {
+                                                    text: isEn ? "Pick single or multiple images; auto-cleaned." : "Tekli ya da çoklu görsel seçebilirsin; otomatik beyazlatılır."
+                                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); elide: Text.ElideRight; Layout.fillWidth: true
+                                                }
+                                            }
+                                        }
+
+                                        DropArea {
+                                            id: dropArea
+                                            anchors.fill: parent
+                                            onDropped: function(drop) {
+                                                if (drop.hasUrls && drop.urls.length > 0) root.queueUploadFiles(drop.urls);
+                                            }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: questionFileDialog.open()
+                                        }
+                                    }
+
+                                    // Spectacle Card
+                                    Rectangle {
+                                        Layout.preferredWidth: 165
+                                        height: 62
+                                        radius: 9
+                                        color: specCardMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.12) : hud.palette.subCardBg
+                                        border.width: 1; border.color: specCardMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.margins: 10; spacing: 8
+                                            Rectangle {
+                                                width: 34; height: 34; radius: 8
+                                                color: Theme.rgba(hud.palette.accent, 0.18)
+                                                Text { anchors.centerIn: parent; text: "📷"; font.pixelSize: hud.fs(14) }
+                                            }
+                                            ColumnLayout {
+                                                Layout.fillWidth: true; spacing: 1
+                                                Text { text: isEn ? "Spectacle" : "Ekran Yakala"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                                Text { text: isEn ? "Region capture" : "Alandan soru kes"; color: hud.palette.textMuted; font.pixelSize: hud.fs(9); elide: Text.ElideRight; Layout.fillWidth: true }
+                                            }
+                                        }
+                                        MouseArea {
+                                            id: specCardMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                if (root.addFilterMode === "original") {
+                                                    root.runBook(["book-add-question-spectacle", root.addSubjectId, root.addTopicId, root.addTestId, "original"], isEn ? "Select a region with Spectacle..." : "Spectacle ile soru alanını seç...");
                                                 } else {
-                                                    root.runBook(["book-delete-note-image", root.activeNoteTopicId, String(modelData.file || "")], "");
+                                                    root.spectacleMode = "single";
+                                                    root.runBook(["book-capture-temp"], isEn ? "Select a region with Spectacle..." : "Spectacle ile soru alanını seç...");
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Page Slicer Card ("Sayfa Doğrama")
+                                    Rectangle {
+                                        Layout.preferredWidth: 185
+                                        height: 62
+                                        radius: 9
+                                        color: slcCardMouse.containsMouse ? Theme.rgba("#3B82F6", 0.12) : hud.palette.subCardBg
+                                        border.width: 1; border.color: slcCardMouse.containsMouse ? "#3B82F6" : hud.palette.cardBorder
+
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.margins: 10; spacing: 8
+                                            Rectangle {
+                                                width: 34; height: 34; radius: 8
+                                                color: Theme.rgba("#3B82F6", 0.18)
+                                                Text { anchors.centerIn: parent; text: "✂"; color: "#60A5FA"; font.pixelSize: hud.fs(15) }
+                                            }
+                                            ColumnLayout {
+                                                Layout.fillWidth: true; spacing: 1
+                                                Text { text: isEn ? "Page Slicer" : "Sayfa Doğrama"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                                Text { text: isEn ? "Multi-cut from page" : "Tek sayfadan çoklu kes"; color: hud.palette.textMuted; font.pixelSize: hud.fs(9); elide: Text.ElideRight; Layout.fillWidth: true }
+                                            }
+                                        }
+                                        MouseArea {
+                                            id: slcCardMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: slicerOverlay.openWithDefaults()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Segmented Filter Toolbar + Reason Dropdown
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            Rectangle {
+                                height: 32
+                                width: fltSegRow.implicitWidth + 6
+                                radius: 8
+                                color: hud.palette.rowAlt
+                                border.width: 1; border.color: hud.palette.cardBorder
+
+                                Row {
+                                    id: fltSegRow
+                                    anchors.centerIn: parent
+                                    spacing: 2
+
+                                    Repeater {
+                                        model: [
+                                            { id: "all",      tr: "Tümü",                          en: "All" },
+                                            { id: "due",      tr: "Bugün Tekrar (" + root.dueCount + ")", en: "Due (" + root.dueCount + ")" },
+                                            { id: "starred",  tr: "Yıldızlılar",                   en: "Starred" },
+                                            { id: "unsolved", tr: "Çözülecekler",                  en: "Unsolved" }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            readonly property bool active: root.filterMode === modelData.id
+                                            height: 26
+                                            width: fsLbl.implicitWidth + 18
+                                            radius: 6
+                                            color: active ? hud.palette.buttonBg : "transparent"
+                                            border.width: active ? 1 : 0
+                                            border.color: active ? hud.palette.cardBorder : "transparent"
+                                            Text {
+                                                id: fsLbl; anchors.centerIn: parent
+                                                text: root.isEn ? modelData.en : modelData.tr
+                                                color: active ? hud.palette.textPrimary : hud.palette.textMuted
+                                                font.pixelSize: hud.fs(11); font.bold: active
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.filterMode = modelData.id
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            QQC2.ComboBox {
+                                width: 175; height: 32
+                                model: root.reasonFilterModel; textRole: "label"
+                                currentIndex: {
+                                    for (var i = 0; i < root.reasonFilterModel.length; i++) if (root.reasonFilterModel[i].val === root.filterReason) return i;
+                                    return 0;
+                                }
+                                onActivated: function(idx) {
+                                    if (root.reasonFilterModel[idx]) root.filterReason = String(root.reasonFilterModel[idx].val);
+                                }
+                            }
+                        }
+
+                        // Empty State
+                        Rectangle {
+                            visible: root.questionGroups.length === 0
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 230
+                            radius: 11
+                            color: hud.palette.rowAlt
+                            border.width: 1; border.color: hud.palette.cardBorder
+
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                width: Math.min(parent.width - 40, 420)
+                                spacing: 10
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: root.questions.length === 0
+                                        ? (isEn ? "No questions added yet" : "Henüz soru eklenmedi")
+                                        : (isEn ? "No questions match this filter" : "Bu filtreye uygun soru yok")
+                                    color: hud.palette.textPrimary; font.pixelSize: hud.fs(14); font.bold: true
+                                }
+                                Text {
+                                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                                    text: isEn
+                                        ? "Upload photos above, open Page Slicer to cut multiple questions from one page, or try with sample questions."
+                                        : "Yukarıdan fotoğraf yükleyebilir, tek sayfadan birden fazla soru kesmek için Sayfa Doğrama modunu açabilir ya da örnek sorularla deneyebilirsin."
+                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(11)
+                                }
+                                RowLayout {
+                                    Layout.alignment: Qt.AlignHCenter; spacing: 8
+                                    Rectangle {
+                                        height: 32; width: eSlLbl.implicitWidth + 20; radius: 7; color: hud.palette.textPrimary
+                                        Text { id: eSlLbl; anchors.centerIn: parent; text: isEn ? "✂ Open Page Slicer" : "✂ Sayfa Doğrama Aç"; color: hud.palette.cardBg; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: slicerOverlay.openWithDefaults() }
+                                    }
+                                    Rectangle {
+                                        height: 32; width: eDmLbl.implicitWidth + 20; radius: 7; color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
+                                        Text { id: eDmLbl; anchors.centerIn: parent; text: isEn ? "Load Samples" : "Örnekleri Yükle"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-load-demos"], isEn ? "Loading demos..." : "Örnekler yükleniyor...") }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Grouped Question Sections (Topic Header + 2-3 Col Cards)
+                        Repeater {
+                            model: root.questionGroups
+                            delegate: ColumnLayout {
+                                id: grpSec
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                // Section header: ● TopicName SubjectName   N soru
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 6
+                                    RowLayout {
+                                        Layout.fillWidth: true; spacing: 8
+                                        Rectangle { width: 8; height: 8; radius: 4; color: grpSec.modelData.subjectColor }
+                                        Text { text: grpSec.modelData.topicName; color: hud.palette.textPrimary; font.pixelSize: hud.fs(13); font.bold: true }
+                                        Text { text: grpSec.modelData.subjectName; color: hud.palette.textMuted; font.pixelSize: hud.fs(11); Layout.fillWidth: true; elide: Text.ElideRight }
+                                        Text {
+                                            text: grpSec.modelData.items.length + (isEn ? " Q" : " soru")
+                                            color: hud.palette.textMuted; font.pixelSize: hud.fs(11); font.family: hud.palette.fontMono || "monospace"
+                                        }
+                                    }
+                                    Rectangle { Layout.fillWidth: true; height: 1; color: hud.palette.cardBorder }
+                                }
+
+                                // Cards Grid (QuestionCard.tsx 1-to-1)
+                                Grid {
+                                    Layout.fillWidth: true
+                                    columns: Math.max(1, Math.min(3, Math.floor((qCol.width + 12) / 260)))
+                                    spacing: 12
+
+                                    Repeater {
+                                        model: grpSec.modelData.items
+                                        delegate: Rectangle {
+                                            id: qCard
+                                            required property var modelData
+                                            required property int index
+                                            readonly property var tstObj: root.testById(modelData.testId)
+                                            readonly property bool isDue: !modelData.solved && Number(modelData.nextReviewAt || 0) <= Date.now()
+                                            readonly property int colCount: Math.max(1, Math.min(3, Math.floor((qCol.width + 12) / 260)))
+                                            width: Math.floor((qCol.width - (colCount - 1) * 12) / colCount)
+                                            height: 292
+                                            radius: 11
+                                            color: hud.palette.rowAlt
+                                            border.width: 1
+                                            border.color: cardHover.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                                            opacity: modelData.solved && !cardHover.containsMouse ? 0.72 : 1.0
+                                            clip: true
+
+                                            MouseArea { id: cardHover; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                spacing: 0
+
+                                                // Clean WHITE paper image stage (exactly matching QuestionCard.tsx)
+                                                Rectangle {
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 172
+                                                    color: "#FFFFFF"
+                                                    clip: true
+
+                                                    Image {
+                                                        anchors.fill: parent; anchors.margins: 10
+                                                        source: String(modelData.imageUrl || "")
+                                                        fillMode: Image.PreserveAspectFit
+                                                        asynchronous: true; cache: false
+                                                    }
+                                                    Rectangle {
+                                                        visible: imgStageMouse.containsMouse
+                                                        anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 8
+                                                        width: 26; height: 26; radius: 6; color: Qt.rgba(0.08, 0.08, 0.1, 0.80)
+                                                        Text { anchors.centerIn: parent; text: "⤢"; color: "#FFFFFF"; font.pixelSize: hud.fs(12) }
+                                                    }
+                                                    Rectangle {
+                                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                                        height: 1; color: "#E4E4E7"
+                                                    }
+                                                    MouseArea {
+                                                        id: imgStageMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                        onClicked: if (modelData.imageUrl) root.previewImageUrl = String(modelData.imageUrl)
+                                                    }
+                                                }
+
+                                                // Metadata & Actions
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true; Layout.fillHeight: true
+                                                    Layout.margins: 10
+                                                    spacing: 5
+
+                                                    RowLayout {
+                                                        Layout.fillWidth: true; spacing: 5
+                                                        Text {
+                                                            text: "#" + (qCard.index + 1)
+                                                                + (modelData.answer ? (" · " + modelData.answer) : "")
+                                                                + (qCard.tstObj ? (" · " + qCard.tstObj.name) : "")
+                                                            color: hud.palette.textPrimary
+                                                            font.pixelSize: hud.fs(11); font.bold: true
+                                                            Layout.fillWidth: true; elide: Text.ElideRight
+                                                        }
+                                                        Text { visible: Boolean(modelData.fullWidth); text: isEn ? "Wide" : "Geniş"; color: "#A78BFA"; font.pixelSize: hud.fs(10); font.bold: true }
+                                                        Text {
+                                                            visible: modelData.solved || qCard.isDue
+                                                            text: modelData.solved ? (isEn ? "Solved" : "Çözüldü") : (isEn ? "Due" : "Tekrar")
+                                                            color: modelData.solved ? "#34D399" : "#FBBF24"
+                                                            font.pixelSize: hud.fs(10); font.bold: true
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        visible: String(modelData.reason || "").length > 0
+                                                        Layout.fillWidth: true; elide: Text.ElideRight
+                                                        text: String(modelData.reason || "")
+                                                        color: hud.palette.textMuted; font.pixelSize: hud.fs(10)
+                                                    }
+
+                                                    Rectangle {
+                                                        visible: String(modelData.note || "").length > 0
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 32; radius: 6
+                                                        color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder
+                                                        Text {
+                                                            anchors.fill: parent; anchors.margins: 6
+                                                            text: String(modelData.note || "")
+                                                            color: hud.palette.textSecondary; font.pixelSize: hud.fs(10)
+                                                            elide: Text.ElideRight; maximumLineCount: 1; verticalAlignment: Text.AlignVCenter
+                                                        }
+                                                    }
+
+                                                    Item { Layout.fillHeight: true }
+
+                                                    Rectangle { Layout.fillWidth: true; height: 1; color: hud.palette.cardBorder }
+
+                                                    RowLayout {
+                                                        Layout.fillWidth: true; spacing: 3
+                                                        Rectangle {
+                                                            height: 24; width: edCardLbl.implicitWidth + 12; radius: 5
+                                                            color: edCardMouse.containsMouse ? hud.palette.buttonBg : "transparent"
+                                                            Text { id: edCardLbl; anchors.centerIn: parent; text: isEn ? "✎ Edit" : "✎ Düzenle"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(10); font.bold: true }
+                                                            MouseArea { id: edCardMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.selectedQuestionId = String(modelData.id) }
+                                                        }
+                                                        Rectangle {
+                                                            width: 24; height: 24; radius: 5
+                                                            color: rotCardMouse.containsMouse ? hud.palette.buttonBg : "transparent"
+                                                            Text { anchors.centerIn: parent; text: "↻"; color: hud.palette.textMuted; font.pixelSize: hud.fs(12) }
+                                                            MouseArea { id: rotCardMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.startQuickRotate(modelData) }
+                                                        }
+                                                        Rectangle {
+                                                            width: 24; height: 24; radius: 5
+                                                            color: modelData.starred ? Qt.rgba(0.98, 0.75, 0.14, 0.16) : "transparent"
+                                                            Text { anchors.centerIn: parent; text: "★"; color: modelData.starred ? "#FBBF24" : hud.palette.textMuted; font.pixelSize: hud.fs(12) }
+                                                            MouseArea {
+                                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                                onClicked: root.runBook(["book-update-question", JSON.stringify({ id: String(modelData.id), starred: !modelData.starred })], "")
+                                                            }
+                                                        }
+                                                        Rectangle {
+                                                            visible: !modelData.solved
+                                                            width: 24; height: 24; radius: 5
+                                                            color: bellMouse.containsMouse ? hud.palette.buttonBg : "transparent"
+                                                            Text { anchors.centerIn: parent; text: "🔔"; color: hud.palette.textMuted; font.pixelSize: hud.fs(11) }
+                                                            MouseArea {
+                                                                id: bellMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                                onClicked: {
+                                                                    var cur = Number(modelData.reviewCount) || 0;
+                                                                    var nextDays = cur === 0 ? 1 : (cur === 1 ? 3 : 7);
+                                                                    root.runBook(["book-update-question", JSON.stringify({ id: String(modelData.id), reviewCount: cur + 1, nextReviewAt: Date.now() + nextDays * 86400000 })], "");
+                                                                    root.showStatus((isEn ? "Next review in " : "Sonraki tekrar: ") + nextDays + (isEn ? "d" : " gün"), false);
+                                                                }
+                                                            }
+                                                        }
+                                                        Item { Layout.fillWidth: true }
+                                                        Rectangle {
+                                                            width: 24; height: 24; radius: 5
+                                                            color: modelData.solved ? Qt.rgba(0.13, 0.77, 0.37, 0.16) : "transparent"
+                                                            Text { anchors.centerIn: parent; text: modelData.solved ? "↶" : "✓"; color: modelData.solved ? "#34D399" : hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true }
+                                                            MouseArea {
+                                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                                onClicked: root.runBook(["book-update-question", JSON.stringify({ id: String(modelData.id), solved: !modelData.solved })], "")
+                                                            }
+                                                        }
+                                                        Rectangle {
+                                                            width: 24; height: 24; radius: 5
+                                                            color: delCardMouse.containsMouse ? Qt.rgba(0.95, 0.25, 0.25, 0.16) : "transparent"
+                                                            Text { anchors.centerIn: parent; text: "🗑"; color: delCardMouse.containsMouse ? "#F87171" : hud.palette.textMuted; font.pixelSize: hud.fs(11) }
+                                                            MouseArea {
+                                                                id: delCardMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                                onClicked: root.runBook(["book-delete-question", String(modelData.id)], "")
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -1790,345 +1955,817 @@ Item {
                     }
                 }
             }
-        }
 
-        // ============================================================
-        // SUB-TAB 3: YÖNETİM & DEPOLAMA
-        // ============================================================
-        QQC2.ScrollView {
-            visible: root.subTab === "manage"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            contentWidth: availableWidth
-            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+            // ============================================================
+            // RIGHT WORKSPACE 2: DERS NOTLARI (NotesWorkspace.tsx 1-to-1!)
+            // ============================================================
+            QQC2.ScrollView {
+                id: nMainScroll
+                visible: root.subTab === "notes"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
-            ColumnLayout {
-                width: Math.max(260, parent.width)
-                spacing: 10
-
-                // Local storage summary & actions
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: stCol.implicitHeight + 20
-                    radius: root.cardR
-                    color: hud.palette.rowAlt
-                    border.width: 1
-                    border.color: hud.palette.cardBorder
+                Item {
+                    width: nMainScroll.availableWidth
+                    implicitHeight: nCol.implicitHeight + 36
 
                     ColumnLayout {
-                        id: stCol
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 8
+                        id: nCol
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 22
+                        width: Math.min(parent.width - 36, 860)
+                        spacing: 18
 
-                        RowLayout {
+                        // Header Row (1-to-1 with screenshot!)
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 8
-                            ColumnLayout {
+                            spacing: 12
+
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Text {
-                                    text: isEn ? "LOCAL PC STORAGE" : "YEREL BİLGİSAYAR DEPOLAMASI"
-                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 1
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 3
+                                    Row {
+                                        spacing: 6
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 7; height: 7; radius: 3.5
+                                            color: root.activeNoteSubjectObj && root.activeNoteSubjectObj.color ? root.activeNoteSubjectObj.color : hud.palette.accent
+                                        }
+                                        Text {
+                                            readonly property string statusTxt: root.noteSaving
+                                                ? (isEn ? "Saving..." : "Kaydediliyor...")
+                                                : (root.noteDirty
+                                                    ? (isEn ? "Unsaved changes" : "Kaydedilmemiş")
+                                                    : (root.lastSavedClock
+                                                        ? ((isEn ? "Saved · " : "Son kayıt: ") + root.lastSavedClock)
+                                                        : (root.topicHasNote(root.activeNoteTopicId) ? (isEn ? "Saved on disk" : "Bilgisayarda kayıtlı") : (isEn ? "No notes yet" : "Henüz not yok"))))
+                                            text: (root.activeNoteSubjectObj ? String(root.activeNoteSubjectObj.name) : "") + " · " + statusTxt
+                                            color: root.noteDirty ? "#F59E0B" : hud.palette.textMuted
+                                            font.pixelSize: hud.fs(11)
+                                        }
+                                    }
+                                    Text {
+                                        text: root.activeNoteTopicObj ? String(root.activeNoteTopicObj.name) : (isEn ? "Study Notes" : "Ders Notları")
+                                        color: hud.palette.textPrimary
+                                        font.pixelSize: hud.fs(21); font.bold: true
+                                        elide: Text.ElideRight; Layout.fillWidth: true
+                                    }
                                 }
-                                Text {
-                                    text: root.storageDir
-                                    color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
-                                    font.family: hud.palette.fontMono || "monospace"; elide: Text.ElideMiddle; Layout.fillWidth: true
+
+                                // Right button cluster: [PDF Açık | PDF Koyu]  [💾 Kaydet]  [📄 Notları PDF İndir]
+                                Row {
+                                    spacing: 8
+                                    Layout.alignment: Qt.AlignVCenter
+
+                                    Rectangle {
+                                        height: 30
+                                        width: pdfThemeRow.implicitWidth + 6
+                                        radius: 7
+                                        color: hud.palette.rowAlt
+                                        border.width: 1; border.color: hud.palette.cardBorder
+
+                                        Row {
+                                            id: pdfThemeRow
+                                            anchors.centerIn: parent
+                                            spacing: 2
+                                            Repeater {
+                                                model: [
+                                                    { id: "light", tr: "PDF Açık", en: "PDF Light" },
+                                                    { id: "dark",  tr: "PDF Koyu", en: "PDF Dark" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    readonly property bool act: root.notesPdfTheme === modelData.id
+                                                    height: 24; width: ptLbl.implicitWidth + 14; radius: 5
+                                                    color: act ? hud.palette.textPrimary : "transparent"
+                                                    Text {
+                                                        id: ptLbl; anchors.centerIn: parent
+                                                        text: root.isEn ? modelData.en : modelData.tr
+                                                        color: act ? hud.palette.cardBg : hud.palette.textMuted
+                                                        font.pixelSize: hud.fs(10); font.bold: act
+                                                    }
+                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.notesPdfTheme = modelData.id }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 30; width: svBtnLbl.implicitWidth + 18; radius: 7
+                                        color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                        Text { id: svBtnLbl; anchors.centerIn: parent; text: isEn ? "💾 Save" : "💾 Kaydet"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.saveNotePayload(false, true) }
+                                    }
+
+                                    Rectangle {
+                                        height: 30; width: npdfBtnLbl.implicitWidth + 20; radius: 7
+                                        color: hud.palette.textPrimary
+                                        Text { id: npdfBtnLbl; anchors.centerIn: parent; text: isEn ? "📄 Download Notes PDF" : "📄 Notları PDF İndir"; color: hud.palette.cardBg; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                root.flushDirtyNote();
+                                                root.runBook([
+                                                    "book-export-pdf",
+                                                    "notes",
+                                                    JSON.stringify({ scope: "all", theme: root.notesPdfTheme, includeCover: true, openAfter: true })
+                                                ], isEn ? "Exporting notes PDF..." : "Ders notları PDF hazırlanıyor...");
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            Rectangle {
-                                height: 28; width: openDirLbl.implicitWidth + 16; radius: 6
-                                color: Theme.rgba(hud.palette.accent, 0.16); border.width: 1; border.color: hud.palette.accent
-                                Text { id: openDirLbl; anchors.centerIn: parent; text: isEn ? "Open Folder" : "Klasörü Aç"; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-open-dir"], "") }
+
+                            Rectangle { Layout.fillWidth: true; height: 1; color: hud.palette.cardBorder }
+                        }
+
+                        // Section 1: Main Topic Note TextArea (comfortable fixed height, matching screenshot)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            QQC2.ScrollView {
+                                id: mainNoteScroll
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 225
+                                clip: true
+                                contentWidth: availableWidth
+                                QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
+                                QQC2.TextArea {
+                                    id: mainNoteEditor
+                                    placeholderText: isEn ? "Write your notes, formulas and summaries for this topic..." : "Bu konuya ait ders notlarını, formülleri ve özetlerini buraya yaz..."
+                                    color: hud.palette.textPrimary
+                                    font.pixelSize: hud.fs(13)
+                                    wrapMode: TextEdit.Wrap
+                                    selectByMouse: true
+                                    padding: 14
+                                    background: Rectangle {
+                                        radius: 10
+                                        color: hud.palette.rowAlt
+                                        border.width: 1
+                                        border.color: mainNoteEditor.activeFocus ? hud.palette.accent : hud.palette.cardBorder
+                                    }
+                                    onTextChanged: {
+                                        if (!root.suppressNoteEditorSignal && activeFocus) {
+                                            root.noteDirty = true;
+                                            noteAutosaveTimer.restart();
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: isEn
+                                    ? "Changes are saved automatically to your local computer storage."
+                                    : "Değişiklikler otomatik olarak bilgisayar hafızasına kaydedilir."
+                                color: hud.palette.textMuted
+                                font.pixelSize: hud.fs(11)
                             }
                         }
 
-                        Flow {
+                        // Divider
+                        Rectangle { Layout.fillWidth: true; height: 1; color: hud.palette.cardBorder }
+
+                        // Section 2: Görsel ve Ekran Görüntüleri (1-to-1)
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 6
-                            Repeater {
-                                model: [
-                                    { l: isEn ? "Subjects" : "Ders", v: root.subjects.length },
-                                    { l: isEn ? "Topics" : "Konu", v: root.topics.length },
-                                    { l: isEn ? "Tests" : "Test", v: root.tests.length },
-                                    { l: isEn ? "Questions" : "Soru", v: root.questions.length },
-                                    { l: isEn ? "Solved" : "Çözülen", v: root.solvedCount },
-                                    { l: isEn ? "Notes" : "Not", v: root.nonEmptyNotesCount }
-                                ]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    height: 28; width: statTxt.implicitWidth + 16; radius: 6
-                                    color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder
+                            spacing: 12
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 2
                                     Text {
-                                        id: statTxt; anchors.centerIn: parent
-                                        text: modelData.l + ": " + modelData.v
-                                        color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true; font.family: hud.palette.fontMono || "monospace"
+                                        text: isEn ? "Images & Screenshots" : "Görsel ve Ekran Görüntüleri"
+                                        color: hud.palette.textPrimary; font.pixelSize: hud.fs(14); font.bold: true
+                                    }
+                                    Text {
+                                        text: isEn
+                                            ? "Images align cleanly in 2 columns in PDF output without page splits."
+                                            : "Görseller PDF çıktısında doğal oranlarıyla, sayfa bölünmeden 2 sütunlu olarak hizalanır."
+                                        color: hud.palette.textMuted; font.pixelSize: hud.fs(11); wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                    }
+                                }
+                                Rectangle {
+                                    height: 30; width: nSpecLbl.implicitWidth + 16; radius: 7
+                                    color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                    Text { id: nSpecLbl; anchors.centerIn: parent; text: "📷 Spectacle"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (root.activeNoteTopicId) root.runBook(["book-add-note-image", root.activeNoteTopicId, "spectacle"], isEn ? "Capturing..." : "Spectacle ile seç...")
+                                    }
+                                }
+                                Rectangle {
+                                    height: 30; width: nAddImgLbl.implicitWidth + 18; radius: 7
+                                    color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                    Text { id: nAddImgLbl; anchors.centerIn: parent; text: isEn ? "🖼 Add Image" : "🖼 Görsel Ekle"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (!root.activeNoteTopicId) return;
+                                            root.noteImgTargetIsFolder = false;
+                                            noteImageDialog.open();
+                                        }
+                                    }
+                                }
+                            }
+
+                            Grid {
+                                visible: root.activeNoteImages.length > 0
+                                Layout.fillWidth: true
+                                columns: Math.max(2, Math.min(4, Math.floor((nCol.width + 10) / 195)))
+                                spacing: 10
+
+                                Repeater {
+                                    model: root.activeNoteImages
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        required property int index
+                                        readonly property int cols: Math.max(2, Math.min(4, Math.floor((nCol.width + 10) / 195)))
+                                        width: Math.floor((nCol.width - (cols - 1) * 10) / cols)
+                                        height: 148; radius: 8
+                                        color: "#FFFFFF"
+                                        border.width: 1; border.color: hud.palette.cardBorder
+                                        clip: true
+
+                                        ColumnLayout {
+                                            anchors.fill: parent; spacing: 0
+                                            Item {
+                                                Layout.fillWidth: true; Layout.fillHeight: true
+                                                Image {
+                                                    anchors.fill: parent; anchors.margins: 6
+                                                    source: String(modelData.url || "")
+                                                    fillMode: Image.PreserveAspectFit; asynchronous: true; cache: false
+                                                }
+                                                MouseArea {
+                                                    id: niMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: root.previewImageUrl = String(modelData.url || "")
+                                                }
+                                                Rectangle {
+                                                    anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 5
+                                                    width: 22; height: 22; radius: 5; color: Qt.rgba(0, 0, 0, 0.78)
+                                                    Text { anchors.centerIn: parent; text: "×"; color: "#FFFFFF"; font.pixelSize: hud.fs(12); font.bold: true }
+                                                    MouseArea {
+                                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                        onClicked: root.runBook(["book-delete-note-image", root.activeNoteTopicId, String(modelData.file || "")], "")
+                                                    }
+                                                }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; height: 22; color: hud.palette.rowAlt
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 8
+                                                    text: "#" + (index + 1)
+                                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.family: hud.palette.fontMono || "monospace"
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 6
+                        // Divider
+                        Rectangle { Layout.fillWidth: true; height: 1; color: hud.palette.cardBorder }
 
-                            Rectangle {
-                                height: 30; width: impLbl.implicitWidth + 18; radius: 7; color: hud.palette.accent
-                                Text { id: impLbl; anchors.centerIn: parent; text: isEn ? "Import Backup (.json)" : "Yedeği İçe Aktar (.json)"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: importJsonDialog.open() }
+                        // Section 3: Alt Başlık Klasörleri (1-to-1)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 2
+                                    Text {
+                                        text: isEn ? "Sub-heading Folders" : "Alt Başlık Klasörleri"
+                                        color: hud.palette.textPrimary; font.pixelSize: hud.fs(14); font.bold: true
+                                    }
+                                    Text {
+                                        text: isEn
+                                            ? "Create nested folders; store separate notes and images for each."
+                                            : "İç içe klasörler oluştur; her biri için ayrı not ve görsel sakla."
+                                        color: hud.palette.textMuted; font.pixelSize: hud.fs(11); wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                    }
+                                }
+                                Rectangle {
+                                    height: 30; width: nAddFldLbl.implicitWidth + 18; radius: 7
+                                    color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                    Text { id: nAddFldLbl; anchors.centerIn: parent; text: isEn ? "📁 Add Root Folder" : "📁 Ana Klasör Ekle"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (!root.activeNoteTopicId) return;
+                                            root.folderPromptMode = "addRoot";
+                                            root.folderPromptTargetId = "";
+                                            folderNameField.text = "";
+                                            folderNameField.forceActiveFocus();
+                                        }
+                                    }
+                                }
                             }
-                            Rectangle {
-                                height: 30; width: expLbl.implicitWidth + 16; radius: 7
-                                color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                                Text { id: expLbl; anchors.centerIn: parent; text: isEn ? "Export Backup (.json)" : "Yedek Dışa Aktar (.json)"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-export-json"], isEn ? "Exporting JSON backup..." : "Yedek hazırlanıyor...") }
+
+                            // Inline folder add/rename bar
+                            RowLayout {
+                                visible: root.folderPromptMode.length > 0
+                                Layout.fillWidth: true; spacing: 6
+                                QQC2.TextField {
+                                    id: folderNameField
+                                    Layout.fillWidth: true; height: 30
+                                    placeholderText: root.folderPromptMode === "rename" ? (isEn ? "New folder name..." : "Yeni klasör adı...") : (isEn ? "Folder name..." : "Klasör adı...")
+                                    color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
+                                    background: Rectangle { radius: 7; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.accent }
+                                    onAccepted: confirmFldBtn.submit()
+                                }
+                                Rectangle {
+                                    id: confirmFldBtn
+                                    height: 30; width: cfbLbl.implicitWidth + 16; radius: 7; color: hud.palette.accent
+                                    function submit() {
+                                        var nm = folderNameField.text.trim();
+                                        if (!nm || !root.activeNoteTopicId) { root.folderPromptMode = ""; return; }
+                                        if (root.folderPromptMode === "addRoot") root.runBook(["book-add-folder", root.activeNoteTopicId, "", nm], "");
+                                        else if (root.folderPromptMode === "addChild") root.runBook(["book-add-folder", root.activeNoteTopicId, root.folderPromptTargetId, nm], "");
+                                        else if (root.folderPromptMode === "rename") root.runBook(["book-rename-folder", root.activeNoteTopicId, root.folderPromptTargetId, nm], "");
+                                        root.folderPromptMode = "";
+                                        folderNameField.text = "";
+                                    }
+                                    Text { id: cfbLbl; anchors.centerIn: parent; text: isEn ? "Save" : "Kaydet"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: confirmFldBtn.submit() }
+                                }
+                                Rectangle {
+                                    height: 30; width: xfbLbl.implicitWidth + 14; radius: 7; color: hud.palette.buttonBg
+                                    Text { id: xfbLbl; anchors.centerIn: parent; text: isEn ? "Cancel" : "İptal"; color: hud.palette.textMuted; font.pixelSize: hud.fs(11) }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.folderPromptMode = "" }
+                                }
                             }
-                            Rectangle {
-                                height: 30; width: demoMgLbl.implicitWidth + 16; radius: 7
-                                color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                                Text { id: demoMgLbl; anchors.centerIn: parent; text: isEn ? "✨ Load Demos" : "✨ Örnekleri Yükle"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-load-demos"], isEn ? "Loading demos..." : "Örnekler yükleniyor...") }
+
+                            // Empty folder text (exact match!)
+                            Text {
+                                visible: root.activeFoldersFlat.length === 0
+                                Layout.fillWidth: true
+                                text: isEn
+                                    ? "No folders yet. Use \"Add Root Folder\" to organize the topic into sub-headings."
+                                    : "Henüz klasör eklenmedi. Konuyu alt başlıklara bölmek için \"Ana Klasör Ekle\" düğmesini kullan."
+                                color: hud.palette.textMuted; font.pixelSize: hud.fs(11); wrapMode: Text.WordWrap
                             }
-                            Rectangle {
-                                height: 30; width: qPdfLbl.implicitWidth + 16; radius: 7
-                                color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                                Text { id: qPdfLbl; anchors.centerIn: parent; text: isEn ? "Questions PDF" : "Soru Kitabı PDF (Ayarlı)"; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: pdfOverlay.openForMode("questions", "all") }
+
+                            // Nested folder tree rows
+                            ColumnLayout {
+                                visible: root.activeFoldersFlat.length > 0
+                                Layout.fillWidth: true; spacing: 3
+
+                                Repeater {
+                                    model: root.activeFoldersFlat
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        readonly property var fld: modelData.folder
+                                        readonly property int depth: modelData.depth
+                                        readonly property bool sel: root.activeFolderId === String(fld.id)
+
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: Math.min(depth, 5) * 18
+                                        height: 32; radius: 7
+                                        color: sel ? Theme.rgba(hud.palette.accent, 0.18) : (fldHover.containsMouse ? hud.palette.rowAlt : "transparent")
+                                        border.width: sel ? 1 : 0; border.color: hud.palette.accent
+
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 8
+                                            Text { text: "📁"; font.pixelSize: hud.fs(12) }
+                                            Text {
+                                                text: String(fld.name || "")
+                                                color: sel ? hud.palette.accent : hud.palette.textPrimary
+                                                font.pixelSize: hud.fs(12); font.bold: sel
+                                                Layout.fillWidth: true; elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                visible: String(fld.content || "").trim().length > 0 || (fld.images && fld.images.length > 0)
+                                                text: isEn ? "Filled" : "Dolu"; color: "#34D399"; font.pixelSize: hud.fs(10); font.bold: true
+                                            }
+                                            Text {
+                                                text: "+"; color: hud.palette.textSecondary; font.pixelSize: hud.fs(14); font.bold: true
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        root.folderPromptMode = "addChild";
+                                                        root.folderPromptTargetId = String(fld.id);
+                                                        folderNameField.text = "";
+                                                        folderNameField.forceActiveFocus();
+                                                    }
+                                                }
+                                            }
+                                            Text {
+                                                text: "✎"; color: hud.palette.textMuted; font.pixelSize: hud.fs(12)
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        root.folderPromptMode = "rename";
+                                                        root.folderPromptTargetId = String(fld.id);
+                                                        folderNameField.text = String(fld.name || "");
+                                                        folderNameField.forceActiveFocus();
+                                                    }
+                                                }
+                                            }
+                                            Text {
+                                                text: "🗑"; color: "#F87171"; font.pixelSize: hud.fs(11)
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        if (root.activeFolderId === String(fld.id)) root.activeFolderId = "";
+                                                        root.runBook(["book-delete-folder", root.activeNoteTopicId, String(fld.id)], "");
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        MouseArea {
+                                            id: fldHover; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.selectNoteTarget(root.activeNoteTopicId, String(fld.id))
+                                        }
+                                    }
+                                }
                             }
-                            Rectangle {
-                                height: 30; width: mPdfLbl.implicitWidth + 16; radius: 7
-                                color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
-                                Text { id: mPdfLbl; anchors.centerIn: parent; text: isEn ? "Notes PDF" : "Ders Notları PDF (Ayarlı)"; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: pdfOverlay.openForMode("notes", "all") }
+
+                            // Active Selected Subfolder Editor + Folder Images (1-to-1 with NotesWorkspace.tsx)
+                            ColumnLayout {
+                                visible: root.activeFolderObj !== null
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                Rectangle { Layout.fillWidth: true; height: 1; color: hud.palette.cardBorder }
+
+                                RowLayout {
+                                    Layout.fillWidth: true; spacing: 8
+                                    Text { text: "📁"; font.pixelSize: hud.fs(14) }
+                                    Text {
+                                        text: root.activeFolderObj ? String(root.activeFolderObj.name) : ""
+                                        color: hud.palette.textPrimary; font.pixelSize: hud.fs(14); font.bold: true
+                                        Layout.fillWidth: true
+                                    }
+                                    Rectangle {
+                                        height: 28; width: fSpecLbl.implicitWidth + 14; radius: 6
+                                        color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                        Text { id: fSpecLbl; anchors.centerIn: parent; text: "📷"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(12) }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: if (root.activeNoteTopicId && root.activeFolderId) root.runBook(["book-add-folder-image", root.activeNoteTopicId, root.activeFolderId, "spectacle"], "")
+                                        }
+                                    }
+                                    Rectangle {
+                                        height: 28; width: fImgAddLbl.implicitWidth + 16; radius: 6
+                                        color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                        Text { id: fImgAddLbl; anchors.centerIn: parent; text: isEn ? "+ Folder Image" : "🖼 Klasöre Görsel Ekle"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: { root.noteImgTargetIsFolder = true; noteImageDialog.open(); }
+                                        }
+                                    }
+                                }
+
+                                QQC2.ScrollView {
+                                    id: folderNoteScroll
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 150
+                                    clip: true
+                                    contentWidth: availableWidth
+                                    QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
+                                    QQC2.TextArea {
+                                        id: folderNoteEditor
+                                        placeholderText: isEn ? "Notes for this subfolder..." : "Bu alt başlığa özel notlarını yaz..."
+                                        color: hud.palette.textPrimary; font.pixelSize: hud.fs(12)
+                                        wrapMode: TextEdit.Wrap; selectByMouse: true; padding: 12
+                                        background: Rectangle {
+                                            radius: 9; color: hud.palette.rowAlt
+                                            border.width: 1; border.color: folderNoteEditor.activeFocus ? hud.palette.accent : hud.palette.cardBorder
+                                        }
+                                        onTextChanged: {
+                                            if (!root.suppressNoteEditorSignal && activeFocus) {
+                                                root.noteDirty = true;
+                                                noteAutosaveTimer.restart();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Grid {
+                                    visible: root.activeFolderObj && root.activeFolderObj.images && root.activeFolderObj.images.length > 0
+                                    Layout.fillWidth: true
+                                    columns: Math.max(2, Math.min(4, Math.floor((nCol.width + 10) / 195)))
+                                    spacing: 10
+
+                                    Repeater {
+                                        model: (root.activeFolderObj && root.activeFolderObj.images) ? root.activeFolderObj.images : []
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            readonly property int cols: Math.max(2, Math.min(4, Math.floor((nCol.width + 10) / 195)))
+                                            width: Math.floor((nCol.width - (cols - 1) * 10) / cols)
+                                            height: 126; radius: 8; color: "#FFFFFF"
+                                            border.width: 1; border.color: hud.palette.cardBorder; clip: true
+
+                                            Image {
+                                                anchors.fill: parent; anchors.margins: 6
+                                                source: String(modelData.url || "")
+                                                fillMode: Image.PreserveAspectFit; asynchronous: true; cache: false
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.previewImageUrl = String(modelData.url || "")
+                                            }
+                                            Rectangle {
+                                                anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 5
+                                                width: 20; height: 20; radius: 5; color: Qt.rgba(0, 0, 0, 0.78)
+                                                Text { anchors.centerIn: parent; text: "×"; color: "#FFFFFF"; font.pixelSize: hud.fs(11); font.bold: true }
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: root.runBook(["book-delete-folder-image", root.activeNoteTopicId, root.activeFolderId, String(modelData.file || "")], "")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
+            }
 
-                // Subjects, Topics & Tests CRUD
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: width > 640 ? 3 : 1
-                    columnSpacing: 10
-                    rowSpacing: 10
+            // ============================================================
+            // RIGHT WORKSPACE 3: YÖNETİM & YEDEKLEME (SettingsModal parity)
+            // ============================================================
+            QQC2.ScrollView {
+                id: mgScroll
+                visible: root.subTab === "manage"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
-                    // 1. Subjects panel
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 270
-                        radius: root.cardR
-                        color: hud.palette.rowAlt
-                        border.width: 1; border.color: hud.palette.cardBorder
+                Item {
+                    width: mgScroll.availableWidth
+                    implicitHeight: mgCol.implicitHeight + 36
 
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 10; spacing: 6
-                            Text { text: isEn ? "SUBJECTS" : "DERSLER"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 1 }
+                    ColumnLayout {
+                        id: mgCol
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 20
+                        width: Math.min(parent.width - 36, 920)
+                        spacing: 14
 
-                            Row {
-                                spacing: 4
-                                Repeater {
-                                    model: BookImageProc.SUBJECT_COLORS
-                                    delegate: Rectangle {
-                                        required property string modelData
-                                        width: 16; height: 16; radius: 8
-                                        color: modelData
-                                        border.width: root.newSubjectColor === modelData ? 2 : 0
-                                        border.color: hud.palette.textPrimary
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.newSubjectColor = modelData }
-                                    }
-                                }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: isEn ? "Settings, Local Storage & Backup" : "Ayarlar, Yerel Depolama ve Yedekleme"
+                                color: hud.palette.textPrimary; font.pixelSize: hud.fs(18); font.bold: true; Layout.fillWidth: true
                             }
-
-                            RowLayout {
-                                Layout.fillWidth: true; spacing: 5
-                                QQC2.TextField {
-                                    id: newSubInput; Layout.fillWidth: true; height: 28
-                                    placeholderText: isEn ? "New subject..." : "Yeni ders..."
-                                    color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
-                                    background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
-                                    onAccepted: {
-                                        if (text.trim().length > 0) {
-                                            root.runBook(["book-add-subject", text.trim(), root.newSubjectColor], "");
-                                            text = "";
-                                        }
-                                    }
-                                }
-                                Rectangle {
-                                    width: 30; height: 28; radius: 6; color: hud.palette.accent
-                                    Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: hud.fs(14); font.bold: true }
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (newSubInput.text.trim().length > 0) {
-                                                root.runBook(["book-add-subject", newSubInput.text.trim(), root.newSubjectColor], "");
-                                                newSubInput.text = "";
-                                            }
-                                        }
-                                    }
-                                }
+                            Rectangle {
+                                height: 30; width: bkBtnLbl.implicitWidth + 18; radius: 7
+                                color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                Text { id: bkBtnLbl; anchors.centerIn: parent; text: isEn ? "← Back" : "← Geri Dön"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.subTab = "questions" }
                             }
+                        }
 
-                            ListView {
-                                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                                model: root.subjects
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool sel: root.manageSubjectId === String(modelData.id)
-                                    width: ListView.view.width; height: 28; radius: 6
-                                    color: sel ? Theme.rgba(hud.palette.accent, 0.20) : hud.palette.subCardBg
-                                    border.width: sel ? 1 : 0; border.color: hud.palette.accent
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 6
-                                        Rectangle { width: 8; height: 8; radius: 4; color: modelData.color || hud.palette.accent }
-                                        Text { text: String(modelData.name || ""); color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: sel; Layout.fillWidth: true; elide: Text.ElideRight }
-                                        Text {
-                                            text: "×"; color: "#F87171"; font.pixelSize: hud.fs(14); font.bold: true
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-delete-subject", String(modelData.id)], "") }
+                        // Storage & Backup card
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: stCol.implicitHeight + 24
+                            radius: 11; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+
+                            ColumnLayout {
+                                id: stCol
+                                anchors.fill: parent; anchors.margins: 12; spacing: 10
+
+                                RowLayout {
+                                    Layout.fillWidth: true; spacing: 8
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 2
+                                        Text { text: isEn ? "LOCAL PC STORAGE" : "YEREL BİLGİSAYAR DEPOLAMASI"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 1 }
+                                        Text { text: root.storageDir; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.family: hud.palette.fontMono || "monospace"; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                                    }
+                                    Rectangle {
+                                        height: 30; width: openDirLbl.implicitWidth + 18; radius: 7
+                                        color: Theme.rgba(hud.palette.accent, 0.16); border.width: 1; border.color: hud.palette.accent
+                                        Text { id: openDirLbl; anchors.centerIn: parent; text: isEn ? "Open Folder" : "Klasörü Aç"; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-open-dir"], "") }
+                                    }
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true; spacing: 6
+                                    Repeater {
+                                        model: [
+                                            { l: isEn ? "Subjects" : "Ders", v: root.subjects.length },
+                                            { l: isEn ? "Topics" : "Konu", v: root.topics.length },
+                                            { l: isEn ? "Tests" : "Test", v: root.tests.length },
+                                            { l: isEn ? "Questions" : "Soru", v: root.questions.length },
+                                            { l: isEn ? "Solved" : "Çözülen", v: root.solvedCount },
+                                            { l: isEn ? "Notes" : "Not", v: root.nonEmptyNotesCount }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            height: 28; width: statTxt.implicitWidth + 16; radius: 6
+                                            color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder
+                                            Text { id: statTxt; anchors.centerIn: parent; text: modelData.l + ": " + modelData.v; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true; font.family: hud.palette.fontMono || "monospace" }
                                         }
                                     }
-                                    MouseArea {
-                                        anchors.fill: parent; z: -1; cursorShape: Qt.PointingHandCursor
-                                        onClicked: { root.manageSubjectId = String(modelData.id); root.ensureSelections(); }
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true; spacing: 8
+                                    Rectangle {
+                                        height: 32; width: expLbl.implicitWidth + 20; radius: 7; color: hud.palette.textPrimary
+                                        Text { id: expLbl; anchors.centerIn: parent; text: isEn ? "⬇ Export Backup (.json)" : "⬇ Yedeği İndir (.json)"; color: hud.palette.cardBg; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-export-json"], isEn ? "Exporting JSON backup..." : "Yedek hazırlanıyor...") }
+                                    }
+                                    Rectangle {
+                                        height: 32; width: impLbl.implicitWidth + 20; radius: 7
+                                        color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder
+                                        Text { id: impLbl; anchors.centerIn: parent; text: isEn ? "⬆ Import Backup (.json)" : "⬆ Yedek Yükle (.json)"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: importJsonDialog.open() }
+                                    }
+                                    Rectangle {
+                                        height: 32; width: qPdfLbl.implicitWidth + 18; radius: 7
+                                        color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder
+                                        Text { id: qPdfLbl; anchors.centerIn: parent; text: isEn ? "📄 Questions PDF" : "📄 Soru Kitabı PDF"; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: pdfOverlay.openForMode("questions", "all") }
+                                    }
+                                    Rectangle {
+                                        height: 32; width: mPdfLbl.implicitWidth + 18; radius: 7
+                                        color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder
+                                        Text { id: mPdfLbl; anchors.centerIn: parent; text: isEn ? "📄 Notes PDF" : "📄 Ders Notları PDF"; color: hud.palette.accent; font.pixelSize: hud.fs(11); font.bold: true }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: pdfOverlay.openForMode("notes", "all") }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    // 2. Topics panel
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 270
-                        radius: root.cardR
-                        color: hud.palette.rowAlt
-                        border.width: 1; border.color: hud.palette.cardBorder
+                        // Subjects, Topics & Tests CRUD
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: width > 640 ? 3 : 1
+                            columnSpacing: 10; rowSpacing: 10
 
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 10; spacing: 6
-                            Text {
-                                readonly property var sObj: root.subjectById(root.manageSubjectId)
-                                text: (isEn ? "TOPICS: " : "KONULAR: ") + (sObj ? String(sObj.name).toUpperCase() : "-")
-                                color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 1
-                                elide: Text.ElideRight; Layout.fillWidth: true
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true; spacing: 5
-                                QQC2.TextField {
-                                    id: newTopInput; Layout.fillWidth: true; height: 28
-                                    placeholderText: isEn ? "New topic..." : "Yeni konu..."
-                                    color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
-                                    background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
-                                    onAccepted: {
-                                        if (root.manageSubjectId && text.trim().length > 0) {
-                                            root.runBook(["book-add-topic", root.manageSubjectId, text.trim()], "");
-                                            text = "";
-                                        }
-                                    }
-                                }
-                                Rectangle {
-                                    width: 30; height: 28; radius: 6; color: hud.palette.accent
-                                    Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: hud.fs(14); font.bold: true }
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (root.manageSubjectId && newTopInput.text.trim().length > 0) {
-                                                root.runBook(["book-add-topic", root.manageSubjectId, newTopInput.text.trim()], "");
-                                                newTopInput.text = "";
+                            // Subjects
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 270; radius: 11
+                                color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                ColumnLayout {
+                                    anchors.fill: parent; anchors.margins: 10; spacing: 6
+                                    Text { text: isEn ? "SUBJECTS" : "DERSLER"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 1 }
+                                    Row {
+                                        spacing: 4
+                                        Repeater {
+                                            model: BookImageProc.SUBJECT_COLORS
+                                            delegate: Rectangle {
+                                                required property string modelData
+                                                width: 16; height: 16; radius: 8; color: modelData
+                                                border.width: root.newSubjectColor === modelData ? 2 : 0; border.color: hud.palette.textPrimary
+                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.newSubjectColor = modelData }
                                             }
                                         }
                                     }
-                                }
-                            }
-
-                            ListView {
-                                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                                model: root.manageTopicsModel
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool sel: root.manageTopicId === String(modelData.id)
-                                    width: ListView.view.width; height: 28; radius: 6
-                                    color: sel ? Theme.rgba(hud.palette.accent, 0.20) : hud.palette.subCardBg
-                                    border.width: sel ? 1 : 0; border.color: hud.palette.accent
                                     RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 6
-                                        Text { text: String(modelData.name || ""); color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: sel; Layout.fillWidth: true; elide: Text.ElideRight }
-                                        Text {
-                                            text: "×"; color: "#F87171"; font.pixelSize: hud.fs(14); font.bold: true
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-delete-topic", String(modelData.id)], "") }
+                                        Layout.fillWidth: true; spacing: 5
+                                        QQC2.TextField {
+                                            id: newSubInput; Layout.fillWidth: true; height: 28
+                                            placeholderText: isEn ? "New subject..." : "Yeni ders..."
+                                            color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
+                                            background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
+                                            onAccepted: { if (text.trim().length > 0) { root.runBook(["book-add-subject", text.trim(), root.newSubjectColor], ""); text = ""; } }
+                                        }
+                                        Rectangle {
+                                            width: 28; height: 28; radius: 6; color: hud.palette.accent
+                                            Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: hud.fs(14); font.bold: true }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (newSubInput.text.trim().length > 0) { root.runBook(["book-add-subject", newSubInput.text.trim(), root.newSubjectColor], ""); newSubInput.text = ""; } } }
                                         }
                                     }
-                                    MouseArea {
-                                        anchors.fill: parent; z: -1; cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.manageTopicId = String(modelData.id)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. Tests panel
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 270
-                        radius: root.cardR
-                        color: hud.palette.rowAlt
-                        border.width: 1; border.color: hud.palette.cardBorder
-
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 10; spacing: 6
-                            Text {
-                                readonly property var tObj: root.topicById(root.manageTopicId)
-                                text: (isEn ? "TESTS: " : "TESTLER: ") + (tObj ? String(tObj.name).toUpperCase() : "-")
-                                color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 1
-                                elide: Text.ElideRight; Layout.fillWidth: true
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true; spacing: 5
-                                QQC2.TextField {
-                                    id: newTestInput; Layout.fillWidth: true; height: 28
-                                    placeholderText: isEn ? "New test / exam..." : "Yeni test / deneme..."
-                                    color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
-                                    background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
-                                    onAccepted: {
-                                        if (root.manageTopicId && text.trim().length > 0) {
-                                            root.runBook(["book-add-test", root.manageTopicId, text.trim()], "");
-                                            text = "";
-                                        }
-                                    }
-                                }
-                                Rectangle {
-                                    width: 30; height: 28; radius: 6; color: hud.palette.accent
-                                    Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: hud.fs(14); font.bold: true }
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (root.manageTopicId && newTestInput.text.trim().length > 0) {
-                                                root.runBook(["book-add-test", root.manageTopicId, newTestInput.text.trim()], "");
-                                                newTestInput.text = "";
+                                    ListView {
+                                        Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
+                                        model: root.subjects
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            readonly property bool sel: root.manageSubjectId === String(modelData.id)
+                                            width: ListView.view.width; height: 28; radius: 6
+                                            color: sel ? Theme.rgba(hud.palette.accent, 0.20) : hud.palette.subCardBg
+                                            border.width: sel ? 1 : 0; border.color: hud.palette.accent
+                                            RowLayout {
+                                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 6
+                                                Rectangle { width: 8; height: 8; radius: 4; color: modelData.color || hud.palette.accent }
+                                                Text { text: String(modelData.name || ""); color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: sel; Layout.fillWidth: true; elide: Text.ElideRight }
+                                                Text {
+                                                    text: "×"; color: "#F87171"; font.pixelSize: hud.fs(14); font.bold: true
+                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-delete-subject", String(modelData.id)], "") }
+                                                }
                                             }
+                                            MouseArea { anchors.fill: parent; z: -1; cursorShape: Qt.PointingHandCursor; onClicked: { root.manageSubjectId = String(modelData.id); root.ensureSelections(); } }
                                         }
                                     }
                                 }
                             }
 
-                            ListView {
-                                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                                model: root.manageTestsModel
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    width: ListView.view.width; height: 28; radius: 6
-                                    color: hud.palette.subCardBg
+                            // Topics
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 270; radius: 11
+                                color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                ColumnLayout {
+                                    anchors.fill: parent; anchors.margins: 10; spacing: 6
+                                    Text {
+                                        readonly property var sObj: root.subjectById(root.manageSubjectId)
+                                        text: (isEn ? "TOPICS: " : "KONULAR: ") + (sObj ? String(sObj.name).toUpperCase() : "-")
+                                        color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 1
+                                        elide: Text.ElideRight; Layout.fillWidth: true
+                                    }
                                     RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 6
-                                        Text { text: String(modelData.name || ""); color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); Layout.fillWidth: true; elide: Text.ElideRight }
-                                        Text {
-                                            text: "×"; color: "#F87171"; font.pixelSize: hud.fs(14); font.bold: true
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-delete-test", String(modelData.id)], "") }
+                                        Layout.fillWidth: true; spacing: 5
+                                        QQC2.TextField {
+                                            id: newTopInput; Layout.fillWidth: true; height: 28
+                                            placeholderText: isEn ? "New topic..." : "Yeni konu..."
+                                            color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
+                                            background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
+                                            onAccepted: { if (root.manageSubjectId && text.trim().length > 0) { root.runBook(["book-add-topic", root.manageSubjectId, text.trim()], ""); text = ""; } }
+                                        }
+                                        Rectangle {
+                                            width: 28; height: 28; radius: 6; color: hud.palette.accent
+                                            Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: hud.fs(14); font.bold: true }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (root.manageSubjectId && newTopInput.text.trim().length > 0) { root.runBook(["book-add-topic", root.manageSubjectId, newTopInput.text.trim()], ""); newTopInput.text = ""; } } }
+                                        }
+                                    }
+                                    ListView {
+                                        Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
+                                        model: root.manageTopicsModel
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            readonly property bool sel: root.manageTopicId === String(modelData.id)
+                                            width: ListView.view.width; height: 28; radius: 6
+                                            color: sel ? Theme.rgba(hud.palette.accent, 0.20) : hud.palette.subCardBg
+                                            border.width: sel ? 1 : 0; border.color: hud.palette.accent
+                                            RowLayout {
+                                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 6
+                                                Text { text: String(modelData.name || ""); color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: sel; Layout.fillWidth: true; elide: Text.ElideRight }
+                                                Text {
+                                                    text: "×"; color: "#F87171"; font.pixelSize: hud.fs(14); font.bold: true
+                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-delete-topic", String(modelData.id)], "") }
+                                                }
+                                            }
+                                            MouseArea { anchors.fill: parent; z: -1; cursorShape: Qt.PointingHandCursor; onClicked: root.manageTopicId = String(modelData.id) }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Tests
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 270; radius: 11
+                                color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
+                                ColumnLayout {
+                                    anchors.fill: parent; anchors.margins: 10; spacing: 6
+                                    Text {
+                                        readonly property var tObj: root.topicById(root.manageTopicId)
+                                        text: (isEn ? "TESTS: " : "TESTLER: ") + (tObj ? String(tObj.name).toUpperCase() : "-")
+                                        color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 1
+                                        elide: Text.ElideRight; Layout.fillWidth: true
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true; spacing: 5
+                                        QQC2.TextField {
+                                            id: newTestInput; Layout.fillWidth: true; height: 28
+                                            placeholderText: isEn ? "New test / exam..." : "Yeni test / deneme..."
+                                            color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
+                                            background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
+                                            onAccepted: { if (root.manageTopicId && text.trim().length > 0) { root.runBook(["book-add-test", root.manageTopicId, text.trim()], ""); text = ""; } }
+                                        }
+                                        Rectangle {
+                                            width: 28; height: 28; radius: 6; color: hud.palette.accent
+                                            Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: hud.fs(14); font.bold: true }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (root.manageTopicId && newTestInput.text.trim().length > 0) { root.runBook(["book-add-test", root.manageTopicId, newTestInput.text.trim()], ""); newTestInput.text = ""; } } }
+                                        }
+                                    }
+                                    ListView {
+                                        Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
+                                        model: root.manageTestsModel
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            width: ListView.view.width; height: 28; radius: 6; color: hud.palette.subCardBg
+                                            RowLayout {
+                                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 6
+                                                Text { text: String(modelData.name || ""); color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); Layout.fillWidth: true; elide: Text.ElideRight }
+                                                Text {
+                                                    text: "×"; color: "#F87171"; font.pixelSize: hud.fs(14); font.bold: true
+                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-delete-test", String(modelData.id)], "") }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -2141,7 +2778,7 @@ Item {
     }
 
     // ============================================================
-    // QUESTION EDITOR OVERLAY (Crop, Eraser, Rotate, Paper Filter, Metadata)
+    // OVERLAYS: QUESTION EDITOR, PAGE SLICER, PDF EXPORT, ZOOM
     // ============================================================
     BookQuestionEditorOverlay {
         id: questionEditorOverlay
@@ -2158,12 +2795,7 @@ Item {
         onSaveEditedImages: function(qid, filterMode, strength, rmHi, origPath, procPath) {
             root.runBook([
                 "book-update-question-images",
-                qid,
-                filterMode,
-                String(strength),
-                rmHi ? "1" : "0",
-                origPath,
-                procPath
+                qid, filterMode, String(strength), rmHi ? "1" : "0", origPath, procPath
             ], root.isEn ? "Updating edited image..." : "Düzenlenen görsel kaydediliyor...");
         }
         onDeleteQuestion: function(qid) {
@@ -2174,9 +2806,6 @@ Item {
         }
     }
 
-    // ============================================================
-    // PAGE SLICER OVERLAY
-    // ============================================================
     BookSlicerOverlay {
         id: slicerOverlay
         hud: root.hud
@@ -2195,19 +2824,11 @@ Item {
         onQuestionSliced: function(sid, tid, testId, filterMode, origPath, procPath) {
             root.runBook([
                 "book-add-question-processed",
-                sid,
-                tid,
-                testId || "",
-                filterMode,
-                origPath,
-                procPath
+                sid, tid, testId || "", filterMode, origPath, procPath
             ], root.isEn ? "Adding sliced question..." : "Kesilen soru ekleniyor...");
         }
     }
 
-    // ============================================================
-    // ADVANCED PDF EXPORT OVERLAY
-    // ============================================================
     BookPdfOverlay {
         id: pdfOverlay
         hud: root.hud
