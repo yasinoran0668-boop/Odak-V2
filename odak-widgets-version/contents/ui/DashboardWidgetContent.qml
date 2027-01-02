@@ -49,6 +49,7 @@ Item {
         if (id === "mixer") return compMixer;
         if (id === "examtimer") return compExamTimer;
         if (id === "habits") return compHabits;
+        if (id === "streamdeck") return compStreamDeck;
         return null;
     }
 
@@ -775,6 +776,15 @@ Item {
     Component {
         id: compHabits
         HabitsCard {
+            anchors.fill: parent
+            hud: widgetHost.hud
+        }
+    }
+
+    // 21. KONTROL DECK (Stream Deck Macros)
+    Component {
+        id: compStreamDeck
+        StreamDeckCard {
             anchors.fill: parent
             hud: widgetHost.hud
         }

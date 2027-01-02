@@ -357,7 +357,8 @@ var TR_STRINGS = {
     "POWERNET": "GÜÇ, BT & AĞ",
     "MIXER": "SES MİKSERİ",
     "EXAMTIMER": "AŞAMALI DENEME",
-    "HABITS": "ALIŞKANLIKLAR"
+    "HABITS": "ALIŞKANLIKLAR",
+    "STREAMDECK": "KONTROL DECK"
 };
 
 function tr(lang, key) {
@@ -406,7 +407,8 @@ function tr(lang, key) {
             "POWERNET": "POWER, BT & NET",
             "MIXER": "SOUND MIXER",
             "EXAMTIMER": "EXAM STAGES",
-            "HABITS": "HABITS"
+            "HABITS": "HABITS",
+            "STREAMDECK": "CONTROL DECK"
         };
         return EN[key] || key;
     }

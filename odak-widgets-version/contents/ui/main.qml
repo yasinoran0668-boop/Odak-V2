@@ -41,6 +41,7 @@ PlasmoidItem {
         { id: "mindmap",     key: "MINDMAP",         core: false, legacyIdx: -1 },
         { id: "dashboard",   key: "DASHBOARD",       core: true,  legacyIdx: 6 },
         { id: "progress",    key: "PROGRESS",        core: true,  legacyIdx: 7 },
+        { id: "streamdeck",  key: "STREAMDECK",      core: false, legacyIdx: -1 },
         { id: "sysmon",      key: "SYSMON",          core: false, legacyIdx: -1 },
         { id: "powernet",    key: "POWERNET",        core: false, legacyIdx: -1 },
         { id: "brightness",  key: "BRIGHTNESS",      core: false, legacyIdx: -1 },
@@ -171,7 +172,7 @@ PlasmoidItem {
                 next.push({ id: menuCatalog[i].id, visible: Boolean(menuCatalog[i].core) });
             }
         } else if (mode === "system") {
-            var sysSet = { dashboard: 1, focus: 1, clock: 1, sysmon: 1, powernet: 1, brightness: 1, audio: 1, media: 1, clipboard: 1, kdeconnect: 1, calculator: 1 };
+            var sysSet = { dashboard: 1, focus: 1, clock: 1, streamdeck: 1, sysmon: 1, powernet: 1, brightness: 1, audio: 1, media: 1, clipboard: 1, kdeconnect: 1, calculator: 1 };
             for (i = 0; i < menuCatalog.length; i++) {
                 next.push({ id: menuCatalog[i].id, visible: Boolean(sysSet[menuCatalog[i].id]) });
             }
@@ -507,6 +508,53 @@ PlasmoidItem {
     property string preBreakDisplayId: ""
     property string compactExtraText: ""
     property var zenMediaState: ({ title: "", artist: "", status: "Stopped", canControl: false })
+    property string activeDeckProfileId: String(Plasmoid.configuration.activeDeckProfileId || "deck_focus")
+    property var deckAmbientVols: ({ rain: 0, cafe: 0, fireplace: 0, white: 0, brown: 0 })
+    readonly property var defaultDeckProfiles: [
+        {
+            id: "deck_focus",
+            name: uiLang === "en" ? "Focus & HUD" : "Odak & HUD",
+            keys: [
+                { id: "dk1", label: "Odak",      sub: "Başlat/Geç", icon: "▶",  color: "#1ED760", action: "focus_toggle",   param: "" },
+                { id: "dk2", label: "Duraklat",  sub: "Ara Ver",    icon: "⏸",  color: "#F97316", action: "focus_pause",    param: "" },
+                { id: "dk3", label: "Zen Modu",  sub: "Tam Odak",   icon: "☽",  color: "#38BDF8", action: "zen_mode",       param: "" },
+                { id: "dk4", label: "DND",       sub: "Rahatsız Etme", icon: "🔕", color: "#A855F7", action: "dnd_toggle",  param: "" },
+                { id: "dk5", label: "Yakala",    sub: "Ekran→Not",  icon: "📷", color: "#EC4899", action: "capture_screen", param: "" },
+                { id: "dk6", label: "Günlük",    sub: "Not Aç",     icon: "📝", color: "#D4AF37", action: "daily_note",     param: "" },
+                { id: "dk7", label: "Komut",     sub: "Ctrl+K",     icon: "⌘",  color: "#00C8FF", action: "cmd_palette",    param: "" },
+                { id: "dk8", label: "RGB Işık",  sub: "Çerçeve",    icon: "✨", color: "#818CF8", action: "ambient_cycle",  param: "" }
+            ]
+        },
+        {
+            id: "deck_kde",
+            name: uiLang === "en" ? "KDE & Apps" : "KDE & Uygulama",
+            keys: [
+                { id: "kk1", label: "Terminal",  sub: "Konsole",    icon: "⚡", color: "#4ADE80", action: "custom_cmd",     param: "konsole" },
+                { id: "kk2", label: "Dosyalar",  sub: "Dolphin",    icon: "🚀", color: "#38BDF8", action: "custom_cmd",     param: "dolphin" },
+                { id: "kk3", label: "Hesap",     sub: "qalc CAS",   icon: "🧮", color: "#EE962E", action: "tab_calculator", param: "" },
+                { id: "kk4", label: "Zihin",     sub: "Harita",     icon: "🧠", color: "#A855F7", action: "tab_mindmap",    param: "" },
+                { id: "kk5", label: "Sistem",    sub: "Monitör",    icon: "🖥", color: "#10B981", action: "launch_sysmon",  param: "" },
+                { id: "kk6", label: "Gece Işığı",sub: "KWin",       icon: "✨", color: "#F59E0B", action: "night_light",    param: "" },
+                { id: "kk7", label: "Tema Ayar", sub: "KDE Görünüm",icon: "⚙",  color: "#93C5FD", action: "launch_theme",   param: "" },
+                { id: "kk8", label: "Kilitle",   sub: "Oturum",     icon: "🔒", color: "#EF4444", action: "lock_screen",    param: "" }
+            ]
+        },
+        {
+            id: "deck_audio",
+            name: uiLang === "en" ? "Sound & Media" : "Ses & Ortam",
+            keys: [
+                { id: "ak1", label: "Yağmur",    sub: "Ortam Sesi", icon: "🌧", color: "#38BDF8", action: "amb_rain",       param: "" },
+                { id: "ak2", label: "Kafe",      sub: "Ortam Sesi", icon: "☕", color: "#D4AF37", action: "amb_cafe",       param: "" },
+                { id: "ak3", label: "Şömine",    sub: "Ortam Sesi", icon: "🔥", color: "#FB923C", action: "amb_fireplace",  param: "" },
+                { id: "ak4", label: "Brown",     sub: "Derin Odak", icon: "🌊", color: "#1ED760", action: "amb_brown",      param: "" },
+                { id: "ak5", label: "Sustur",    sub: "Ortam Kapat",icon: "🔇", color: "#64748B", action: "amb_stop",       param: "" },
+                { id: "ak6", label: "Oynat/Dur", sub: "MPRIS",      icon: "🎵", color: "#EC4899", action: "media_playpause",param: "" },
+                { id: "ak7", label: "Sonraki",   sub: "Parça",      icon: "⏭", color: "#A855F7", action: "media_next",     param: "" },
+                { id: "ak8", label: "Ses Mute",  sub: "Sistem Sesi",icon: "🔇", color: "#EF4444", action: "vol_mute",       param: "" }
+            ]
+        }
+    ]
+    property var streamDeckProfiles: loadInitialDeckProfiles()
 
     // Live Weather (Open-Meteo) & Prayer Times (Aladhan Diyanet method 13)
     property var weatherData: Format.safeJsonParse(Plasmoid.configuration.weatherCacheJson, {})
@@ -550,7 +598,8 @@ PlasmoidItem {
         { id: "powernet", visible: false, wPct: 50, hPx: 290 },
         { id: "mixer", visible: false, wPct: 50, hPx: 280 },
         { id: "examtimer", visible: false, wPct: 50, hPx: 300 },
-        { id: "habits", visible: false, wPct: 50, hPx: 270 }
+        { id: "habits", visible: false, wPct: 50, hPx: 270 },
+        { id: "streamdeck", visible: false, wPct: 50, hPx: 290 }
     ]
 
     function legacyHeightToPx(hKey) {
@@ -1376,6 +1425,162 @@ PlasmoidItem {
         sysBridgeExec.run(["compact-step", act, String(deltaSign > 0 ? 5 : -5)]);
     }
 
+    // Xenon RGB Frame Glow quick cycler
+    function cycleAmbientGlowMode() {
+        var cur = String(Plasmoid.configuration.ambientGlowMode || "off");
+        var next = cur === "off" ? "theme" : (cur === "theme" ? "custom" : "off");
+        Plasmoid.configuration.ambientGlowMode = next;
+        var label = next === "off"
+            ? (uiLang === "en" ? "Off" : "Kapalı")
+            : (next === "theme" ? (uiLang === "en" ? "Theme Sync" : "Tema Rengi") : (uiLang === "en" ? "Custom RGB" : "Özel Renk"));
+        showToast((uiLang === "en" ? "RGB Frame Glow: " : "Çerçeve Işığı: ") + label);
+    }
+
+    function applyThemePreset(themeId) {
+        var clean = String(themeId || "obsidian");
+        Plasmoid.configuration.themeMode = clean;
+        Plasmoid.configuration.accentColor = Theme.defaultAccentForTheme(clean);
+        showToast((uiLang === "en" ? "Theme: " : "Tema: ") + clean);
+    }
+
+    // Stream Deck Macro Board CRUD & Dispatcher
+    function loadInitialDeckProfiles() {
+        var parsed = Format.safeJsonParse(Plasmoid.configuration.streamDeckJson, null);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        return defaultDeckProfiles;
+    }
+
+    function persistDeckProfiles(list) {
+        streamDeckProfiles = list;
+        Plasmoid.configuration.streamDeckJson = JSON.stringify(list);
+    }
+
+    function selectDeckProfile(pid) {
+        var clean = String(pid || "deck_focus");
+        activeDeckProfileId = clean;
+        Plasmoid.configuration.activeDeckProfileId = clean;
+    }
+
+    function updateDeckKey(profileId, keyId, patch) {
+        var cur = Array.isArray(streamDeckProfiles) ? streamDeckProfiles : [];
+        var next = [];
+        for (var i = 0; i < cur.length; i++) {
+            var prof = Object.assign({}, cur[i]);
+            if (String(prof.id) === String(profileId) && Array.isArray(prof.keys)) {
+                var kNext = [];
+                for (var j = 0; j < prof.keys.length; j++) {
+                    var kObj = Object.assign({}, prof.keys[j]);
+                    if (String(kObj.id) === String(keyId)) {
+                        for (var pk in patch) kObj[pk] = patch[pk];
+                    }
+                    kNext.push(kObj);
+                }
+                prof.keys = kNext;
+            }
+            next.push(prof);
+        }
+        persistDeckProfiles(next);
+    }
+
+    function addDeckKey(profileId) {
+        var newId = "dk_" + Date.now().toString(36);
+        var cur = Array.isArray(streamDeckProfiles) ? streamDeckProfiles : [];
+        var next = [];
+        for (var i = 0; i < cur.length; i++) {
+            var prof = Object.assign({}, cur[i]);
+            if (String(prof.id) === String(profileId)) {
+                var ks = Array.isArray(prof.keys) ? prof.keys.slice() : [];
+                ks.push({
+                    id: newId,
+                    label: uiLang === "en" ? "New Key" : "Yeni Tuş",
+                    sub: uiLang === "en" ? "Action" : "Aksiyon",
+                    icon: "⚡",
+                    color: String(palette.accent || "#38BDF8"),
+                    action: "focus_toggle",
+                    param: ""
+                });
+                prof.keys = ks;
+            }
+            next.push(prof);
+        }
+        persistDeckProfiles(next);
+        return newId;
+    }
+
+    function deleteDeckKey(profileId, keyId) {
+        var cur = Array.isArray(streamDeckProfiles) ? streamDeckProfiles : [];
+        var next = [];
+        for (var i = 0; i < cur.length; i++) {
+            var prof = Object.assign({}, cur[i]);
+            if (String(prof.id) === String(profileId) && Array.isArray(prof.keys)) {
+                var ks = [];
+                for (var j = 0; j < prof.keys.length; j++) {
+                    if (String(prof.keys[j].id) !== String(keyId)) ks.push(prof.keys[j]);
+                }
+                prof.keys = ks;
+            }
+            next.push(prof);
+        }
+        persistDeckProfiles(next);
+    }
+
+    function resetStreamDeckProfiles() {
+        persistDeckProfiles(defaultDeckProfiles);
+        selectDeckProfile("deck_focus");
+        showToast(uiLang === "en" ? "Control Deck reset to defaults" : "Kontrol Deck varsayılana döndürüldü");
+    }
+
+    function toggleAmbientChannelQuick(ch) {
+        if (!sysBridgeExec.available) return;
+        var nextVols = Object.assign({}, deckAmbientVols || { rain: 0, cafe: 0, fireplace: 0, white: 0, brown: 0 });
+        var cur = Number(nextVols[ch]) || 0;
+        nextVols[ch] = cur > 0 ? 0 : 55;
+        deckAmbientVols = nextVols;
+        sysBridgeExec.run(["ambient-set", JSON.stringify(nextVols)]);
+        showToast(ch.toUpperCase() + (nextVols[ch] > 0 ? " ✓" : " (Kapalı)"));
+    }
+
+    function dispatchDeckAction(keyObj) {
+        if (!keyObj) return;
+        var act = String(keyObj.action || "");
+        var param = String(keyObj.param || "").trim();
+        if (act === "focus_toggle") { toggleFocus(); return; }
+        if (act === "focus_pause") { pauseFocus(); return; }
+        if (act === "zen_mode") { zenOpen = !zenOpen; return; }
+        if (act === "cmd_palette") { commandPaletteOpen = !commandPaletteOpen; return; }
+        if (act === "daily_note") { openOrCreateDailyNote(); return; }
+        if (act === "capture_screen") { captureNoteScreenshot(activeNoteId); return; }
+        if (act === "ambient_cycle") { cycleAmbientGlowMode(); return; }
+        if (act === "sw_toggle") { if (swRunning) pauseStopwatch(); else startStopwatch(); return; }
+        if (act === "tab_calculator") { openTabById("calculator"); return; }
+        if (act === "tab_mindmap") { openTabById("mindmap"); return; }
+        if (act === "tab_notes") { openTabById("notes"); return; }
+        if (act === "tab_progress") { openTabById("progress"); return; }
+        if (act === "open_url" && param) { openExternal(param); return; }
+        if (!sysBridgeExec.available) return;
+        if (act === "dnd_toggle") { sysBridgeExec.run(["dnd", "toggle"]); return; }
+        if (act === "night_light") { sysBridgeExec.run(["power-night"]); return; }
+        if (act === "media_playpause") { sysBridgeExec.run(["media-cmd", "playpause"]); return; }
+        if (act === "media_next") { sysBridgeExec.run(["media-cmd", "next"]); return; }
+        if (act === "media_prev") { sysBridgeExec.run(["media-cmd", "previous"]); return; }
+        if (act === "vol_mute") { sysBridgeExec.run(["audio-toggle-default"]); return; }
+        if (act === "amb_rain") { toggleAmbientChannelQuick("rain"); return; }
+        if (act === "amb_cafe") { toggleAmbientChannelQuick("cafe"); return; }
+        if (act === "amb_fireplace") { toggleAmbientChannelQuick("fireplace"); return; }
+        if (act === "amb_brown") { toggleAmbientChannelQuick("brown"); return; }
+        if (act === "amb_stop") {
+            var zero = { rain: 0, cafe: 0, fireplace: 0, white: 0, brown: 0 };
+            deckAmbientVols = zero;
+            sysBridgeExec.run(["ambient-set", JSON.stringify(zero)]);
+            showToast(uiLang === "en" ? "Ambient sounds muted" : "Ortam sesleri kapatıldı");
+            return;
+        }
+        if (act === "launch_sysmon") { sysBridgeExec.run(["launch", "sysmon"]); return; }
+        if (act === "launch_theme") { sysBridgeExec.run(["launch", "theme"]); return; }
+        if (act === "lock_screen") { sysBridgeExec.run(["lock-screen"]); return; }
+        if (act === "custom_cmd" && param) { sysBridgeExec.run(["deck-launch", param]); return; }
+    }
+
     // Helper for translation
     function tr(key) {
         return Format.tr(uiLang, key);
@@ -1968,6 +2173,15 @@ PlasmoidItem {
                 root.menuItems = parsed;
             }
         }
+        function onStreamDeckJsonChanged() {
+            var parsed = Format.safeJsonParse(Plasmoid.configuration.streamDeckJson, null);
+            if (Array.isArray(parsed) && parsed.length > 0 && JSON.stringify(parsed) !== JSON.stringify(root.streamDeckProfiles)) {
+                root.streamDeckProfiles = parsed;
+            }
+        }
+        function onActiveDeckProfileIdChanged() {
+            root.activeDeckProfileId = String(Plasmoid.configuration.activeDeckProfileId || "deck_focus");
+        }
         function onCalcAngleUnitChanged() { if (root.calcExpr.trim().length > 0) root.evalCalc(true, false); }
         function onCalcApproxModeChanged() { if (root.calcExpr.trim().length > 0) root.evalCalc(true, false); }
         function onCalcFractionModeChanged() { if (root.calcExpr.trim().length > 0) root.evalCalc(true, false); }
@@ -2130,6 +2344,22 @@ PlasmoidItem {
                     var r = Math.round(Number(d.memory && d.memory.percent) || 0);
                     root.compactExtraText = "CPU " + c + "% · RAM " + r + "%";
                 }
+                return;
+            }
+            if (cmd.indexOf("'dnd'") >= 0) {
+                if (d.ok) {
+                    root.showToast(d.inhibited
+                        ? (root.uiLang === "en" ? "Do Not Disturb: ON" : "Rahatsız Etme: AÇIK")
+                        : (root.uiLang === "en" ? "Do Not Disturb: OFF" : "Rahatsız Etme: KAPALI"));
+                }
+                return;
+            }
+            if (cmd.indexOf("ambient-set") >= 0 && d.ok && d.volumes) {
+                root.deckAmbientVols = d.volumes;
+                return;
+            }
+            if (cmd.indexOf("deck-launch") >= 0) {
+                if (!d.ok && d.error) root.showToast(String(d.error));
                 return;
             }
         }

@@ -20,6 +20,10 @@ KCM.SimpleKCM {
     property alias cfg_autoNightStartHour: nightHourSpin.value
     property string cfg_autoDayThemePreset
     property string cfg_autoNightThemePreset
+    property string cfg_ambientGlowMode
+    property string cfg_ambientGlowColor
+    property alias cfg_ambientGlowIntensity: glowIntensitySlider.value
+    property alias cfg_ambientGlowBreathing: glowBreathingBox.checked
 
     readonly property var menuMeta: [
         { id: "countdown",  label: "Geri Sayım",          core: true },
@@ -31,6 +35,7 @@ KCM.SimpleKCM {
         { id: "mindmap",    label: "Zihin Haritası",      core: false },
         { id: "dashboard",  label: "Pano",                core: true },
         { id: "progress",   label: "İlerleme",            core: true },
+        { id: "streamdeck", label: "Kontrol Deck",        core: false },
         { id: "sysmon",     label: "Sistem Monitörü",     core: false },
         { id: "powernet",   label: "Güç, BT & Ağ",        core: false },
         { id: "brightness", label: "Parlaklık & Renk",    core: false },
@@ -138,7 +143,7 @@ KCM.SimpleKCM {
         if (mode === "core8") {
             for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: menuMeta[i].core });
         } else if (mode === "system") {
-            var sysSet = { dashboard: 1, focus: 1, clock: 1, sysmon: 1, powernet: 1, brightness: 1, audio: 1, media: 1, clipboard: 1, kdeconnect: 1, calculator: 1 };
+            var sysSet = { dashboard: 1, focus: 1, clock: 1, streamdeck: 1, sysmon: 1, powernet: 1, brightness: 1, audio: 1, media: 1, clipboard: 1, kdeconnect: 1, calculator: 1 };
             for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: Boolean(sysSet[menuMeta[i].id]) });
         } else if (mode === "study") {
             var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, mindmap: 1, dashboard: 1, progress: 1, examtimer: 1, habits: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1, mixer: 1 };
@@ -277,6 +282,81 @@ KCM.SimpleKCM {
 
         Item {
             Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("RGB Çerçeve Işığı (Ambient Glow)")
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: i18n("Çerçeve Işığı Modu:")
+            readonly property var modes: [
+                { text: "Kapalı", val: "off" },
+                { text: "Tema Rengiyle Eşit", val: "theme" },
+                { text: "Özel Renk", val: "custom" }
+            ]
+            model: modes
+            textRole: "text"
+            currentIndex: {
+                for (var i = 0; i < modes.length; i++) if (modes[i].val === cfg_ambientGlowMode) return i;
+                return 0;
+            }
+            onActivated: cfg_ambientGlowMode = modes[currentIndex].val
+        }
+
+        QQC2.CheckBox {
+            id: glowBreathingBox
+            visible: cfg_ambientGlowMode !== "off"
+            Kirigami.FormData.label: i18n("Nefes Efektli Parlama:")
+            text: i18n("Kenar ışığı yumuşak şekilde nabız gibi parlasın")
+        }
+
+        QQC2.TextField {
+            visible: cfg_ambientGlowMode === "custom"
+            Kirigami.FormData.label: i18n("Işık Rengi (Hex):")
+            text: cfg_ambientGlowColor
+            placeholderText: "#38BDF8"
+            onTextEdited: cfg_ambientGlowColor = text
+        }
+
+        RowLayout {
+            visible: cfg_ambientGlowMode === "custom"
+            Kirigami.FormData.label: i18n("Hızlı Işık Renkleri:")
+            spacing: 6
+            Repeater {
+                model: Theme.AMBIENT_GLOW_SWATCHES
+                delegate: Rectangle {
+                    required property string modelData
+                    width: 22
+                    height: 22
+                    radius: 11
+                    color: modelData
+                    border.width: cfg_ambientGlowColor.toUpperCase() === modelData.toUpperCase() ? 2 : 1
+                    border.color: cfg_ambientGlowColor.toUpperCase() === modelData.toUpperCase() ? "#FFFFFF" : "#444444"
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: cfg_ambientGlowColor = modelData
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            visible: cfg_ambientGlowMode !== "off"
+            Kirigami.FormData.label: i18n("Işık Yoğunluğu:")
+            spacing: 8
+            QQC2.Slider {
+                id: glowIntensitySlider
+                from: 0.15
+                to: 1.00
+                stepSize: 0.05
+                Layout.preferredWidth: 180
+            }
+            QQC2.Label {
+                text: Math.round(glowIntensitySlider.value * 100) + "%"
+            }
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
             Kirigami.FormData.label: i18n("Yazı Boyutu & Düzen")
         }
 
@@ -390,7 +470,7 @@ KCM.SimpleKCM {
         RowLayout {
             Kirigami.FormData.label: i18n("Hızlı Paket:")
             spacing: 6
-            QQC2.Button { text: i18n("Hepsi (28)"); onClicked: applyMenuPreset("all") }
+            QQC2.Button { text: i18n("Hepsi (" + menuMeta.length + ")"); onClicked: applyMenuPreset("all") }
             QQC2.Button { text: i18n("Ana 8 Sekme"); onClicked: applyMenuPreset("core8") }
             QQC2.Button { text: i18n("Çalışma"); onClicked: applyMenuPreset("study") }
             QQC2.Button { text: i18n("Sistem"); onClicked: applyMenuPreset("system") }

@@ -124,20 +124,151 @@ Item {
         }
     }
 
+    readonly property int frameRadius: hud.palette.cardRadius !== undefined ? Number(hud.palette.cardRadius) : 16
+    readonly property string glowMode: String(Plasmoid.configuration.ambientGlowMode || "off")
+    readonly property bool glowEnabled: glowMode !== "off"
+    readonly property string glowHex: glowMode === "theme"
+        ? String(hud.palette.accent)
+        : Theme.safeHex(Plasmoid.configuration.ambientGlowColor || hud.palette.accent)
+    readonly property real glowStrength: {
+        var v = Number(Plasmoid.configuration.ambientGlowIntensity);
+        if (isNaN(v)) return 0.45;
+        return Math.max(0.10, Math.min(1.0, v));
+    }
+    readonly property bool glowBreathing: Boolean(Plasmoid.configuration.ambientGlowBreathing)
+
     Rectangle {
         anchors.fill: parent
-        radius: 16
+        radius: full.frameRadius
         color: hud.palette.cardBg
-        border.width: 1
-        border.color: hud.palette.cardBorder
+        border.width: full.glowEnabled ? 2 : 1
+        border.color: full.glowEnabled
+            ? Theme.rgba(full.glowHex, Math.min(0.95, 0.35 + full.glowStrength * 0.55))
+            : hud.palette.cardBorder
         clip: true
+
+        // Xenon Theme Surface Texture (Pixel Retro scanlines, Limnograph blueprint grid, Kintsugi seam, Liquid Glass prism sheen)
+        Canvas {
+            id: xenonTextureCanvas
+            anchors.fill: parent
+            visible: String(hud.palette.texture || "none") !== "none"
+            readonly property string texType: String(hud.palette.texture || "none")
+            readonly property string texAccent: String(hud.palette.accent || "#00E599")
+            onTexTypeChanged: requestPaint()
+            onTexAccentChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.reset();
+                if (texType === "scanline") {
+                    ctx.fillStyle = "rgba(74, 222, 128, 0.038)";
+                    for (var y = 0; y < height; y += 4) {
+                        ctx.fillRect(0, y, width, 1);
+                    }
+                } else if (texType === "grid") {
+                    ctx.strokeStyle = "rgba(147, 197, 253, 0.065)";
+                    ctx.lineWidth = 1;
+                    for (var gx = 24; gx < width; gx += 24) {
+                        ctx.beginPath();
+                        ctx.moveTo(gx, 0);
+                        ctx.lineTo(gx, height);
+                        ctx.stroke();
+                    }
+                    for (var gy = 24; gy < height; gy += 24) {
+                        ctx.beginPath();
+                        ctx.moveTo(0, gy);
+                        ctx.lineTo(width, gy);
+                        ctx.stroke();
+                    }
+                } else if (texType === "kintsugi") {
+                    ctx.strokeStyle = String(Theme.rgba(texAccent, 0.24));
+                    ctx.lineWidth = 1.4;
+                    ctx.beginPath();
+                    ctx.moveTo(0, height * 0.14);
+                    ctx.lineTo(width * 0.08, height * 0.09);
+                    ctx.lineTo(width * 0.16, height * 0.12);
+                    ctx.lineTo(width * 0.26, 0);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(width, height * 0.82);
+                    ctx.lineTo(width * 0.90, height * 0.89);
+                    ctx.lineTo(width * 0.83, height);
+                    ctx.stroke();
+                } else if (texType === "prism") {
+                    var grad = ctx.createLinearGradient(0, 0, width, height * 0.35);
+                    grad.addColorStop(0.0, "rgba(56, 189, 248, 0.10)");
+                    grad.addColorStop(0.45, "rgba(129, 140, 248, 0.06)");
+                    grad.addColorStop(1.0, "rgba(255, 255, 255, 0.00)");
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, width, height * 0.40);
+                }
+            }
+        }
 
         // Subtle time-of-day atmospheric tint overlay
         Rectangle {
             anchors.fill: parent
-            radius: 16
+            radius: full.frameRadius
             visible: Boolean(Plasmoid.configuration.atmosphericTint)
             color: Theme.atmosphericTintColor(hud.currentHour, hud.palette.isLight)
+        }
+
+        // RGB Ambient Frame Glow (inner multi-stop perimeter halo + optional breathing pulse)
+        Item {
+            id: ambientGlowLayer
+            anchors.fill: parent
+            visible: full.glowEnabled
+            property real breathFactor: 1.0
+
+            SequentialAnimation on breathFactor {
+                running: full.glowEnabled && full.glowBreathing && full.visible
+                loops: Animation.Infinite
+                NumberAnimation { from: 1.0; to: 0.48; duration: 2200; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 0.48; to: 1.0; duration: 2200; easing.type: Easing.InOutSine }
+            }
+
+            readonly property real effAlpha: full.glowStrength * (full.glowBreathing ? breathFactor : 1.0)
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: Math.max(2, full.frameRadius - 2)
+                color: "transparent"
+                border.width: 4
+                border.color: Theme.rgba(full.glowHex, Math.min(0.42, ambientGlowLayer.effAlpha * 0.34))
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 5
+                radius: Math.max(2, full.frameRadius - 5)
+                color: "transparent"
+                border.width: 8
+                border.color: Theme.rgba(full.glowHex, Math.min(0.20, ambientGlowLayer.effAlpha * 0.14))
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: 28
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.rgba(full.glowHex, Math.min(0.24, ambientGlowLayer.effAlpha * 0.22)) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 24
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 1.0; color: Theme.rgba(full.glowHex, Math.min(0.20, ambientGlowLayer.effAlpha * 0.18)) }
+                }
+            }
         }
 
         // Top subtle specular accent line
@@ -146,7 +277,9 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             height: 1
-            color: Theme.rgba(hud.palette.accent, 0.40)
+            color: full.glowEnabled
+                ? Theme.rgba(full.glowHex, 0.75)
+                : Theme.rgba(hud.palette.accent, 0.40)
         }
 
         ColumnLayout {
@@ -174,6 +307,7 @@ Item {
                     color: hud.palette.textPrimary
                     font.pixelSize: hud.fs(15)
                     font.bold: true
+                    font.family: hud.palette.fontMono ? "monospace" : undefined
                     font.letterSpacing: 1.6
                     elide: Text.ElideRight
                     Layout.fillWidth: true

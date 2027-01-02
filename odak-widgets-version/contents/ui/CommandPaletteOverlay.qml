@@ -103,6 +103,23 @@ Rectangle {
             kind: "action",
             payload: "menuEdit"
         });
+        out.push({
+            cat: isEn ? "THEME" : "TEMA",
+            title: isEn ? "Cycle RGB Ambient Frame Glow" : "Çerçeve Işığı Modunu Değiştir (RGB)",
+            sub: isEn ? "Off / Theme Sync / Custom" : "Kapalı / Tema Rengi / Özel",
+            kind: "action",
+            payload: "ambientCycle"
+        });
+        var presets = Theme.THEME_PRESETS || [];
+        for (i = 0; i < presets.length; i++) {
+            out.push({
+                cat: isEn ? "THEME" : "TEMA",
+                title: (isEn ? "Theme: " : "Tema: ") + String(presets[i].name || ""),
+                sub: String(presets[i].accent || ""),
+                kind: "theme",
+                payload: String(presets[i].id || "")
+            });
+        }
 
         // 3. Calculator CAS & Conversion Quick Presets
         var calcPresets = [
@@ -166,12 +183,15 @@ Rectangle {
         } else if (item.kind === "calc") {
             hud.setCalcExpr(item.payload, true, true);
             hud.openTabById("calculator");
+        } else if (item.kind === "theme") {
+            hud.applyThemePreset(item.payload);
         } else if (item.kind === "action") {
             if (item.payload === "dailyNote") hud.openOrCreateDailyNote();
             else if (item.payload === "captureScreen") hud.captureNoteScreenshot(hud.activeNoteId);
             else if (item.payload === "zen") hud.zenOpen = !hud.zenOpen;
             else if (item.payload === "toggleFocus") hud.toggleFocus();
             else if (item.payload === "menuEdit") hud.menuCustomizerOpen = true;
+            else if (item.payload === "ambientCycle") hud.cycleAmbientGlowMode();
         }
     }
 

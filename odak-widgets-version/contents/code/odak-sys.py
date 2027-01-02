@@ -41,6 +41,7 @@ import math
 import os
 import random
 import re
+import shlex
 import shutil
 import signal
 import struct
@@ -2072,6 +2073,17 @@ def cmd_clipboard_set(text):
 
 def cmd_dnd(mode):
     qdbus = find_dbus_tool()
+    if mode == "toggle" and qdbus:
+        rc_g, out_g = run_cmd([
+            qdbus,
+            "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.DBus.Properties.Get",
+            "org.freedesktop.Notifications",
+            "Inhibited",
+        ], timeout=1.2)
+        cur = out_g.strip().lower() == "true" if rc_g == 0 else False
+        mode = "off" if cur else "on"
     if mode in ("on", "off") and qdbus:
         val = "true" if mode == "on" else "false"
         rc, _ = run_cmd([
@@ -2095,6 +2107,60 @@ def cmd_dnd(mode):
         ], timeout=1.2)
         return {"ok": rc == 0, "inhibited": out.strip().lower() == "true"}
     return {"ok": False, "inhibited": False}
+
+
+def cmd_audio_toggle_default():
+    wp = shutil.which("wpctl")
+    if wp:
+        rc, _ = run_cmd([wp, "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], timeout=1.5)
+        return {"ok": rc == 0}
+    pa = shutil.which("pactl")
+    if pa:
+        rc, _ = run_cmd([pa, "set-sink-mute", "@DEFAULT_SINK@", "toggle"], timeout=1.5)
+        return {"ok": rc == 0}
+    return {"ok": False, "error": "Ses kontrol aracı (wpctl/pactl) bulunamadı"}
+
+
+def cmd_lock_screen():
+    qdbus = find_dbus_tool()
+    if qdbus:
+        rc, _ = run_cmd([qdbus, "org.freedesktop.ScreenSaver", "/ScreenSaver", "Lock"], timeout=2.0)
+        if rc == 0:
+            return {"ok": True}
+    if shutil.which("loginctl"):
+        rc, _ = run_cmd(["loginctl", "lock-session"], timeout=2.0)
+        return {"ok": rc == 0}
+    return {"ok": False, "error": "Ekran kilitleme servisi bulunamadı"}
+
+
+def cmd_deck_launch(raw_cmd):
+    clean = str(raw_cmd or "").strip()
+    if not clean:
+        return {"ok": False, "error": "Boş komut"}
+    if clean.startswith(("https://", "http://", "file://")):
+        opener = shutil.which("xdg-open") or shutil.which("kde-open")
+        if not opener:
+            return {"ok": False, "error": "xdg-open bulunamadı"}
+        try:
+            subprocess.Popen([opener, clean], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return {"ok": True, "launched": clean}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+    try:
+        tokens = shlex.split(clean)
+    except Exception:
+        return {"ok": False, "error": "Geçersiz komut sözdizimi"}
+    if not tokens:
+        return {"ok": False, "error": "Boş komut"}
+    exe = tokens[0]
+    resolved = exe if os.path.isabs(exe) and os.access(exe, os.X_OK) else shutil.which(exe)
+    if not resolved:
+        return {"ok": False, "error": f"Komut bulunamadı: {exe}"}
+    try:
+        subprocess.Popen([resolved] + tokens[1:], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True, "launched": exe}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 def cmd_notify(title, body, sound="0"):
@@ -2429,6 +2495,12 @@ def main():
         out = cmd_compact_step(argv[1], argv[2])
     elif c == "launch" and len(argv) >= 2:
         out = cmd_launch(argv[1])
+    elif c == "deck-launch" and len(argv) >= 2:
+        out = cmd_deck_launch(argv[1])
+    elif c == "audio-toggle-default":
+        out = cmd_audio_toggle_default()
+    elif c == "lock-screen":
+        out = cmd_lock_screen()
     else:
         out = {"ok": False, "error": "unknown command"}
     print(json.dumps(out, ensure_ascii=False))
