@@ -2525,6 +2525,239 @@ def _book_seed_data():
     }
 
 
+def _book_norm_name(raw):
+    s = " ".join(str(raw or "").strip().split())
+    return s.replace("İ", "i").replace("I", "ı").lower()
+
+
+def _book_dedupe_in_place(data):
+    """Merge duplicate subjects, topics, tests, and notes sharing the same normalized name.
+    Returns True if data was modified."""
+    changed = False
+
+    # Count references so we keep the richest (most populated) IDs as canonical
+    sub_score = {}
+    top_score = {}
+    test_score = {}
+    for q in data.get("questions", []):
+        if not isinstance(q, dict):
+            continue
+        sid = str(q.get("subjectId", ""))
+        tid = str(q.get("topicId", ""))
+        tst = str(q.get("testId", ""))
+        if sid:
+            sub_score[sid] = sub_score.get(sid, 0) + 10
+        if tid:
+            top_score[tid] = top_score.get(tid, 0) + 10
+        if tst:
+            test_score[tst] = test_score.get(tst, 0) + 10
+    for n in data.get("notes", []):
+        if not isinstance(n, dict):
+            continue
+        weight = 0
+        if str(n.get("content", "")).strip():
+            weight += 5
+        weight += len(n.get("images", []) or []) * 2
+        weight += len(n.get("folders", []) or []) * 2
+        if weight > 0:
+            tid = str(n.get("topicId", ""))
+            sid = str(n.get("subjectId", ""))
+            if tid:
+                top_score[tid] = top_score.get(tid, 0) + weight
+            if sid:
+                sub_score[sid] = sub_score.get(sid, 0) + weight
+    for tst_obj in data.get("tests", []):
+        if isinstance(tst_obj, dict) and tst_obj.get("topicId"):
+            tid = str(tst_obj["topicId"])
+            top_score[tid] = top_score.get(tid, 0) + 1
+
+    # 1. Deduplicate subjects by normalized name
+    sub_groups = {}
+    sub_order = []
+    for idx, s in enumerate(data.get("subjects", [])):
+        if not isinstance(s, dict):
+            changed = True
+            continue
+        key = _book_norm_name(s.get("name", ""))
+        if not key:
+            continue
+        if key not in sub_groups:
+            sub_groups[key] = []
+            sub_order.append(key)
+        sub_groups[key].append((idx, s))
+
+    sub_map = {}
+    new_subjects = []
+    for key in sub_order:
+        entries = sub_groups[key]
+        if len(entries) > 1:
+            changed = True
+        # Highest score wins; ties prefer earlier entry (keeps default order clean)
+        best_idx, best = max(entries, key=lambda pair: (sub_score.get(str(pair[1].get("id", "")), 0), -pair[0]))
+        best_id = str(best.get("id", ""))
+        if not best.get("color"):
+            for _, other in entries:
+                if other.get("color"):
+                    best["color"] = other["color"]
+                    break
+        for _, other in entries:
+            oid = str(other.get("id", ""))
+            if oid and oid != best_id:
+                sub_map[oid] = best_id
+        new_subjects.append(best)
+    if len(new_subjects) != len(data.get("subjects", [])):
+        changed = True
+    data["subjects"] = new_subjects
+
+    # Remap subjectId on topics, questions, and notes
+    for t in data.get("topics", []):
+        if isinstance(t, dict) and str(t.get("subjectId", "")) in sub_map:
+            t["subjectId"] = sub_map[str(t["subjectId"])]
+            changed = True
+    for q in data.get("questions", []):
+        if isinstance(q, dict) and str(q.get("subjectId", "")) in sub_map:
+            q["subjectId"] = sub_map[str(q["subjectId"])]
+            changed = True
+    for n in data.get("notes", []):
+        if isinstance(n, dict) and str(n.get("subjectId", "")) in sub_map:
+            n["subjectId"] = sub_map[str(n["subjectId"])]
+            changed = True
+
+    # 2. Deduplicate topics by (canonical subjectId, normalized topic name)
+    top_groups = {}
+    top_order = []
+    for idx, t in enumerate(data.get("topics", [])):
+        if not isinstance(t, dict):
+            changed = True
+            continue
+        t_name = _book_norm_name(t.get("name", ""))
+        if not t_name:
+            continue
+        key = (str(t.get("subjectId", "")), t_name)
+        if key not in top_groups:
+            top_groups[key] = []
+            top_order.append(key)
+        top_groups[key].append((idx, t))
+
+    top_map = {}
+    new_topics = []
+    top_to_sub = {}
+    for key in top_order:
+        entries = top_groups[key]
+        if len(entries) > 1:
+            changed = True
+        best_idx, best = max(entries, key=lambda pair: (top_score.get(str(pair[1].get("id", "")), 0), -pair[0]))
+        best_id = str(best.get("id", ""))
+        top_to_sub[best_id] = str(best.get("subjectId", ""))
+        for _, other in entries:
+            oid = str(other.get("id", ""))
+            if oid and oid != best_id:
+                top_map[oid] = best_id
+        new_topics.append(best)
+    if len(new_topics) != len(data.get("topics", [])):
+        changed = True
+    data["topics"] = new_topics
+
+    # Remap topicId on tests, questions, and notes
+    for tst_obj in data.get("tests", []):
+        if isinstance(tst_obj, dict) and str(tst_obj.get("topicId", "")) in top_map:
+            tst_obj["topicId"] = top_map[str(tst_obj["topicId"])]
+            changed = True
+    for q in data.get("questions", []):
+        if not isinstance(q, dict):
+            continue
+        tid = str(q.get("topicId", ""))
+        if tid in top_map:
+            tid = top_map[tid]
+            q["topicId"] = tid
+            changed = True
+        if tid in top_to_sub and str(q.get("subjectId", "")) != top_to_sub[tid]:
+            q["subjectId"] = top_to_sub[tid]
+            changed = True
+
+    # 3. Deduplicate tests by (canonical topicId, normalized test name)
+    test_groups = {}
+    test_order = []
+    for idx, tst_obj in enumerate(data.get("tests", [])):
+        if not isinstance(tst_obj, dict):
+            changed = True
+            continue
+        tst_name = _book_norm_name(tst_obj.get("name", ""))
+        if not tst_name:
+            continue
+        key = (str(tst_obj.get("topicId", "")), tst_name)
+        if key not in test_groups:
+            test_groups[key] = []
+            test_order.append(key)
+        test_groups[key].append((idx, tst_obj))
+
+    test_map = {}
+    new_tests = []
+    for key in test_order:
+        entries = test_groups[key]
+        if len(entries) > 1:
+            changed = True
+        best_idx, best = max(entries, key=lambda pair: (test_score.get(str(pair[1].get("id", "")), 0), -pair[0]))
+        best_id = str(best.get("id", ""))
+        for _, other in entries:
+            oid = str(other.get("id", ""))
+            if oid and oid != best_id:
+                test_map[oid] = best_id
+        new_tests.append(best)
+    if len(new_tests) != len(data.get("tests", [])):
+        changed = True
+    data["tests"] = new_tests
+
+    for q in data.get("questions", []):
+        if isinstance(q, dict) and str(q.get("testId", "")) in test_map:
+            q["testId"] = test_map[str(q["testId"])]
+            changed = True
+
+    # 4. Merge duplicate notes sharing canonical topicId
+    merged_notes = []
+    note_by_tid = {}
+    for n in data.get("notes", []):
+        if not isinstance(n, dict) or not n.get("topicId"):
+            continue
+        tid = str(n["topicId"])
+        if tid in top_map:
+            tid = top_map[tid]
+            n["topicId"] = tid
+            changed = True
+        if tid in top_to_sub and str(n.get("subjectId", "")) != top_to_sub[tid]:
+            n["subjectId"] = top_to_sub[tid]
+            changed = True
+        if tid not in note_by_tid:
+            note_by_tid[tid] = n
+            merged_notes.append(n)
+        else:
+            changed = True
+            existing = note_by_tid[tid]
+            ex_txt = str(existing.get("content", "")).strip()
+            in_txt = str(n.get("content", "")).strip()
+            if in_txt and not ex_txt:
+                existing["content"] = str(n.get("content", ""))
+            elif in_txt and ex_txt and in_txt != ex_txt and in_txt not in ex_txt:
+                existing["content"] = ex_txt + "\n\n" + in_txt
+            cur_imgs = list(existing.get("images", []) or [])
+            for img in (n.get("images", []) or []):
+                if img not in cur_imgs:
+                    cur_imgs.append(img)
+            existing["images"] = cur_imgs
+            cur_flds = list(existing.get("folders", []) or [])
+            cur_fids = {str(f.get("id", "")) for f in cur_flds if isinstance(f, dict)}
+            for fld in (n.get("folders", []) or []):
+                if isinstance(fld, dict) and str(fld.get("id", "")) not in cur_fids:
+                    cur_flds.append(fld)
+                    cur_fids.add(str(fld.get("id", "")))
+            existing["folders"] = cur_flds
+    if len(merged_notes) != len(data.get("notes", [])):
+        changed = True
+    data["notes"] = merged_notes
+
+    return changed
+
+
 def _book_load_raw():
     _book_ensure_dirs()
     if not os.path.exists(BOOK_JSON_FILE):
@@ -2549,6 +2782,8 @@ def _book_load_raw():
         seed = _book_seed_data()
         data["subjects"] = seed["subjects"]
         data["topics"] = seed["topics"]
+        _book_save_raw(data)
+    elif _book_dedupe_in_place(data):
         _book_save_raw(data)
     return data
 
@@ -3650,6 +3885,7 @@ def cmd_book_import_json(src_path):
             note_by_tid[tid] = note_obj
         imp_n += 1
 
+    _book_dedupe_in_place(data)
     _book_save_raw(data)
     res = _book_decorate(data)
     res["importedQuestions"] = imp_q
