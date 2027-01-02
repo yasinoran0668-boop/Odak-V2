@@ -1204,12 +1204,12 @@ Item {
                                 visible: modelData.kind === "topic"
                                 anchors.fill: parent
                                 readonly property var sub: modelData.subject
-                                readonly property var top: modelData.topic
-                                readonly property bool isSel: top ? (root.subTab === "questions"
-                                    ? (root.filterTopicId === String(top.id))
-                                    : (root.activeNoteTopicId === String(top.id))) : false
-                                readonly property int tqCnt: top ? root.countQuestionsForTopic(top.id) : 0
-                                readonly property bool hasN: top ? root.topicHasNote(top.id) : false
+                                readonly property var topicItem: modelData.topic
+                                readonly property bool isSel: topicItem ? (root.subTab === "questions"
+                                    ? (root.filterTopicId === String(topicItem.id))
+                                    : (root.activeNoteTopicId === String(topicItem.id))) : false
+                                readonly property int tqCnt: topicItem ? root.countQuestionsForTopic(topicItem.id) : 0
+                                readonly property bool hasN: topicItem ? root.topicHasNote(topicItem.id) : false
 
                                 Rectangle {
                                     anchors.left: parent.left; anchors.leftMargin: 10
@@ -1228,7 +1228,7 @@ Item {
                                     RowLayout {
                                         anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 4
                                         Text {
-                                            text: topicRowItem.top ? String(topicRowItem.top.name || "") : ""
+                                            text: topicRowItem.topicItem ? String(topicRowItem.topicItem.name || "") : ""
                                             color: topicRowItem.isSel ? hud.palette.accent : hud.palette.textSecondary
                                             font.pixelSize: hud.fs(11); font.bold: topicRowItem.isSel
                                             Layout.fillWidth: true; elide: Text.ElideRight
@@ -1244,7 +1244,7 @@ Item {
                                             text: "×"; color: "#F87171"; font.pixelSize: hud.fs(11); font.bold: true
                                             MouseArea {
                                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                onClicked: if (topicRowItem.top) root.runBook(["book-delete-topic", String(topicRowItem.top.id)], "")
+                                                onClicked: if (topicRowItem.topicItem) root.runBook(["book-delete-topic", String(topicRowItem.topicItem.id)], "")
                                             }
                                         }
                                         Text {
@@ -1256,12 +1256,12 @@ Item {
                                     MouseArea {
                                         id: tRowMouse; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            if (!topicRowItem.top || !topicRowItem.sub) return;
+                                            if (!topicRowItem.topicItem || !topicRowItem.sub) return;
                                             if (root.subTab === "questions") {
                                                 root.filterSubjectId = String(topicRowItem.sub.id);
-                                                root.filterTopicId = String(topicRowItem.top.id);
+                                                root.filterTopicId = String(topicRowItem.topicItem.id);
                                             } else {
-                                                root.selectNoteTarget(topicRowItem.top.id, "");
+                                                root.selectNoteTarget(topicRowItem.topicItem.id, "");
                                             }
                                         }
                                     }
