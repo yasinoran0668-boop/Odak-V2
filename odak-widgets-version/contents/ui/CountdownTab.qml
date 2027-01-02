@@ -28,9 +28,35 @@ Item {
         return cols;
     }
 
+    // Subtle ambient horizon glow behind primary countdown
+    Canvas {
+        id: countdownAmbientCanvas
+        anchors.fill: parent
+        readonly property string glowHex: String(hud.palette.accent || "#00E599")
+        readonly property real glowAlpha: hud.palette.isLight ? 0.08 : 0.14
+        onGlowHexChanged: requestPaint()
+        onGlowAlphaChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        Component.onCompleted: requestPaint()
+        onPaint: {
+            var ctx = getContext("2d");
+            if (!ctx || width <= 0 || height <= 0) return;
+            ctx.clearRect(0, 0, width, height);
+            var c = Theme.hexToRgb(glowHex);
+            var r = Math.max(200, Math.min(width, height) * 0.62);
+            var g = ctx.createRadialGradient(width * 0.5, height * 0.46, 8, width * 0.5, height * 0.46, r);
+            g.addColorStop(0.0, "rgba(" + c.r + "," + c.g + "," + c.b + "," + glowAlpha + ")");
+            g.addColorStop(0.6, "rgba(" + c.r + "," + c.g + "," + c.b + "," + (glowAlpha * 0.25) + ")");
+            g.addColorStop(1.0, "rgba(" + c.r + "," + c.g + "," + c.b + ",0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, width, height);
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        spacing: 14
+        spacing: 16
 
         Item { Layout.fillHeight: true }
 

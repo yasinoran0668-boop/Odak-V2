@@ -646,16 +646,16 @@ Item {
             visible: view.editing
             Layout.fillWidth: true
             Layout.preferredHeight: hiddenFlow.implicitHeight + 16
-            radius: 10
+            radius: 12
             color: Theme.rgba(hud.palette.accent, 0.08)
             border.width: 1
-            border.color: Theme.rgba(hud.palette.accent, 0.35)
+            border.color: Theme.rgba(hud.palette.accent, 0.32)
 
             Flow {
                 id: hiddenFlow
                 anchors.fill: parent
                 anchors.margins: 8
-                spacing: 6
+                spacing: 8
 
                 Text {
                     visible: view.hiddenWidgets.length === 0
@@ -670,12 +670,12 @@ Item {
                     model: view.hiddenWidgets
                     delegate: Rectangle {
                         required property var modelData
-                        height: 28
-                        width: addLbl.implicitWidth + 18
-                        radius: 6
-                        color: hud.palette.subCardBg
+                        height: 32
+                        width: addLbl.implicitWidth + 16
+                        radius: 8
+                        color: hud.palette.isLight ? hud.palette.subCardBg : Theme.rgba("#FFFFFF", 0.06)
                         border.width: 1
-                        border.color: hud.palette.cardBorder
+                        border.color: hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.12)
 
                         Text {
                             id: addLbl
@@ -700,25 +700,25 @@ Item {
             visible: view.visibleWidgets.length === 0
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 11
-            color: hud.palette.subCardBg
+            radius: 12
+            color: hud.palette.isLight ? hud.palette.subCardBg : Theme.rgba("#FFFFFF", 0.05)
             border.width: 1
-            border.color: hud.palette.cardBorder
+            border.color: hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.11)
 
             ColumnLayout {
                 anchors.centerIn: parent
-                spacing: 10
+                spacing: 16
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: hud.uiLang === "en" ? "All dashboard widgets are hidden" : "Tüm pano kartları gizli"
                     color: hud.palette.textPrimary
-                    font.pixelSize: hud.fs(15)
+                    font.pixelSize: hud.fs(16)
                     font.bold: true
                 }
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    height: 32; width: restoreTxt.implicitWidth + 24; radius: 7; color: hud.palette.accent
-                    Text { id: restoreTxt; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Restore defaults" : "Varsayılana dön"; color: hud.palette.onAccent; font.pixelSize: hud.fs(13); font.bold: true }
+                    height: 32; width: restoreTxt.implicitWidth + 24; radius: 8; color: hud.palette.accent
+                    Text { id: restoreTxt; anchors.centerIn: parent; text: hud.uiLang === "en" ? "Restore defaults" : "Varsayılana dön"; color: hud.palette.onAccent; font.pixelSize: hud.fs(12); font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.resetDashboardLayout() }
                 }
             }
@@ -737,7 +737,7 @@ Item {
             Flow {
                 id: cardsFlow
                 width: Math.max(200, dashScroll.availableWidth)
-                spacing: Math.max(4, Math.min(16, Number(Plasmoid.configuration.dashGapPx) || 8))
+                spacing: Math.max(8, Math.min(24, Number(Plasmoid.configuration.dashGapPx) || 8))
 
                 Repeater {
                     id: cardsRepeater
@@ -962,18 +962,94 @@ Item {
                                 }
                             }
 
-                            // Card container
+                            // Card container (Layered Glass + Visual Hierarchy + Session Ambient Glow)
                             Rectangle {
                                 id: cardBody
+                                readonly property bool isPrimaryCard: cardWrap.widgetId === "focus" || cardWrap.widgetId === "countdown"
+                                readonly property bool isLightTheme: Boolean(hud.palette.isLight)
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: cardWrap.activeHPx
                                 radius: 12
-                                color: hud.palette.subCardBg
+                                color: cardBody.isLightTheme
+                                    ? (cardBody.isPrimaryCard ? Qt.rgba(1, 1, 1, 0.84) : hud.palette.subCardBg)
+                                    : Theme.rgba("#FFFFFF", cardBody.isPrimaryCard ? 0.068 : 0.042)
                                 border.width: cardWrap.isDropTarget || cardWrap.isResizing ? 2 : 1
                                 border.color: cardWrap.isDropTarget || cardWrap.isResizing
                                     ? hud.palette.accent
-                                    : (view.editing ? Theme.rgba(hud.palette.accent, 0.40) : hud.palette.cardBorder)
+                                    : (view.editing
+                                        ? Theme.rgba(hud.palette.accent, 0.42)
+                                        : (cardHover.hovered
+                                            ? (cardBody.isPrimaryCard
+                                                ? Theme.rgba(hud.palette.accent, 0.45)
+                                                : (cardBody.isLightTheme ? Theme.rgba(hud.palette.accent, 0.30) : Theme.rgba("#FFFFFF", 0.20)))
+                                            : (cardBody.isPrimaryCard
+                                                ? Theme.rgba(hud.palette.accent, cardBody.isLightTheme ? 0.28 : 0.24)
+                                                : (cardBody.isLightTheme ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.09)))))
                                 clip: true
+
+                                HoverHandler { id: cardHover }
+
+                                // Subtle radial ambient glow behind primary focus & countdown widgets
+                                Canvas {
+                                    id: cardAmbientGlow
+                                    visible: cardBody.isPrimaryCard
+                                    anchors.fill: parent
+                                    readonly property string glowHex: cardWrap.widgetId === "focus"
+                                        ? (hud.wbActive === "break"
+                                            ? "#F59E0B"
+                                            : (hud.wbActive === "work" ? String(hud.palette.accent || "#00E599") : "#6366F1"))
+                                        : String(hud.palette.accent || "#00E599")
+                                    readonly property real glowAlpha: cardBody.isLightTheme
+                                        ? (cardWrap.widgetId === "focus" && hud.wbActive === "idle" ? 0.06 : 0.10)
+                                        : (cardWrap.widgetId === "focus" && hud.wbActive === "idle" ? 0.11 : 0.17)
+                                    onGlowHexChanged: requestPaint()
+                                    onGlowAlphaChanged: requestPaint()
+                                    onWidthChanged: requestPaint()
+                                    onHeightChanged: requestPaint()
+                                    Component.onCompleted: if (visible) requestPaint()
+                                    onPaint: {
+                                        if (!visible) return;
+                                        var ctx = getContext("2d");
+                                        if (!ctx || width <= 0 || height <= 0) return;
+                                        ctx.clearRect(0, 0, width, height);
+                                        var c = Theme.hexToRgb(glowHex);
+                                        var r = Math.max(96, Math.min(width, height) * 0.68);
+                                        var g = ctx.createRadialGradient(width * 0.5, height * 0.44, 4, width * 0.5, height * 0.44, r);
+                                        g.addColorStop(0.0, "rgba(" + c.r + "," + c.g + "," + c.b + "," + glowAlpha + ")");
+                                        g.addColorStop(0.58, "rgba(" + c.r + "," + c.g + "," + c.b + "," + (glowAlpha * 0.25) + ")");
+                                        g.addColorStop(1.0, "rgba(" + c.r + "," + c.g + "," + c.b + ",0)");
+                                        ctx.fillStyle = g;
+                                        ctx.fillRect(0, 0, width, height);
+                                    }
+                                }
+
+                                // Delicate 1px inner top-edge glass light reflection
+                                Rectangle {
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    height: 1
+                                    color: cardBody.isLightTheme
+                                        ? Qt.rgba(1, 1, 1, 0.85)
+                                        : Theme.rgba("#FFFFFF", cardBody.isPrimaryCard ? 0.18 : 0.10)
+                                    z: 2
+                                }
+
+                                // Subtle inner bottom edge for layered glass depth
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    height: 1
+                                    color: cardBody.isLightTheme
+                                        ? Qt.rgba(0, 0, 0, 0.06)
+                                        : Qt.rgba(0, 0, 0, 0.28)
+                                    z: 2
+                                }
 
                                 Loader {
                                     anchors.fill: parent
@@ -1137,7 +1213,7 @@ Item {
             readonly property int digitSz: Math.max(32, Math.min(64, Math.round(Math.min(width / 8.8, height / 2.5))))
             ColumnLayout {
                 anchors.centerIn: parent
-                spacing: 6
+                spacing: 8
                 FlipTimeRow {
                     Layout.alignment: Qt.AlignHCenter
                     hud: view.hud
@@ -1145,7 +1221,7 @@ Item {
                     highlightIndex: 2
                     useFlip: clockCardRoot.useFlip
                     targetCardSize: clockCardRoot.digitSz
-                    availableWidth: Math.max(160, clockCardRoot.width - 24)
+                    availableWidth: Math.max(160, clockCardRoot.width - 32)
                     showColons: true
                 }
                 Text {
@@ -1179,7 +1255,7 @@ Item {
             }
             ColumnLayout {
                 anchors.centerIn: parent
-                width: parent.width - 24
+                width: Math.max(120, parent.width - 32)
                 spacing: 8
 
                 Text {
@@ -1188,7 +1264,7 @@ Item {
                     color: hud.palette.textMuted
                     font.pixelSize: hud.fs(12)
                     font.bold: true
-                    font.letterSpacing: 1.4
+                    font.letterSpacing: 1.6
                 }
 
                 FlipTimeRow {
@@ -1200,14 +1276,14 @@ Item {
                     fastFromIndex: cdCardRoot.showMs ? 4 : -1
                     useFlip: cdCardRoot.useFlip
                     showColons: false
-                    targetCardSize: Math.max(24, Math.min(54, Math.round(cdCardRoot.height / 3.4)))
-                    availableWidth: Math.max(160, cdCardRoot.width - 24)
+                    targetCardSize: Math.max(24, Math.min(56, Math.round(cdCardRoot.height / 3.4)))
+                    availableWidth: Math.max(160, cdCardRoot.width - 32)
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 6; radius: 3; color: hud.palette.rowAlt
-                    Rectangle { height: parent.height; width: Math.max(4, parent.width * hud.countdown.ratio); radius: 3; color: hud.palette.accent }
+                    height: 8; radius: 4; color: hud.palette.isLight ? hud.palette.rowAlt : Theme.rgba("#FFFFFF", 0.08)
+                    Rectangle { height: parent.height; width: Math.max(4, parent.width * hud.countdown.ratio); radius: 4; color: hud.palette.accent }
                 }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
@@ -1229,7 +1305,7 @@ Item {
         ColumnLayout {
             id: focusCardRoot
             anchors.fill: parent
-            anchors.margins: 12
+            anchors.margins: 16
             spacing: 8
             readonly property bool useFlip: Plasmoid.configuration.digitStyle !== "plain"
             readonly property string rawTime: Plasmoid.configuration.pomodoroEnabled
@@ -1237,10 +1313,13 @@ Item {
                 : Format.formatHms(hud.wbActive === "break" ? hud.wbBreakMs : hud.wbWorkMs)
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: hud.tr("FOCUS") + " · " + (Plasmoid.configuration.activeSubject || "-"); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                spacing: 8
+                Text { text: (hud.tr("FOCUS") + " · " + (Plasmoid.configuration.activeSubject || "-")).toUpperCase(); color: hud.palette.textMuted; font.pixelSize: hud.fs(12); font.bold: true; font.letterSpacing: 1.2; Layout.fillWidth: true; elide: Text.ElideRight }
                 Rectangle {
-                    height: 24; width: pModeTxt.implicitWidth + 14; radius: 6
+                    height: 24; width: pModeTxt.implicitWidth + 16; radius: 8
                     color: Theme.rgba(hud.palette.accent, 0.14)
+                    border.width: 1
+                    border.color: Theme.rgba(hud.palette.accent, 0.32)
                     Text {
                         id: pModeTxt; anchors.centerIn: parent
                         text: Plasmoid.configuration.pomodoroEnabled ? "POMO" : hud.tr("FREE")
@@ -1258,8 +1337,8 @@ Item {
                 highlightIndex: String(focusCardRoot.rawTime || "00:00").split(":").length - 1
                 accentAll: hud.wbActive === "work"
                 useFlip: true
-                targetCardSize: Math.max(28, Math.min(54, Math.round(focusCardRoot.height / 4.5)))
-                availableWidth: Math.max(150, focusCardRoot.width - 24)
+                targetCardSize: Math.max(28, Math.min(56, Math.round(focusCardRoot.height / 4.5)))
+                availableWidth: Math.max(150, focusCardRoot.width - 32)
                 showColons: true
             }
 
@@ -1267,8 +1346,8 @@ Item {
                 visible: !focusCardRoot.useFlip
                 Layout.alignment: Qt.AlignHCenter
                 text: focusCardRoot.rawTime
-                color: hud.wbActive === "work" ? hud.palette.accent : hud.palette.textPrimary
-                font.pixelSize: hud.fs(42)
+                color: hud.wbActive === "break" ? "#F59E0B" : (hud.wbActive === "work" ? hud.palette.accent : hud.palette.textPrimary)
+                font.pixelSize: hud.fs(48)
                 font.bold: true
                 font.family: "monospace"
             }
@@ -1276,17 +1355,17 @@ Item {
             Text {
                 Layout.alignment: Qt.AlignHCenter
                 text: hud.wbActive === "idle" ? hud.tr("READY") : (hud.wbActive === "work" ? hud.tr("WORK") : hud.tr("BREAK"))
-                color: hud.wbActive === "work" ? hud.palette.accent : hud.palette.textMuted
+                color: hud.wbActive === "break" ? "#F59E0B" : (hud.wbActive === "work" ? hud.palette.accent : hud.palette.textMuted)
                 font.pixelSize: hud.fs(12)
                 font.bold: true
-                font.letterSpacing: 1.2
+                font.letterSpacing: 1.4
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 8
                 Rectangle {
-                    Layout.fillWidth: true; height: 34; radius: 8
+                    Layout.fillWidth: true; height: 32; radius: 8
                     color: hud.wbActive === "work" ? hud.palette.dangerBg : hud.palette.accent
                     Text {
                         anchors.centerIn: parent
@@ -1297,7 +1376,10 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hud.toggleFocus() }
                 }
                 Rectangle {
-                    width: 82; height: 34; radius: 8; color: hud.palette.buttonBg; border.width: 1; border.color: hud.palette.cardBorder
+                    width: 80; height: 32; radius: 8
+                    color: hud.palette.isLight ? hud.palette.buttonBg : Theme.rgba("#FFFFFF", 0.06)
+                    border.width: 1
+                    border.color: hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.12)
                     opacity: hud.wbActive === "idle" ? 0.45 : 1.0
                     Text { anchors.centerIn: parent; text: hud.tr("PAUSE"); color: hud.palette.textPrimary; font.pixelSize: hud.fs(12); font.bold: true }
                     MouseArea { anchors.fill: parent; enabled: hud.wbActive !== "idle"; cursorShape: Qt.PointingHandCursor; onClicked: hud.pauseFocus() }

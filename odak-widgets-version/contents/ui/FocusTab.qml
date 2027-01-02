@@ -35,16 +35,46 @@ Item {
     readonly property int pomoFlipSz: Math.max(56, Math.min(118, Math.round(Math.min(width / 9.0, height / 3.1))))
     readonly property int freeFlipSz: Math.max(40, Math.min(82, Math.round(Math.min(width / 14.5, height / 3.8))))
 
+    // Dynamic ambient radial glow behind primary focus timer
+    Canvas {
+        id: focusAmbientCanvas
+        anchors.fill: parent
+        readonly property string glowHex: hud.wbActive === "break"
+            ? "#F59E0B"
+            : (hud.wbActive === "work" ? String(hud.palette.accent || "#00E599") : "#6366F1")
+        readonly property real glowAlpha: hud.palette.isLight
+            ? (view.isIdle ? 0.06 : 0.11)
+            : (view.isIdle ? 0.10 : 0.18)
+        onGlowHexChanged: requestPaint()
+        onGlowAlphaChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        Component.onCompleted: requestPaint()
+        onPaint: {
+            var ctx = getContext("2d");
+            if (!ctx || width <= 0 || height <= 0) return;
+            ctx.clearRect(0, 0, width, height);
+            var c = Theme.hexToRgb(glowHex);
+            var r = Math.max(180, Math.min(width, height) * 0.56);
+            var g = ctx.createRadialGradient(width * 0.5, height * 0.52, 8, width * 0.5, height * 0.52, r);
+            g.addColorStop(0.0, "rgba(" + c.r + "," + c.g + "," + c.b + "," + glowAlpha + ")");
+            g.addColorStop(0.6, "rgba(" + c.r + "," + c.g + "," + c.b + "," + (glowAlpha * 0.25) + ")");
+            g.addColorStop(1.0, "rgba(" + c.r + "," + c.g + "," + c.b + ",0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, width, height);
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        spacing: 10
+        spacing: 16
 
         // Mode switch (Serbest / Pomodoro)
         RowLayout {
             Layout.fillWidth: true
             Layout.maximumWidth: view.blockMaxW
             Layout.alignment: Qt.AlignHCenter
-            spacing: 6
+            spacing: 8
 
             Repeater {
                 model: [
@@ -56,11 +86,11 @@ Item {
                     readonly property bool sel: view.isPomodoro === modelData.pomo
 
                     Layout.fillWidth: true
-                    height: 30
-                    radius: 7
-                    color: sel ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.buttonBg
+                    height: 32
+                    radius: 8
+                    color: sel ? Theme.rgba(hud.palette.accent, 0.16) : (hud.palette.isLight ? hud.palette.buttonBg : Theme.rgba("#FFFFFF", 0.05))
                     border.width: 1
-                    border.color: sel ? hud.palette.accent : hud.palette.cardBorder
+                    border.color: sel ? hud.palette.accent : (hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.11))
 
                     Text {
                         anchors.centerIn: parent
@@ -85,7 +115,7 @@ Item {
             Layout.fillWidth: true
             Layout.maximumWidth: view.blockMaxW
             Layout.alignment: Qt.AlignHCenter
-            spacing: 5
+            spacing: 8
 
             Repeater {
                 model: hud.subjectsList
@@ -96,9 +126,9 @@ Item {
                     height: 24
                     width: subjLabel.implicitWidth + 16
                     radius: 12
-                    color: active ? Theme.rgba(hud.palette.accent, 0.16) : hud.palette.buttonBg
+                    color: active ? Theme.rgba(hud.palette.accent, 0.18) : (hud.palette.isLight ? hud.palette.buttonBg : Theme.rgba("#FFFFFF", 0.05))
                     border.width: 1
-                    border.color: active ? hud.palette.accent : hud.palette.cardBorder
+                    border.color: active ? hud.palette.accent : (hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.10))
 
                     Text {
                         id: subjLabel

@@ -1,0 +1,55 @@
+Odak V2 ("Ticking Horizon & Focus HUD") gibi çok bileşenli, yüksek yoğunluklu bir masaüstü ve web HUD platformu için videodaki 6 tasarım prensibini doğrudan projenizin widget yapısına (Pomodoro, Ufuk Geri Sayımı, Sistem Monitörü, Soru Sayacı, Medya Mikseri) uyarladım.
+Google AI Studio'da projeniz açıkken veya ilgili bileşenlerin (src / odak-widgets-version) kodlarını verirken bu komutları sırayla çalıştırabilirsiniz:
+
+"Odak V2 — Focus HUD" İçin Özelleştirilmiş 6 Adım Prompt'u
+
+
+1. Visual Hierarchy (Görsel Hiyerarşi)
+
+Amacı: Çok sayıda widget içinde kullanıcının ana odağını (aktif Pomodoro sayacı veya Ufuk Geri Sayımı) öne çıkarıp sistem monitörü, hava durumu ve medya kontrollerini görsel olarak ikincil plana yerleştirmek.
+"Apply strong visual hierarchy to the 'Odak V2' Focus HUD dashboard. Make the primary focus timer (Pomodoro or Horizon Countdown) the dominant visual anchor. De-emphasize secondary widgets (system telemetry, weather, prayer times, media controls) using muted labels, lower-contrast icons, and clear visual grouping so the user's attention stays locked on their active study session without dashboard fatigue."
+
+2. 8-Point Grid (8 Noktalı Izgara Sistemi)
+
+Amacı: Serbest boyutlandırılabilir widget ızgarasındaki iç boşlukları (padding) ve kart aralıklarını (gap) 8px'in katlarına sabitleyerek yoğun bilgiyi ferahlatmak.
+"Enforce a strict 8-point grid system across all modular widgets and the main dashboard layout. Standardize internal widget padding (16px or 24px), inter-widget grid gaps (8px or 16px), and control spacing to exact multiples of 8px. Ensure dense data inside the Question Counter, Calculator, and System Monitor breathes cleanly even when resized to compact 1x1 or 1/4 HUD tiles."
+
+3. Type Scale (Tipografi Ölçeği)
+
+Amacı: D-DIN flip-card sayaçları, CPU/RAM metrikleri ve NotyDeck notları arasındaki karmaşık font boyutlarını 4 net seviyeye indirmek.
+"Consolidate the HUD typography into a strict 4-step type scale with tabular numerals (font-variant-numeric: tabular-nums) so ticking timers never jitter:
+1. Display (48px-64px Bold / D-DIN): Primary countdowns and live clock digits.
+2. Heading (16px-18px SemiBold): Widget headers (Pomodoro, Soru Sayacı, Sistem Monitörü).
+3. Body (14px Regular): NotyDeck tasks, spaced repetition topics, and media titles.
+4. Caption (11px-12px Medium Uppercase): Telemetry units (CPU %, Mbps), lap splits, and status badges.
+Eliminate all arbitrary font sizes."
+
+4. Full-Bleed Hero (Tam Ekran Çalışma Tuvali)
+
+Amacı: Pano kenarlarındaki gereksiz çerçeveleri kaldırıp arka planı (ör. derin gece manzarası veya dinamik ambient kanvas) uçtan uca tüm ekrana yaymak.
+"Make the main dashboard canvas a full-bleed edge-to-edge viewport (100vw x 100vh) with zero outer margins or boxy page wrappers. Allow the deep dark-mode background scenery or dynamic ambient backdrop to span completely edge-to-edge behind the floating HUD grid."
+
+5. Layered Glass (Katmanlı Cam Efekti / Glassmorphism)
+
+Amacı: Tüm HUD widget'larını arka plan üzerinde süzülen, 120 FPS akıcılığına yakışan yarı saydam ve bulanık (frosted glass) panellere dönüştürmek.
+"Style every modular widget container using layered glassmorphism. Apply translucent dark glass surfaces (rgba(15, 23, 42, 0.55)), backdrop-filter: blur(20px), crisp 1px specular borders (rgba(255, 255, 255, 0.1)), and subtle depth shadows. Ensure active or hovered widgets elevate slightly with a brighter border highlight."
+
+6. Ambient Light (Ortam Işığı ve Odak Atmosferi)
+
+Amacı: Aktif çalışma moduna (Odak, Mola, Kütüphane Modu) göre arka plandan widget kenarlarına sızan dinamik ışık yansımaları eklemek.
+"Integrate ambient lighting into the HUD atmosphere. Add subtle, low-opacity radial glow effects behind the active Pomodoro timer and Horizon Countdown that shift color subtly based on session state (e.g., deep indigo/cyan for Focus mode, warm amber for Break mode). Add delicate top-edge inner light reflections to glass widgets for a true flagship desktop HUD feel."
+
+Tek Seferde Uygulamak İçin Master Prompt
+
+Tüm widget sistemini tek komutta modernize etmek isterseniz AI Studio'ya şu komutu verebilirsiniz:
+"Redesign the 'Odak V2' modular Focus HUD dashboard by applying these 6 UI principles together:
+1. Visual Hierarchy: Make the active Pomodoro / Horizon Countdown the dominant focal point while keeping telemetry, weather, and media widgets visually quiet.
+2. 8-Point Grid: Align all widget paddings, grid gaps, and internal controls strictly to 8px multiples.
+3. Type Scale: Restrict typography to 4 clean sizes using tabular-nums for all live timers and system metrics.
+4. Full-Bleed Canvas: Expand the dark ambient background 100% edge-to-edge across the screen.
+5. Layered Glass: Transform all widgets into frosted glass HUD panels (backdrop-blur, 1px translucent borders, soft elevation).
+6. Ambient Light: Add subtle radial ambient glows behind active focus timers and delicate inner edge highlights matching the active profile mood."
+Bu iyileştirmeleri projenizin hangi bölümüne öncelikli uygulamak istersiniz?
+• src içindeki ana pano ve widget bileşenlerine
+• odak-widgets-version klasöründeki ayrı widget yapısına
+• Belirli bir özel profile (ör. Kütüphane Modu veya Masaüstü Master HUD) yönelik renk ve atmosfer ayarına

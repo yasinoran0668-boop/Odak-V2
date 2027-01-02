@@ -144,8 +144,38 @@ Item {
         border.width: full.glowEnabled ? 2 : 1
         border.color: full.glowEnabled
             ? Theme.rgba(full.glowHex, Math.min(0.95, 0.35 + full.glowStrength * 0.55))
-            : hud.palette.cardBorder
+            : (hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.12))
         clip: true
+
+        // Dynamic Session-State Ambient Light (Focus=accent, Break=warm amber, Idle=calm indigo)
+        Canvas {
+            id: sessionAmbientCanvas
+            anchors.fill: parent
+            readonly property string moodHex: hud.wbActive === "break"
+                ? "#F59E0B"
+                : (hud.wbActive === "work" ? String(hud.palette.accent || "#00E599") : "#6366F1")
+            readonly property real moodAlpha: hud.palette.isLight
+                ? (hud.wbActive === "idle" ? 0.05 : 0.09)
+                : (hud.wbActive === "idle" ? 0.09 : 0.16)
+            onMoodHexChanged: requestPaint()
+            onMoodAlphaChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            Component.onCompleted: requestPaint()
+            onPaint: {
+                var ctx = getContext("2d");
+                if (!ctx || width <= 0 || height <= 0) return;
+                ctx.clearRect(0, 0, width, height);
+                var c = Theme.hexToRgb(moodHex);
+                var r = Math.max(260, Math.min(width, height) * 0.72);
+                var g = ctx.createRadialGradient(width * 0.5, height * 0.28, 12, width * 0.5, height * 0.28, r);
+                g.addColorStop(0.0, "rgba(" + c.r + "," + c.g + "," + c.b + "," + moodAlpha + ")");
+                g.addColorStop(0.55, "rgba(" + c.r + "," + c.g + "," + c.b + "," + (moodAlpha * 0.28) + ")");
+                g.addColorStop(1.0, "rgba(" + c.r + "," + c.g + "," + c.b + ",0)");
+                ctx.fillStyle = g;
+                ctx.fillRect(0, 0, width, height);
+            }
+        }
 
         // Xenon Theme Surface Texture (Pixel Retro scanlines, Limnograph blueprint grid, Kintsugi seam, Liquid Glass prism sheen)
         Canvas {
@@ -271,27 +301,27 @@ Item {
             }
         }
 
-        // Top subtle specular accent line
+        // Top subtle specular glass reflection line
         Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             height: 1
             color: full.glowEnabled
-                ? Theme.rgba(full.glowHex, 0.75)
-                : Theme.rgba(hud.palette.accent, 0.40)
+                ? Theme.rgba(full.glowHex, 0.78)
+                : (hud.palette.isLight ? Qt.rgba(1, 1, 1, 0.85) : Theme.rgba("#FFFFFF", 0.16))
         }
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 14
-            spacing: 10
+            anchors.margins: 16
+            spacing: 8
 
-            // Header bar
+            // Header bar (strict 8pt grid)
             RowLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
-                spacing: 7
+                spacing: 8
 
                 Rectangle {
                     width: 9
@@ -324,12 +354,12 @@ Item {
 
                 // Command Palette button (Ctrl+K)
                 Rectangle {
-                    height: 28
-                    width: cmdLbl.implicitWidth + 14
-                    radius: 7
+                    height: 32
+                    width: cmdLbl.implicitWidth + 16
+                    radius: 8
                     color: hud.commandPaletteOpen || cmdMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
                     border.width: 1
-                    border.color: hud.commandPaletteOpen || cmdMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                    border.color: hud.commandPaletteOpen || cmdMouse.containsMouse ? hud.palette.accent : (hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.10))
 
                     Text {
                         id: cmdLbl
@@ -351,12 +381,12 @@ Item {
 
                 // Zen quick button
                 Rectangle {
-                    height: 28
+                    height: 32
                     width: zenLbl.implicitWidth + 16
-                    radius: 7
+                    radius: 8
                     color: zenMouse.containsMouse ? Theme.rgba(hud.palette.accent, 0.22) : hud.palette.buttonBg
                     border.width: 1
-                    border.color: zenMouse.containsMouse ? hud.palette.accent : hud.palette.cardBorder
+                    border.color: zenMouse.containsMouse ? hud.palette.accent : (hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.10))
 
                     Text {
                         id: zenLbl
@@ -378,14 +408,14 @@ Item {
 
                 // Native Book tab shortcut (local storage in ~/.local/share/odak-hud/book)
                 Rectangle {
-                    height: 28
+                    height: 32
                     width: bookLbl.implicitWidth + 16
-                    radius: 7
+                    radius: 8
                     color: full.activeTabId === "book"
                         ? Theme.rgba(hud.palette.accent, 0.22)
                         : (bookMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg)
                     border.width: 1
-                    border.color: full.activeTabId === "book" ? hud.palette.accent : hud.palette.cardBorder
+                    border.color: full.activeTabId === "book" ? hud.palette.accent : (hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.10))
 
                     Text {
                         id: bookLbl
@@ -406,12 +436,12 @@ Item {
 
                 // Web app external launcher (for Google Auth sync, YouTube/Spotify embeds)
                 Rectangle {
-                    height: 28
+                    height: 32
                     width: webLbl.implicitWidth + 16
-                    radius: 7
+                    radius: 8
                     color: webMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg
                     border.width: 1
-                    border.color: hud.palette.cardBorder
+                    border.color: hud.palette.isLight ? hud.palette.cardBorder : Theme.rgba("#FFFFFF", 0.10)
 
                     Text {
                         id: webLbl
