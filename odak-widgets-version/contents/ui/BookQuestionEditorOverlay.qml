@@ -438,7 +438,7 @@ Rectangle {
                         : ""
                     color: hud.palette.textMuted
                     font.pixelSize: hud.fs(10)
-                    font.family: hud.palette.fontMono || "monospace"
+                    font.family: "monospace"
                 }
 
                 // Star button

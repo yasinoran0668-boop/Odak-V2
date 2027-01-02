@@ -893,7 +893,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 48
-            color: Theme.rgba(hud.palette.cardBg, 0.72)
+            color: hud.palette.subCardBg
 
             Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
@@ -990,11 +990,11 @@ Item {
 
                 Rectangle {
                     height: 30; width: topPdfLbl.implicitWidth + 22; radius: 7
-                    color: hud.palette.textPrimary
+                    color: hud.palette.accent
                     Text {
                         id: topPdfLbl; anchors.centerIn: parent
-                        text: isEn ? "📄 Create PDF" : "📄 PDF Oluştur"
-                        color: hud.palette.cardBg
+                        text: isEn ? "⤓ Create PDF" : "⤓ PDF Oluştur"
+                        color: hud.palette.onAccent
                         font.pixelSize: hud.fs(11); font.bold: true
                     }
                     MouseArea {
@@ -1039,7 +1039,7 @@ Item {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 246
                 Layout.minimumWidth: 210
-                color: Theme.rgba(hud.palette.cardBg, 0.45)
+                color: Theme.rgba(hud.palette.subCardBg, 0.72)
 
                 Rectangle {
                     anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right
@@ -1068,7 +1068,7 @@ Item {
                                 : (root.nonEmptyNotesCount + (isEn ? " notes" : " not"))
                             color: hud.palette.textMuted
                             font.pixelSize: hud.fs(11)
-                            font.family: hud.palette.fontMono || "monospace"
+                            font.family: "monospace"
                         }
                     }
 
@@ -1086,6 +1086,7 @@ Item {
                                 id: sideSearchInput
                                 Layout.fillWidth: true; height: 30
                                 placeholderText: isEn ? "Search subject or topic..." : "Ders veya konu ara..."
+                                placeholderTextColor: hud.palette.textMuted
                                 color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
                                 background: Item {}
                                 onTextChanged: root.sidebarSearch = text
@@ -1119,7 +1120,7 @@ Item {
                             Text {
                                 text: String(root.questions.length)
                                 color: hud.palette.textMuted
-                                font.pixelSize: hud.fs(10); font.family: hud.palette.fontMono || "monospace"
+                                font.pixelSize: hud.fs(10); font.family: "monospace"
                             }
                         }
                         MouseArea {
@@ -1146,10 +1147,10 @@ Item {
                                 visible: modelData.kind === "subject"
                                 anchors.fill: parent; radius: 7
                                 readonly property var sub: modelData.subject
-                                readonly property bool isSel: root.subTab === "questions" && root.filterSubjectId === String(sub.id) && !root.filterTopicId
-                                readonly property int cnt: root.subTab === "questions" ? root.countQuestionsForSubject(sub.id) : root.countNotesForSubject(sub.id)
+                                readonly property bool isSel: sub ? (root.subTab === "questions" && root.filterSubjectId === String(sub.id) && !root.filterTopicId) : false
+                                readonly property int cnt: sub ? (root.subTab === "questions" ? root.countQuestionsForSubject(sub.id) : root.countNotesForSubject(sub.id)) : 0
 
-                                color: isSel ? Theme.rgba(hud.palette.accent, 0.20) : (sRowMouse.containsMouse ? hud.palette.buttonBg : "transparent")
+                                color: subjectRowRect.isSel ? Theme.rgba(hud.palette.accent, 0.20) : (sRowMouse.containsMouse ? hud.palette.buttonBg : "transparent")
 
                                 RowLayout {
                                     anchors.fill: parent; anchors.leftMargin: 4; anchors.rightMargin: 6; spacing: 5
@@ -1159,40 +1160,44 @@ Item {
                                         Layout.preferredWidth: 14; horizontalAlignment: Text.AlignHCenter
                                         MouseArea {
                                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.toggleSubjectExpand(sub.id)
+                                            onClicked: if (subjectRowRect.sub) root.toggleSubjectExpand(subjectRowRect.sub.id)
                                         }
                                     }
-                                    Rectangle { width: 7; height: 7; radius: 3.5; color: sub.color || hud.palette.accent }
+                                    Rectangle {
+                                        width: 7; height: 7; radius: 3.5
+                                        color: (subjectRowRect.sub && subjectRowRect.sub.color) ? subjectRowRect.sub.color : hud.palette.accent
+                                    }
                                     Text {
-                                        text: String(sub.name || "")
-                                        color: isSel ? hud.palette.accent : hud.palette.textPrimary
-                                        font.pixelSize: hud.fs(11); font.bold: isSel
+                                        text: subjectRowRect.sub ? String(subjectRowRect.sub.name || "") : ""
+                                        color: subjectRowRect.isSel ? hud.palette.accent : hud.palette.textPrimary
+                                        font.pixelSize: hud.fs(11); font.bold: subjectRowRect.isSel
                                         Layout.fillWidth: true; elide: Text.ElideRight
                                     }
                                     Text {
-                                        visible: cnt > 0
-                                        text: String(cnt)
+                                        visible: subjectRowRect.cnt > 0
+                                        text: String(subjectRowRect.cnt)
                                         color: hud.palette.textMuted
-                                        font.pixelSize: hud.fs(10); font.family: hud.palette.fontMono || "monospace"
+                                        font.pixelSize: hud.fs(10); font.family: "monospace"
                                     }
                                     Text {
                                         visible: root.subTab === "questions" && sRowMouse.containsMouse
                                         text: "×"; color: "#F87171"; font.pixelSize: hud.fs(12); font.bold: true
                                         MouseArea {
                                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.runBook(["book-delete-subject", String(sub.id)], "")
+                                            onClicked: if (subjectRowRect.sub) root.runBook(["book-delete-subject", String(subjectRowRect.sub.id)], "")
                                         }
                                     }
                                 }
                                 MouseArea {
                                     id: sRowMouse; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                     onClicked: {
+                                        if (!subjectRowRect.sub) return;
                                         if (root.subTab === "questions") {
-                                            root.filterSubjectId = String(sub.id);
+                                            root.filterSubjectId = String(subjectRowRect.sub.id);
                                             root.filterTopicId = "";
-                                            root.expandSubject(sub.id);
+                                            root.expandSubject(subjectRowRect.sub.id);
                                         } else {
-                                            root.toggleSubjectExpand(sub.id);
+                                            root.toggleSubjectExpand(subjectRowRect.sub.id);
                                         }
                                     }
                                 }
@@ -1237,7 +1242,7 @@ Item {
                                             visible: root.subTab === "questions" && topicRowItem.tqCnt > 0
                                             text: String(topicRowItem.tqCnt)
                                             color: hud.palette.textMuted
-                                            font.pixelSize: hud.fs(10); font.family: hud.palette.fontMono || "monospace"
+                                            font.pixelSize: hud.fs(10); font.family: "monospace"
                                         }
                                         Text {
                                             visible: root.subTab === "questions" && tRowMouse.containsMouse
@@ -1279,6 +1284,7 @@ Item {
                             id: sideNewSubField
                             Layout.fillWidth: true; height: 28
                             placeholderText: isEn ? "Add subject..." : "Yeni ders ekle..."
+                            placeholderTextColor: hud.palette.textMuted
                             color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
                             background: Rectangle { radius: 6; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder }
                             onAccepted: {
@@ -1289,9 +1295,9 @@ Item {
                             }
                         }
                         Rectangle {
-                            width: 28; height: 28; radius: 6; color: hud.palette.textPrimary
-                            opacity: sideNewSubField.text.trim().length > 0 ? 1.0 : 0.40
-                            Text { anchors.centerIn: parent; text: "+"; color: hud.palette.cardBg; font.pixelSize: hud.fs(14); font.bold: true }
+                            width: 28; height: 28; radius: 6; color: hud.palette.accent
+                            opacity: sideNewSubField.text.trim().length > 0 ? 1.0 : 0.45
+                            Text { anchors.centerIn: parent; text: "+"; color: hud.palette.onAccent; font.pixelSize: hud.fs(14); font.bold: true }
                             MouseArea {
                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                 onClicked: {
@@ -1338,13 +1344,14 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 2
                                 Row {
+                                    id: filterCrumbRow
                                     visible: root.filterSubjectId.length > 0
                                     spacing: 6
                                     readonly property var fSub: root.subjectById(root.filterSubjectId)
                                     readonly property var fTop: root.topicById(root.filterTopicId)
-                                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; radius: 3.5; color: parent.fSub && parent.fSub.color ? parent.fSub.color : hud.palette.accent }
+                                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; radius: 3.5; color: filterCrumbRow.fSub && filterCrumbRow.fSub.color ? filterCrumbRow.fSub.color : hud.palette.accent }
                                     Text {
-                                        text: (parent.fSub ? String(parent.fSub.name) : "") + (parent.fTop ? (" / " + String(parent.fTop.name)) : "")
+                                        text: (filterCrumbRow.fSub ? String(filterCrumbRow.fSub.name) : "") + (filterCrumbRow.fTop ? (" / " + String(filterCrumbRow.fTop.name)) : "")
                                         color: hud.palette.textMuted; font.pixelSize: hud.fs(11)
                                     }
                                 }
@@ -1458,6 +1465,7 @@ Item {
                                                 id: quickTopicField
                                                 Layout.fillWidth: true; height: 30
                                                 placeholderText: isEn ? "Topic name..." : "Konu adı..."
+                                                placeholderTextColor: hud.palette.textMuted
                                                 color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
                                                 background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
                                                 onAccepted: {
@@ -1511,6 +1519,7 @@ Item {
                                         id: quickTestField
                                         Layout.fillWidth: true; height: 28
                                         placeholderText: isEn ? "New test / exam name (e.g. Test 1)..." : "Yeni test / deneme adı (Örn: Test 1)..."
+                                        placeholderTextColor: hud.palette.textMuted
                                         color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
                                         background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.accent }
                                         onAccepted: {
@@ -1742,8 +1751,8 @@ Item {
                                 RowLayout {
                                     Layout.alignment: Qt.AlignHCenter; spacing: 8
                                     Rectangle {
-                                        height: 32; width: eSlLbl.implicitWidth + 20; radius: 7; color: hud.palette.textPrimary
-                                        Text { id: eSlLbl; anchors.centerIn: parent; text: isEn ? "✂ Open Page Slicer" : "✂ Sayfa Doğrama Aç"; color: hud.palette.cardBg; font.pixelSize: hud.fs(11); font.bold: true }
+                                        height: 32; width: eSlLbl.implicitWidth + 20; radius: 7; color: hud.palette.accent
+                                        Text { id: eSlLbl; anchors.centerIn: parent; text: isEn ? "✂ Open Page Slicer" : "✂ Sayfa Doğrama Aç"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
                                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: slicerOverlay.openWithDefaults() }
                                     }
                                     Rectangle {
@@ -1774,7 +1783,7 @@ Item {
                                         Text { text: grpSec.modelData.subjectName; color: hud.palette.textMuted; font.pixelSize: hud.fs(11); Layout.fillWidth: true; elide: Text.ElideRight }
                                         Text {
                                             text: grpSec.modelData.items.length + (isEn ? " Q" : " soru")
-                                            color: hud.palette.textMuted; font.pixelSize: hud.fs(11); font.family: hud.palette.fontMono || "monospace"
+                                            color: hud.palette.textMuted; font.pixelSize: hud.fs(11); font.family: "monospace"
                                         }
                                     }
                                     Rectangle { Layout.fillWidth: true; height: 1; color: hud.palette.cardBorder }
@@ -2045,11 +2054,11 @@ Item {
                                                     required property var modelData
                                                     readonly property bool act: root.notesPdfTheme === modelData.id
                                                     height: 24; width: ptLbl.implicitWidth + 14; radius: 5
-                                                    color: act ? hud.palette.textPrimary : "transparent"
+                                                    color: act ? hud.palette.accent : "transparent"
                                                     Text {
                                                         id: ptLbl; anchors.centerIn: parent
                                                         text: root.isEn ? modelData.en : modelData.tr
-                                                        color: act ? hud.palette.cardBg : hud.palette.textMuted
+                                                        color: act ? hud.palette.onAccent : hud.palette.textMuted
                                                         font.pixelSize: hud.fs(10); font.bold: act
                                                     }
                                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.notesPdfTheme = modelData.id }
@@ -2061,14 +2070,14 @@ Item {
                                     Rectangle {
                                         height: 30; width: svBtnLbl.implicitWidth + 18; radius: 7
                                         color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.cardBorder
-                                        Text { id: svBtnLbl; anchors.centerIn: parent; text: isEn ? "💾 Save" : "💾 Kaydet"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
+                                        Text { id: svBtnLbl; anchors.centerIn: parent; text: isEn ? "Save" : "Kaydet"; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true }
                                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.saveNotePayload(false, true) }
                                     }
 
                                     Rectangle {
                                         height: 30; width: npdfBtnLbl.implicitWidth + 20; radius: 7
-                                        color: hud.palette.textPrimary
-                                        Text { id: npdfBtnLbl; anchors.centerIn: parent; text: isEn ? "📄 Download Notes PDF" : "📄 Notları PDF İndir"; color: hud.palette.cardBg; font.pixelSize: hud.fs(11); font.bold: true }
+                                        color: hud.palette.accent
+                                        Text { id: npdfBtnLbl; anchors.centerIn: parent; text: isEn ? "⤓ Download Notes PDF" : "⤓ Notları PDF İndir"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
                                         MouseArea {
                                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                             onClicked: {
@@ -2103,7 +2112,10 @@ Item {
                                 QQC2.TextArea {
                                     id: mainNoteEditor
                                     placeholderText: isEn ? "Write your notes, formulas and summaries for this topic..." : "Bu konuya ait ders notlarını, formülleri ve özetlerini buraya yaz..."
+                                    placeholderTextColor: hud.palette.textMuted
                                     color: hud.palette.textPrimary
+                                    selectionColor: Theme.rgba(hud.palette.accent, 0.35)
+                                    selectedTextColor: hud.palette.textPrimary
                                     font.pixelSize: hud.fs(13)
                                     wrapMode: TextEdit.Wrap
                                     selectByMouse: true
@@ -2226,7 +2238,7 @@ Item {
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 8
                                                     text: "#" + (index + 1)
-                                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.family: hud.palette.fontMono || "monospace"
+                                                    color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.family: "monospace"
                                                 }
                                             }
                                         }
@@ -2284,6 +2296,7 @@ Item {
                                     id: folderNameField
                                     Layout.fillWidth: true; height: 30
                                     placeholderText: root.folderPromptMode === "rename" ? (isEn ? "New folder name..." : "Yeni klasör adı...") : (isEn ? "Folder name..." : "Klasör adı...")
+                                    placeholderTextColor: hud.palette.textMuted
                                     color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
                                     background: Rectangle { radius: 7; color: hud.palette.rowAlt; border.width: 1; border.color: hud.palette.accent }
                                     onAccepted: confirmFldBtn.submit()
@@ -2442,7 +2455,10 @@ Item {
                                     QQC2.TextArea {
                                         id: folderNoteEditor
                                         placeholderText: isEn ? "Notes for this subfolder..." : "Bu alt başlığa özel notlarını yaz..."
+                                        placeholderTextColor: hud.palette.textMuted
                                         color: hud.palette.textPrimary; font.pixelSize: hud.fs(12)
+                                        selectionColor: Theme.rgba(hud.palette.accent, 0.35)
+                                        selectedTextColor: hud.palette.textPrimary
                                         wrapMode: TextEdit.Wrap; selectByMouse: true; padding: 12
                                         background: Rectangle {
                                             radius: 9; color: hud.palette.rowAlt
@@ -2552,7 +2568,7 @@ Item {
                                     ColumnLayout {
                                         Layout.fillWidth: true; spacing: 2
                                         Text { text: isEn ? "LOCAL PC STORAGE" : "YEREL BİLGİSAYAR DEPOLAMASI"; color: hud.palette.textMuted; font.pixelSize: hud.fs(10); font.bold: true; font.letterSpacing: 1 }
-                                        Text { text: root.storageDir; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.family: hud.palette.fontMono || "monospace"; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                                        Text { text: root.storageDir; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.family: "monospace"; elide: Text.ElideMiddle; Layout.fillWidth: true }
                                     }
                                     Rectangle {
                                         height: 30; width: openDirLbl.implicitWidth + 18; radius: 7
@@ -2577,7 +2593,7 @@ Item {
                                             required property var modelData
                                             height: 28; width: statTxt.implicitWidth + 16; radius: 6
                                             color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder
-                                            Text { id: statTxt; anchors.centerIn: parent; text: modelData.l + ": " + modelData.v; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true; font.family: hud.palette.fontMono || "monospace" }
+                                            Text { id: statTxt; anchors.centerIn: parent; text: modelData.l + ": " + modelData.v; color: hud.palette.textPrimary; font.pixelSize: hud.fs(11); font.bold: true; font.family: "monospace" }
                                         }
                                     }
                                 }
@@ -2585,8 +2601,8 @@ Item {
                                 Flow {
                                     Layout.fillWidth: true; spacing: 8
                                     Rectangle {
-                                        height: 32; width: expLbl.implicitWidth + 20; radius: 7; color: hud.palette.textPrimary
-                                        Text { id: expLbl; anchors.centerIn: parent; text: isEn ? "⬇ Export Backup (.json)" : "⬇ Yedeği İndir (.json)"; color: hud.palette.cardBg; font.pixelSize: hud.fs(11); font.bold: true }
+                                        height: 32; width: expLbl.implicitWidth + 20; radius: 7; color: hud.palette.accent
+                                        Text { id: expLbl; anchors.centerIn: parent; text: isEn ? "⬇ Export Backup (.json)" : "⬇ Yedeği İndir (.json)"; color: hud.palette.onAccent; font.pixelSize: hud.fs(11); font.bold: true }
                                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runBook(["book-export-json"], isEn ? "Exporting JSON backup..." : "Yedek hazırlanıyor...") }
                                     }
                                     Rectangle {
@@ -2641,6 +2657,7 @@ Item {
                                         QQC2.TextField {
                                             id: newSubInput; Layout.fillWidth: true; height: 28
                                             placeholderText: isEn ? "New subject..." : "Yeni ders..."
+                                            placeholderTextColor: hud.palette.textMuted
                                             color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
                                             background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
                                             onAccepted: { if (text.trim().length > 0) { root.runBook(["book-add-subject", text.trim(), root.newSubjectColor], ""); text = ""; } }
@@ -2692,6 +2709,7 @@ Item {
                                         QQC2.TextField {
                                             id: newTopInput; Layout.fillWidth: true; height: 28
                                             placeholderText: isEn ? "New topic..." : "Yeni konu..."
+                                            placeholderTextColor: hud.palette.textMuted
                                             color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
                                             background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
                                             onAccepted: { if (root.manageSubjectId && text.trim().length > 0) { root.runBook(["book-add-topic", root.manageSubjectId, text.trim()], ""); text = ""; } }
@@ -2742,6 +2760,7 @@ Item {
                                         QQC2.TextField {
                                             id: newTestInput; Layout.fillWidth: true; height: 28
                                             placeholderText: isEn ? "New test / exam..." : "Yeni test / deneme..."
+                                            placeholderTextColor: hud.palette.textMuted
                                             color: hud.palette.textPrimary; font.pixelSize: hud.fs(11)
                                             background: Rectangle { radius: 6; color: hud.palette.subCardBg; border.width: 1; border.color: hud.palette.cardBorder }
                                             onAccepted: { if (root.manageTopicId && text.trim().length > 0) { root.runBook(["book-add-test", root.manageTopicId, text.trim()], ""); text = ""; } }

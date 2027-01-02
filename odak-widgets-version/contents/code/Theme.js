@@ -20,14 +20,27 @@ function hexToRgb(hex) {
 }
 
 function rgba(hex, alpha) {
-    var c = hexToRgb(hex);
     var a = Math.max(0, Math.min(1, Number(alpha)));
+    if (hex && typeof hex === "object" && hex.r !== undefined && hex.g !== undefined && hex.b !== undefined) {
+        return Qt.rgba(hex.r, hex.g, hex.b, a);
+    }
+    var c = hexToRgb(hex);
     return Qt.rgba(c.r / 255.0, c.g / 255.0, c.b / 255.0, a);
 }
 
 function contrastText(hex) {
-    var c = hexToRgb(hex);
-    var lum = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255.0;
+    var r, g, b;
+    if (hex && typeof hex === "object" && hex.r !== undefined && hex.g !== undefined && hex.b !== undefined) {
+        r = hex.r;
+        g = hex.g;
+        b = hex.b;
+    } else {
+        var c = hexToRgb(hex);
+        r = c.r / 255.0;
+        g = c.g / 255.0;
+        b = c.b / 255.0;
+    }
+    var lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     return lum > 0.55 ? "#0A0A0A" : "#FFFFFF";
 }
 
