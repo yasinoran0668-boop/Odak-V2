@@ -1,0 +1,51 @@
+"Yanlış Sorular Kitabım" İçin Özelleştirilmiş 6 Adım Prompt'u
+
+
+1. Visual Hierarchy (Görsel Hiyerarşi)
+
+Amacı: Çözülmemiş yanlış soru sayısını ve "Yeni Soru Ekle" aksiyonunu en üste taşıyıp dikkat dağıtıcı detayları geri plana almak.
+"Apply strong visual hierarchy to my 'Yanlış Sorular Kitabım' study app. Make the core metric (e.g., total unresolved wrong questions or today's review count) and the primary '+ Yeni Yanlış Soru Ekle' action the bold focal point at the top. Group subject tags (Matematik, Fizik, etc.), dates, and notes cleanly below with muted secondary colors so students can scan their mistakes effortlessly."
+
+2. 8-Point Grid (8 Noktalı Izgara Sistemi)
+
+Amacı: Soru kartları, ders etiketleri ve not alanları arasındaki sıkışıklığı 8px'in katlarıyla düzenlemek.
+"Refactor the entire layout using a strict 8-point grid system. Enforce margins, paddings, and card gaps strictly in multiples of 8px (8px, 16px, 24px, 32px). Add generous whitespace inside question cards and study note containers so dense educational text and formulas feel airy and readable."
+
+3. Type Scale (Tipografi Ölçeği)
+
+Amacı: Soru metinleri, ders başlıkları ve kişisel ders notları için 4 net yazı boyutu belirlemek.
+"Simplify the typography across the app into a strict 4-step type scale:
+1. Display (36px-48px Bold): Main dashboard statistics.
+2. Heading (20px SemiBold): Subject titles and card headers.
+3. Body (15px-16px Regular): Question text and study notes with comfortable line-height (1.6).
+4. Caption (12px Medium): Difficulty badges, dates, and topic tags.
+Eliminate all other arbitrary font sizes."
+
+4. Full-Bleed Hero (Tam Ekran Arka Plan)
+
+Amacı: Kutulu ve dar arayüz görünümünü kaldırıp ekranı uçtan uca modern bir çalışma tuvaline dönüştürmek.
+"Transform the app container into a full-bleed edge-to-edge layout (100vw / 100vh) with a subtle, deep dark-mode gradient canvas or soft geometric study grid background. Remove restrictive outer boxed wrappers so the interface feels like a native mobile/web flagship app."
+
+5. Layered Glass (Katmanlı Cam Efekti / Glassmorphism)
+
+Amacı: Yanlış soru kartlarını ve ders notu pencerelerini arka planın üzerinde yüzen cam katmanlara çevirmek.
+"Redesign all wrong-question cards, study note panels, and filter pills using layered glassmorphism. Use semi-transparent dark surfaces (rgba(255, 255, 255, 0.06)), backdrop-filter: blur(16px), subtle 1px translucent borders (rgba(255, 255, 255, 0.12)), and soft shadows so the cards float distinctly above the background."
+
+6. Ambient Light (Ortam Işığı ve Odak Atmosferi)
+
+Amacı: Gece ders çalışırken gözü yormayan, odaklanmayı artıran derin bir atmosfer ve renk vurguları eklemek.
+"Add ambient lighting tailored for a focused night-study mood. Place subtle, low-opacity radial glow effects (e.g., soft indigo, violet, or warm amber) behind the main progress counter and active subject cards, with delicate inner top-edge highlights on glass cards to create realistic depth."
+
+Tek Seferde Uygulamak İçin Master Prompt
+
+Tüm değişiklikleri tek komutta görmek isterseniz AI Studio'ya şu komutu verebilirsiniz:
+"Redesign my 'Yanlış Sorular Kitabım' HTML/React app interface using these 6 principles together:
+1. Visual Hierarchy: Highlight unresolved wrong question count and the '+ Soru Ekle' button at the top.
+2. 8-Point Grid: Strictly use 8px multiples for all spacing, padding, and card gaps.
+3. Type Scale: Limit fonts to 4 clear sizes (Display stats, Subject Heading, Readable Note Body, Tag Caption).
+4. Full-Bleed Canvas: Make the background span 100% edge-to-edge without boxed outer containers.
+5. Layered Glass: Style question cards and study notes with frosted glassmorphism (backdrop-blur, 1px translucent borders).
+6. Ambient Light: Create a calming dark-mode night-study aesthetic with soft radial glows behind key stats and active cards."
+Arayüzü tam olarak hangi dosya üzerinden düzenlemek istediğinizi netleştirebilirsek kodu doğrudan güncelleyebilirim:
+• standalone klasöründeki tek dosyalık HTML sürümünü mü kullanıyorsunuz, yoksa src içindeki React/TypeScript bileşenlerini mi?
+• Uygulamanızda şu an hangi ana ekranlar var (ör. soru ekleme formu, yanlışlar listesi, ders notu editörü)?
