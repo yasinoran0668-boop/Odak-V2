@@ -105,6 +105,54 @@ var THEME_PRESETS = [
         swatches: ["#0B1330", "#142147", "#1D3566", "#38BDF8"]
     },
     {
+        id: "midnight_lime",
+        name: "Gece & Limon",
+        accent: "#C8F53B",
+        swatches: ["#0B0B0C", "#141417", "#FFFFFF", "#C8F53B"]
+    },
+    {
+        id: "navy_coral",
+        name: "Lacivert & Mercan",
+        accent: "#FF6F61",
+        swatches: ["#16233F", "#1E2E52", "#F3ECDF", "#FF6F61"]
+    },
+    {
+        id: "pine_violet",
+        name: "Orman & Mor",
+        accent: "#7B3FF2",
+        swatches: ["#1E3A2B", "#254836", "#E6DAC3", "#7B3FF2"]
+    },
+    {
+        id: "charcoal_orange",
+        name: "Kömür & Turuncu",
+        accent: "#FF5A1F",
+        swatches: ["#2B2B2B", "#353535", "#EDE6DA", "#FF5A1F"]
+    },
+    {
+        id: "ivory_mustard",
+        name: "Fildişi & Hardal",
+        accent: "#F2C94C",
+        swatches: ["#F5F1EA", "#ECE6DC", "#1F2A44", "#F2C94C"]
+    },
+    {
+        id: "espresso_turquoise",
+        name: "Kahve & Turkuaz",
+        accent: "#3FD0C9",
+        swatches: ["#3B2A20", "#483428", "#F1E3D3", "#3FD0C9"]
+    },
+    {
+        id: "petrol_pink",
+        name: "Petrol & Pembe",
+        accent: "#FF4FA3",
+        swatches: ["#0F2E3D", "#153C4F", "#E9EEF0", "#FF4FA3"]
+    },
+    {
+        id: "burgundy_lime",
+        name: "Bordo & Fıstık",
+        accent: "#B8F04A",
+        swatches: ["#4A1F2B", "#592634", "#F6EDE4", "#B8F04A"]
+    },
+    {
         id: "system",
         name: "Açık (Sistem)",
         accent: "#0070F3",
@@ -471,6 +519,238 @@ function buildPalette(mode, accentInput, opacityInput) {
         };
     }
 
+    if (mode === "midnight_lime") {
+        return {
+            mode: "midnight_lime",
+            isLight: false,
+            isOcean: false,
+            cardRadius: 16,
+            fontMono: false,
+            texture: "none",
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: rgba("#0B0B0C", alpha),
+            subCardBg: rgba("#141417", Math.min(1, alpha + 0.04)),
+            cardBorder: rgba("#FFFFFF", 0.12),
+            buttonBg: rgba("#FFFFFF", 0.08),
+            buttonHover: rgba("#FFFFFF", 0.15),
+            rowAlt: rgba("#FFFFFF", 0.05),
+            textPrimary: "#FFFFFF",
+            textSecondary: "#CFCFD4",
+            textMuted: "#8A8A94",
+            dangerBg: "#EF4444",
+            onDanger: "#FFFFFF",
+            successBg: "#84CC16",
+            warningBg: "#F59E0B",
+            flipBg: "#18181B",
+            flipText: "#FFFFFF",
+            zenBg: rgba("#080809", 0.98)
+        };
+    }
+
+    if (mode === "navy_coral") {
+        return {
+            mode: "navy_coral",
+            isLight: false,
+            isOcean: true,
+            cardRadius: 16,
+            fontMono: false,
+            texture: "none",
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: rgba("#16233F", alpha),
+            subCardBg: rgba("#1E2E52", Math.min(1, alpha + 0.03)),
+            cardBorder: rgba("#F3ECDF", 0.16),
+            buttonBg: rgba("#F3ECDF", 0.10),
+            buttonHover: rgba("#F3ECDF", 0.18),
+            rowAlt: rgba("#F3ECDF", 0.06),
+            textPrimary: "#F3ECDF",
+            textSecondary: "#CFC5B4",
+            textMuted: "#8E9BB5",
+            dangerBg: "#E11D48",
+            onDanger: "#FFFFFF",
+            successBg: "#10B981",
+            warningBg: "#F59E0B",
+            flipBg: "#1D2C4E",
+            flipText: "#F3ECDF",
+            zenBg: rgba("#101A2F", 0.98)
+        };
+    }
+
+    if (mode === "pine_violet") {
+        return {
+            mode: "pine_violet",
+            isLight: false,
+            isOcean: false,
+            cardRadius: 16,
+            fontMono: false,
+            texture: "none",
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: rgba("#1E3A2B", alpha),
+            subCardBg: rgba("#254836", Math.min(1, alpha + 0.03)),
+            cardBorder: rgba("#E6DAC3", 0.16),
+            buttonBg: rgba("#E6DAC3", 0.10),
+            buttonHover: rgba("#E6DAC3", 0.18),
+            rowAlt: rgba("#E6DAC3", 0.06),
+            textPrimary: "#E6DAC3",
+            textSecondary: "#C9BDAA",
+            textMuted: "#8CA596",
+            dangerBg: "#EF4444",
+            onDanger: "#FFFFFF",
+            successBg: "#22C55E",
+            warningBg: "#F59E0B",
+            flipBg: "#234332",
+            flipText: "#E6DAC3",
+            zenBg: rgba("#152A1F", 0.98)
+        };
+    }
+
+    if (mode === "charcoal_orange") {
+        return {
+            mode: "charcoal_orange",
+            isLight: false,
+            isOcean: false,
+            cardRadius: 16,
+            fontMono: false,
+            texture: "none",
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: rgba("#2B2B2B", alpha),
+            subCardBg: rgba("#353535", Math.min(1, alpha + 0.03)),
+            cardBorder: rgba("#EDE6DA", 0.15),
+            buttonBg: rgba("#EDE6DA", 0.09),
+            buttonHover: rgba("#EDE6DA", 0.16),
+            rowAlt: rgba("#EDE6DA", 0.055),
+            textPrimary: "#EDE6DA",
+            textSecondary: "#CFC7BA",
+            textMuted: "#9E9992",
+            dangerBg: "#DC2626",
+            onDanger: "#FFFFFF",
+            successBg: "#10B981",
+            warningBg: "#F59E0B",
+            flipBg: "#333333",
+            flipText: "#EDE6DA",
+            zenBg: rgba("#1F1F1F", 0.98)
+        };
+    }
+
+    if (mode === "ivory_mustard") {
+        return {
+            mode: "ivory_mustard",
+            isLight: true,
+            isOcean: false,
+            cardRadius: 16,
+            fontMono: false,
+            texture: "none",
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: rgba("#F5F1EA", alpha),
+            subCardBg: rgba("#ECE6DC", Math.min(1, alpha + 0.04)),
+            cardBorder: rgba("#1F2A44", 0.15),
+            buttonBg: rgba("#1F2A44", 0.08),
+            buttonHover: rgba("#1F2A44", 0.14),
+            rowAlt: rgba("#1F2A44", 0.055),
+            textPrimary: "#1F2A44",
+            textSecondary: "#3E4B68",
+            textMuted: "#68738C",
+            dangerBg: "#DC2626",
+            onDanger: "#FFFFFF",
+            successBg: "#059669",
+            warningBg: "#D97706",
+            flipBg: "#1F2A44",
+            flipText: "#F5F1EA",
+            zenBg: rgba("#F5F1EA", 0.98)
+        };
+    }
+
+    if (mode === "espresso_turquoise") {
+        return {
+            mode: "espresso_turquoise",
+            isLight: false,
+            isOcean: false,
+            cardRadius: 16,
+            fontMono: false,
+            texture: "none",
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: rgba("#3B2A20", alpha),
+            subCardBg: rgba("#483428", Math.min(1, alpha + 0.03)),
+            cardBorder: rgba("#F1E3D3", 0.16),
+            buttonBg: rgba("#F1E3D3", 0.10),
+            buttonHover: rgba("#F1E3D3", 0.18),
+            rowAlt: rgba("#F1E3D3", 0.06),
+            textPrimary: "#F1E3D3",
+            textSecondary: "#D6C5B2",
+            textMuted: "#A38F7E",
+            dangerBg: "#EF4444",
+            onDanger: "#FFFFFF",
+            successBg: "#14B8A6",
+            warningBg: "#F59E0B",
+            flipBg: "#463226",
+            flipText: "#F1E3D3",
+            zenBg: rgba("#2B1E17", 0.98)
+        };
+    }
+
+    if (mode === "petrol_pink") {
+        return {
+            mode: "petrol_pink",
+            isLight: false,
+            isOcean: true,
+            cardRadius: 16,
+            fontMono: false,
+            texture: "none",
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: rgba("#0F2E3D", alpha),
+            subCardBg: rgba("#153C4F", Math.min(1, alpha + 0.03)),
+            cardBorder: rgba("#E9EEF0", 0.16),
+            buttonBg: rgba("#E9EEF0", 0.10),
+            buttonHover: rgba("#E9EEF0", 0.18),
+            rowAlt: rgba("#E9EEF0", 0.06),
+            textPrimary: "#E9EEF0",
+            textSecondary: "#BDCCD4",
+            textMuted: "#7D9BA8",
+            dangerBg: "#E11D48",
+            onDanger: "#FFFFFF",
+            successBg: "#10B981",
+            warningBg: "#F59E0B",
+            flipBg: "#14394B",
+            flipText: "#E9EEF0",
+            zenBg: rgba("#0A202B", 0.98)
+        };
+    }
+
+    if (mode === "burgundy_lime") {
+        return {
+            mode: "burgundy_lime",
+            isLight: false,
+            isOcean: false,
+            cardRadius: 16,
+            fontMono: false,
+            texture: "none",
+            accent: accent,
+            onAccent: contrastText(accent),
+            cardBg: rgba("#4A1F2B", alpha),
+            subCardBg: rgba("#592634", Math.min(1, alpha + 0.03)),
+            cardBorder: rgba("#F6EDE4", 0.16),
+            buttonBg: rgba("#F6EDE4", 0.10),
+            buttonHover: rgba("#F6EDE4", 0.18),
+            rowAlt: rgba("#F6EDE4", 0.06),
+            textPrimary: "#F6EDE4",
+            textSecondary: "#DBCBC0",
+            textMuted: "#AB8B94",
+            dangerBg: "#EF4444",
+            onDanger: "#FFFFFF",
+            successBg: "#84CC16",
+            warningBg: "#F59E0B",
+            flipBg: "#542331",
+            flipText: "#F6EDE4",
+            zenBg: rgba("#35151E", 0.98)
+        };
+    }
+
     // Obsidian (default Odak palette)
     return {
         mode: "obsidian",
@@ -508,7 +788,15 @@ var ACCENT_PRESETS = [
     { name: "CRT Yeşili", hex: "#4ADE80" },
     { name: "Gün Batımı", hex: "#FB923C" },
     { name: "Mor", hex: "#8B4DFF" },
-    { name: "Kızıl", hex: "#F43F5E" }
+    { name: "Kızıl", hex: "#F43F5E" },
+    { name: "Limon Yeşili", hex: "#C8F53B" },
+    { name: "Mercan", hex: "#FF6F61" },
+    { name: "Elektrik Moru", hex: "#7B3FF2" },
+    { name: "Turuncu", hex: "#FF5A1F" },
+    { name: "Hardal", hex: "#F2C94C" },
+    { name: "Turkuaz", hex: "#3FD0C9" },
+    { name: "Pembe", hex: "#FF4FA3" },
+    { name: "Fıstık Yeşili", hex: "#B8F04A" }
 ];
 
 var AMBIENT_GLOW_SWATCHES = [
@@ -519,7 +807,15 @@ var AMBIENT_GLOW_SWATCHES = [
     "#A855F7",
     "#F43F5E",
     "#00E599",
-    "#93C5FD"
+    "#93C5FD",
+    "#C8F53B",
+    "#FF6F61",
+    "#7B3FF2",
+    "#FF5A1F",
+    "#F2C94C",
+    "#3FD0C9",
+    "#FF4FA3",
+    "#B8F04A"
 ];
 
 var NOTE_COLORS = [

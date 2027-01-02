@@ -243,8 +243,9 @@ KCM.SimpleKCM {
             onTextEdited: cfg_accentColor = text
         }
 
-        RowLayout {
+        Flow {
             Kirigami.FormData.label: i18n("Hızlı Renkler:")
+            Layout.fillWidth: true
             spacing: 6
             Repeater {
                 model: Theme.ACCENT_PRESETS
@@ -316,9 +317,10 @@ KCM.SimpleKCM {
             onTextEdited: cfg_ambientGlowColor = text
         }
 
-        RowLayout {
+        Flow {
             visible: cfg_ambientGlowMode === "custom"
             Kirigami.FormData.label: i18n("Hızlı Işık Renkleri:")
+            Layout.fillWidth: true
             spacing: 6
             Repeater {
                 model: Theme.AMBIENT_GLOW_SWATCHES
