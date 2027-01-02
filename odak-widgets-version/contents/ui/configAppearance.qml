@@ -32,6 +32,7 @@ KCM.SimpleKCM {
         { id: "focus",      label: "Odak",                core: true },
         { id: "calendar",   label: "Takvim",              core: true },
         { id: "notes",      label: "Notlar",              core: true },
+        { id: "book",       label: "Kitap (Yanlış Sorular)", core: false },
         { id: "mindmap",    label: "Zihin Haritası",      core: false },
         { id: "dashboard",  label: "Pano",                core: true },
         { id: "progress",   label: "İlerleme",            core: true },
@@ -146,7 +147,7 @@ KCM.SimpleKCM {
             var sysSet = { dashboard: 1, focus: 1, clock: 1, streamdeck: 1, sysmon: 1, powernet: 1, brightness: 1, audio: 1, media: 1, clipboard: 1, kdeconnect: 1, calculator: 1 };
             for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: Boolean(sysSet[menuMeta[i].id]) });
         } else if (mode === "study") {
-            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, mindmap: 1, dashboard: 1, progress: 1, examtimer: 1, habits: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1, mixer: 1 };
+            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, book: 1, mindmap: 1, dashboard: 1, progress: 1, examtimer: 1, habits: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1, mixer: 1 };
             for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: Boolean(stSet[menuMeta[i].id]) });
         } else {
             for (i = 0; i < menuMeta.length; i++) next.push({ id: menuMeta[i].id, visible: true });

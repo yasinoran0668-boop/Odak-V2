@@ -36,6 +36,7 @@ Provides safe JSON endpoints for Dashboard cards:
 import base64
 import glob
 import hashlib
+import html as html_lib
 import json
 import math
 import os
@@ -57,6 +58,72 @@ NET_PREV_FILE = "/tmp/odak-hud-net-prev.json"
 ART_CACHE_DIR = "/tmp/odak-hud-art"
 AMBIENT_DIR = "/tmp/odak-hud-ambient"
 AMBIENT_PID_FILE = "/tmp/odak-hud-ambient-pids.json"
+BOOK_DIR = os.path.expanduser("~/.local/share/odak-hud/book")
+BOOK_JSON_FILE = os.path.join(BOOK_DIR, "book.json")
+BOOK_IMAGES_DIR = os.path.join(BOOK_DIR, "images")
+BOOK_EXPORTS_DIR = os.path.join(BOOK_DIR, "exports")
+ALLOWED_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+
+DEFAULT_BOOK_TAXONOMY = [
+    {"name": "TYT Türkçe", "color": "#2563eb", "topics": [
+        "Sözcükte ve Söz Öbeğinde Anlam", "Cümlede Anlam", "Paragrafta Anlam",
+        "Ses - Yazım - Noktalama", "Sözcük Yapısı", "İsim Soylu Sözcükler",
+        "Fiiller", "Sözcük Grupları ve Cümle Bilgisi"
+    ]},
+    {"name": "TYT Matematik", "color": "#7c3aed", "topics": [
+        "Temel Kavramlar", "Bölme Bölünebilme / EBOB - EKOK", "Rasyonel Sayılar",
+        "I ve II Bilinmeyenli Denklemler", "I ve II Bilinmeyenli Eşitsizlikler",
+        "Mutlak Değer", "Üslü Sayılar", "Köklü Sayılar", "Oran Orantı",
+        "Çarpanlara Ayırma", "Sayı Problemleri", "Kesir Problemleri",
+        "Yaş Problemleri", "Yüzde Problemleri", "Karışım Problemleri",
+        "Emek Problemleri", "Hız Problemleri", "Grafik Yorumlama",
+        "Tanım ve Formül Kullanabilme", "Mantık", "Örüntülü Sayı Grupları", "Kümeler"
+    ]},
+    {"name": "TYT Geometri", "color": "#059669", "topics": [
+        "Açılar", "Özel Üçgenler", "Alan", "Açıortay", "Kenarortay",
+        "Benzerlik", "Açı-Kenar Bağıntıları", "Çokgenler",
+        "Genel Dörtgenler ve Deltoid", "Paralelkenar", "Eşkenar Dörtgen",
+        "Dikdörtgen", "Kare", "Yamuk"
+    ]},
+    {"name": "TYT Fizik", "color": "#d97706", "topics": [
+        "Fizik Bilimine Giriş", "Madde ve Özellikleri", "Hareket", "Kuvvet",
+        "İş, Güç ve Enerji", "Isı ve Sıcaklık", "Elektrostatik", "Elektrik",
+        "Manyetizma", "Basınç", "Kaldırma Kuvveti", "Dalga Hareketi ve Yay Dalgası",
+        "Su Dalgaları", "Ses ve Deprem Dalgaları", "Aydınlanma ve Gölge",
+        "Işığın Yansıması ve Düzlem Aynalar", "Işığın Yansıması ve Küresel Aynalar",
+        "Işığın Kırılması", "Mercekler, Prizma ve Renk", "Vektörler",
+        "Bağıl Hareket", "Newton'ın Hareket Yasaları"
+    ]},
+    {"name": "TYT Kimya", "color": "#dc2626", "topics": [
+        "Kimya Bilimi", "Atom ve Periyodik Sistem",
+        "Kimyasal Türler Arası Etkileşimler", "Maddenin Halleri", "Doğa ve Kimya",
+        "Kimyanın Temel Kanunları ve Kimyasal Hesaplamalar", "Karışımlar",
+        "Asitler, Bazlar ve Tuzlar", "Kimya Her Yerde"
+    ]},
+    {"name": "TYT Biyoloji", "color": "#0891b2", "topics": [
+        "Yaşam Bilimi Biyoloji", "Canlı Yapısındaki Bileşikler", "Hücre",
+        "Canlıların Sınıflandırılması", "Canlı Alemleri",
+        "Hücre Bölünmeleri ve Üreme", "Kalıtım",
+        "Ekosistem Ekolojisi ve Güncel Çevre Sorunları"
+    ]},
+    {"name": "AYT Matematik", "color": "#7c3aed", "topics": [
+        "Fonksiyonlar", "Polinomlar", "II. Dereceden Denklemler",
+        "Parabol", "Eşitsizlikler", "Logaritma", "Diziler"
+    ]},
+    {"name": "AYT Fizik", "color": "#d97706", "topics": [
+        "Bir ve İki Boyutta Hareket", "Bir Boyutta Sabit İvmeli Hareket",
+        "Enerji", "İtme ve Çizgisel Momentum"
+    ]},
+    {"name": "AYT Kimya", "color": "#dc2626", "topics": [
+        "Modern Atom Teorisi", "Gazlar", "Sıvı Çözeltiler ve Çözünürlük",
+        "Kimyasal Tepkimelerde Enerji", "Kimyasal Tepkimelerde Hız",
+        "Kimyasal Tepkimelerde Denge"
+    ]},
+    {"name": "AYT Biyoloji", "color": "#0891b2", "topics": [
+        "İnsan Fizyolojisi", "Komünite ve Popülasyon Ekolojisi",
+        "Genden Proteine", "Canlılarda Enerji Dönüşümleri"
+    ]},
+]
 
 
 def run_cmd(args, timeout=2.5):
@@ -2412,6 +2479,729 @@ def cmd_compact_step(action, delta_raw):
     return {"ok": True}
 
 
+def _book_slug(prefix, raw):
+    tr_map = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+    s = str(raw or "").translate(tr_map).lower()
+    s = re.sub(r"[^a-z0-9]+", "_", s).strip("_")
+    h = hashlib.sha1(str(raw or "").encode("utf-8", errors="ignore")).hexdigest()[:6]
+    return f"{prefix}_{s[:24]}_{h}" if s else f"{prefix}_{h}"
+
+
+def _book_uid(prefix):
+    return f"{prefix}_{int(time.time() * 1000)}_{random.randint(100, 999)}"
+
+
+def _book_safe_filename(name):
+    base = os.path.basename(str(name or ""))
+    if not base or base in (".", ".."):
+        return ""
+    if not re.match(r"^[A-Za-z0-9._-]+$", base):
+        return ""
+    return base
+
+
+def _book_ensure_dirs():
+    os.makedirs(BOOK_IMAGES_DIR, exist_ok=True)
+    os.makedirs(BOOK_EXPORTS_DIR, exist_ok=True)
+
+
+def _book_seed_data():
+    now_ms = int(time.time() * 1000)
+    subjects = []
+    topics = []
+    for s in DEFAULT_BOOK_TAXONOMY:
+        sid = _book_slug("tax_s", s["name"])
+        subjects.append({"id": sid, "name": s["name"], "color": s["color"], "updatedAt": now_ms})
+        for t_name in s["topics"]:
+            tid = _book_slug("tax_t", f"{s['name']}_{t_name}")
+            topics.append({"id": tid, "subjectId": sid, "name": t_name, "updatedAt": now_ms})
+    return {
+        "version": 1,
+        "subjects": subjects,
+        "topics": topics,
+        "questions": [],
+        "notes": [],
+    }
+
+
+def _book_load_raw():
+    _book_ensure_dirs()
+    if not os.path.exists(BOOK_JSON_FILE):
+        data = _book_seed_data()
+        _book_save_raw(data)
+        return data
+    try:
+        with open(BOOK_JSON_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            raise ValueError("invalid book root")
+    except Exception:
+        data = _book_seed_data()
+        _book_save_raw(data)
+    data.setdefault("version", 1)
+    data.setdefault("subjects", [])
+    data.setdefault("topics", [])
+    data.setdefault("questions", [])
+    data.setdefault("notes", [])
+    if not data["subjects"]:
+        seed = _book_seed_data()
+        data["subjects"] = seed["subjects"]
+        data["topics"] = seed["topics"]
+        _book_save_raw(data)
+    return data
+
+
+def _book_save_raw(data):
+    _book_ensure_dirs()
+    tmp_path = BOOK_JSON_FILE + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_path, BOOK_JSON_FILE)
+
+
+def _book_decorate(data):
+    out_q = []
+    for q in data.get("questions", []):
+        item = dict(q)
+        fn = _book_safe_filename(item.get("imageFile", ""))
+        item["imageUrl"] = ("file://" + os.path.join(BOOK_IMAGES_DIR, fn)) if fn and os.path.exists(os.path.join(BOOK_IMAGES_DIR, fn)) else ""
+        out_q.append(item)
+    out_n = []
+    for n in data.get("notes", []):
+        item = dict(n)
+        imgs = []
+        for raw_img in item.get("images", []):
+            if isinstance(raw_img, str):
+                fn = _book_safe_filename(raw_img)
+                if fn and os.path.exists(os.path.join(BOOK_IMAGES_DIR, fn)):
+                    imgs.append({"file": fn, "url": "file://" + os.path.join(BOOK_IMAGES_DIR, fn)})
+            elif isinstance(raw_img, dict):
+                fn = _book_safe_filename(raw_img.get("file", ""))
+                if fn and os.path.exists(os.path.join(BOOK_IMAGES_DIR, fn)):
+                    imgs.append({"file": fn, "url": "file://" + os.path.join(BOOK_IMAGES_DIR, fn)})
+        item["images"] = imgs
+        out_n.append(item)
+    return {
+        "ok": True,
+        "storageDir": BOOK_DIR,
+        "imagesDir": BOOK_IMAGES_DIR,
+        "subjects": data.get("subjects", []),
+        "topics": data.get("topics", []),
+        "questions": out_q,
+        "notes": out_n,
+    }
+
+
+def _book_strip_file_url(path_or_url):
+    s = str(path_or_url or "").strip()
+    if s.startswith("file://"):
+        s = urllib.parse.unquote(s[7:])
+    return os.path.expanduser(s)
+
+
+def _book_copy_image(src_path, prefix):
+    src = _book_strip_file_url(src_path)
+    if not src or not os.path.isfile(src):
+        return "", "Görsel dosyası bulunamadı"
+    ext = os.path.splitext(src)[1].lower()
+    if ext not in ALLOWED_IMAGE_EXTS:
+        return "", "Desteklenmeyen görsel formatı (PNG/JPG/WEBP)"
+    if os.path.getsize(src) > 25 * 1024 * 1024:
+        return "", "Görsel 25 MB sınırını aşıyor"
+    _book_ensure_dirs()
+    fn = f"{_book_uid(prefix)}{ext}"
+    dst = os.path.join(BOOK_IMAGES_DIR, fn)
+    shutil.copy2(src, dst)
+    return fn, ""
+
+
+def _book_save_data_url_image(data_url, prefix):
+    raw = str(data_url or "")
+    m = re.match(r"^data:image/(png|jpe?g|webp|gif|bmp);base64,(.+)$", raw, re.S | re.I)
+    if not m:
+        return ""
+    fmt = m.group(1).lower()
+    ext = ".jpg" if fmt == "jpeg" else f".{fmt}"
+    try:
+        blob = base64.b64decode(m.group(2))
+    except Exception:
+        return ""
+    if not blob:
+        return ""
+    _book_ensure_dirs()
+    fn = f"{_book_uid(prefix)}{ext}"
+    with open(os.path.join(BOOK_IMAGES_DIR, fn), "wb") as f:
+        f.write(blob)
+    return fn
+
+
+def _book_remove_image_file(fn):
+    safe = _book_safe_filename(fn)
+    if not safe:
+        return
+    p = os.path.join(BOOK_IMAGES_DIR, safe)
+    if os.path.isfile(p):
+        try:
+            os.remove(p)
+        except Exception:
+            pass
+
+
+def _book_capture_image(prefix):
+    spectacle = shutil.which("spectacle")
+    if not spectacle:
+        return "", "KDE Spectacle bulunamadı"
+    _book_ensure_dirs()
+    fn = f"{_book_uid(prefix)}.png"
+    out_path = os.path.join(BOOK_IMAGES_DIR, fn)
+    try:
+        res = subprocess.run(
+            [spectacle, "-b", "-n", "-r", "-o", out_path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+        if res.returncode == 0 and os.path.isfile(out_path) and os.path.getsize(out_path) > 0:
+            return fn, ""
+    except Exception:
+        pass
+    return "", "Ekran görüntüsü iptal edildi veya alınamadı"
+
+
+def cmd_book_load():
+    return _book_decorate(_book_load_raw())
+
+
+def cmd_book_add_question_file(subject_id, topic_id, src_path):
+    fn, err = _book_copy_image(src_path, "q")
+    if err:
+        return {"ok": False, "error": err}
+    data = _book_load_raw()
+    now_ms = int(time.time() * 1000)
+    q = {
+        "id": _book_uid("q"),
+        "subjectId": str(subject_id or ""),
+        "topicId": str(topic_id or ""),
+        "imageFile": fn,
+        "answer": "",
+        "reason": "",
+        "note": "",
+        "starred": False,
+        "solved": False,
+        "reviewCount": 0,
+        "nextReviewAt": now_ms,
+        "createdAt": now_ms,
+        "updatedAt": now_ms,
+    }
+    data["questions"].insert(0, q)
+    _book_save_raw(data)
+    res = _book_decorate(data)
+    res["addedId"] = q["id"]
+    return res
+
+
+def cmd_book_add_question_spectacle(subject_id, topic_id):
+    fn, err = _book_capture_image("q")
+    if err:
+        return {"ok": False, "error": err}
+    data = _book_load_raw()
+    now_ms = int(time.time() * 1000)
+    q = {
+        "id": _book_uid("q"),
+        "subjectId": str(subject_id or ""),
+        "topicId": str(topic_id or ""),
+        "imageFile": fn,
+        "answer": "",
+        "reason": "",
+        "note": "",
+        "starred": False,
+        "solved": False,
+        "reviewCount": 0,
+        "nextReviewAt": now_ms,
+        "createdAt": now_ms,
+        "updatedAt": now_ms,
+    }
+    data["questions"].insert(0, q)
+    _book_save_raw(data)
+    res = _book_decorate(data)
+    res["addedId"] = q["id"]
+    return res
+
+
+def cmd_book_update_question(patch_json):
+    try:
+        patch = json.loads(patch_json)
+    except Exception:
+        return {"ok": False, "error": "Geçersiz veri"}
+    qid = str(patch.get("id", ""))
+    if not qid:
+        return {"ok": False, "error": "Soru ID eksik"}
+    data = _book_load_raw()
+    allowed = ("subjectId", "topicId", "answer", "reason", "note", "starred", "solved", "reviewCount", "nextReviewAt")
+    found = False
+    for q in data["questions"]:
+        if str(q.get("id", "")) == qid:
+            for k in allowed:
+                if k in patch:
+                    q[k] = patch[k]
+            q["updatedAt"] = int(time.time() * 1000)
+            found = True
+            break
+    if not found:
+        return {"ok": False, "error": "Soru bulunamadı"}
+    _book_save_raw(data)
+    return _book_decorate(data)
+
+
+def cmd_book_delete_question(qid):
+    target = str(qid or "")
+    data = _book_load_raw()
+    kept = []
+    for q in data["questions"]:
+        if str(q.get("id", "")) == target:
+            _book_remove_image_file(q.get("imageFile", ""))
+        else:
+            kept.append(q)
+    data["questions"] = kept
+    _book_save_raw(data)
+    return _book_decorate(data)
+
+
+def cmd_book_save_note(topic_id, content):
+    tid = str(topic_id or "").strip()
+    if not tid:
+        return {"ok": False, "error": "Konu seçilmedi"}
+    data = _book_load_raw()
+    now_ms = int(time.time() * 1000)
+    found = None
+    for n in data["notes"]:
+        if str(n.get("topicId", "")) == tid:
+            found = n
+            break
+    if found is None:
+        found = {"id": f"note_{tid}", "topicId": tid, "content": str(content or ""), "images": [], "updatedAt": now_ms}
+        data["notes"].append(found)
+    else:
+        found["content"] = str(content or "")
+        found["updatedAt"] = now_ms
+    _book_save_raw(data)
+    return _book_decorate(data)
+
+
+def cmd_book_add_note_image(topic_id, source):
+    tid = str(topic_id or "").strip()
+    if not tid:
+        return {"ok": False, "error": "Önce bir konu seç"}
+    if source == "spectacle":
+        fn, err = _book_capture_image("n")
+    else:
+        fn, err = _book_copy_image(source, "n")
+    if err:
+        return {"ok": False, "error": err}
+    data = _book_load_raw()
+    now_ms = int(time.time() * 1000)
+    found = None
+    for n in data["notes"]:
+        if str(n.get("topicId", "")) == tid:
+            found = n
+            break
+    if found is None:
+        found = {"id": f"note_{tid}", "topicId": tid, "content": "", "images": [fn], "updatedAt": now_ms}
+        data["notes"].append(found)
+    else:
+        imgs = list(found.get("images", []))
+        imgs.append(fn)
+        found["images"] = imgs
+        found["updatedAt"] = now_ms
+    _book_save_raw(data)
+    return _book_decorate(data)
+
+
+def cmd_book_delete_note_image(topic_id, filename):
+    tid = str(topic_id or "").strip()
+    safe = _book_safe_filename(filename)
+    if not tid or not safe:
+        return {"ok": False, "error": "Geçersiz görsel"}
+    data = _book_load_raw()
+    for n in data["notes"]:
+        if str(n.get("topicId", "")) == tid:
+            imgs = []
+            for raw_img in n.get("images", []):
+                cur_fn = raw_img if isinstance(raw_img, str) else (raw_img.get("file", "") if isinstance(raw_img, dict) else "")
+                if _book_safe_filename(cur_fn) == safe:
+                    _book_remove_image_file(safe)
+                else:
+                    imgs.append(cur_fn)
+            n["images"] = imgs
+            n["updatedAt"] = int(time.time() * 1000)
+            break
+    _book_save_raw(data)
+    return _book_decorate(data)
+
+
+def cmd_book_add_subject(name, color="#38bdf8"):
+    clean = str(name or "").strip()[:48]
+    if not clean:
+        return {"ok": False, "error": "Ders adı boş olamaz"}
+    col = str(color or "#38bdf8").strip()
+    if not re.match(r"^#[0-9A-Fa-f]{6}$", col):
+        col = "#38bdf8"
+    data = _book_load_raw()
+    for s in data["subjects"]:
+        if str(s.get("name", "")).strip().lower() == clean.lower():
+            return {"ok": False, "error": "Bu ders zaten mevcut"}
+    data["subjects"].append({
+        "id": _book_slug("s", clean),
+        "name": clean,
+        "color": col,
+        "updatedAt": int(time.time() * 1000),
+    })
+    _book_save_raw(data)
+    return _book_decorate(data)
+
+
+def cmd_book_delete_subject(sid):
+    target = str(sid or "")
+    data = _book_load_raw()
+    data["subjects"] = [s for s in data["subjects"] if str(s.get("id", "")) != target]
+    removed_tids = {str(t.get("id", "")) for t in data["topics"] if str(t.get("subjectId", "")) == target}
+    data["topics"] = [t for t in data["topics"] if str(t.get("subjectId", "")) != target]
+    kept_q = []
+    for q in data["questions"]:
+        if str(q.get("subjectId", "")) == target or str(q.get("topicId", "")) in removed_tids:
+            _book_remove_image_file(q.get("imageFile", ""))
+        else:
+            kept_q.append(q)
+    data["questions"] = kept_q
+    kept_n = []
+    for n in data["notes"]:
+        if str(n.get("topicId", "")) in removed_tids:
+            for raw_img in n.get("images", []):
+                _book_remove_image_file(raw_img if isinstance(raw_img, str) else (raw_img.get("file", "") if isinstance(raw_img, dict) else ""))
+        else:
+            kept_n.append(n)
+    data["notes"] = kept_n
+    _book_save_raw(data)
+    return _book_decorate(data)
+
+
+def cmd_book_add_topic(subject_id, name):
+    sid = str(subject_id or "").strip()
+    clean = str(name or "").strip()[:64]
+    if not sid or not clean:
+        return {"ok": False, "error": "Ders ve konu adı gerekli"}
+    data = _book_load_raw()
+    for t in data["topics"]:
+        if str(t.get("subjectId", "")) == sid and str(t.get("name", "")).strip().lower() == clean.lower():
+            return {"ok": False, "error": "Bu konu zaten mevcut"}
+    data["topics"].append({
+        "id": _book_slug("t", f"{sid}_{clean}"),
+        "subjectId": sid,
+        "name": clean,
+        "updatedAt": int(time.time() * 1000),
+    })
+    _book_save_raw(data)
+    return _book_decorate(data)
+
+
+def cmd_book_delete_topic(tid):
+    target = str(tid or "")
+    data = _book_load_raw()
+    data["topics"] = [t for t in data["topics"] if str(t.get("id", "")) != target]
+    kept_q = []
+    for q in data["questions"]:
+        if str(q.get("topicId", "")) == target:
+            _book_remove_image_file(q.get("imageFile", ""))
+        else:
+            kept_q.append(q)
+    data["questions"] = kept_q
+    kept_n = []
+    for n in data["notes"]:
+        if str(n.get("topicId", "")) == target:
+            for raw_img in n.get("images", []):
+                _book_remove_image_file(raw_img if isinstance(raw_img, str) else (raw_img.get("file", "") if isinstance(raw_img, dict) else ""))
+        else:
+            kept_n.append(n)
+    data["notes"] = kept_n
+    _book_save_raw(data)
+    return _book_decorate(data)
+
+
+def cmd_book_import_json(src_path):
+    p = _book_strip_file_url(src_path)
+    if not p or not os.path.isfile(p):
+        return {"ok": False, "error": "Yedek dosyası bulunamadı"}
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            incoming = json.load(f)
+    except Exception:
+        return {"ok": False, "error": "JSON dosyası okunamadı"}
+    if not isinstance(incoming, dict):
+        return {"ok": False, "error": "Geçersiz yedek formatı"}
+
+    data = _book_load_raw()
+    sub_ids = {str(s.get("id", "")) for s in data["subjects"]}
+    top_ids = {str(t.get("id", "")) for t in data["topics"]}
+    q_ids = {str(q.get("id", "")) for q in data["questions"]}
+    note_by_tid = {str(n.get("topicId", "")): n for n in data["notes"]}
+
+    imp_q = 0
+    imp_n = 0
+    for s in incoming.get("subjects", []):
+        if isinstance(s, dict) and s.get("id") and s.get("name") and str(s["id"]) not in sub_ids:
+            data["subjects"].append({
+                "id": str(s["id"]),
+                "name": str(s["name"]),
+                "color": str(s.get("color", "#38bdf8")),
+                "updatedAt": int(s.get("updatedAt", time.time() * 1000) or 0),
+            })
+            sub_ids.add(str(s["id"]))
+
+    for t in incoming.get("topics", []):
+        if isinstance(t, dict) and t.get("id") and t.get("name") and str(t["id"]) not in top_ids:
+            data["topics"].append({
+                "id": str(t["id"]),
+                "subjectId": str(t.get("subjectId", "")),
+                "name": str(t["name"]),
+                "updatedAt": int(t.get("updatedAt", time.time() * 1000) or 0),
+            })
+            top_ids.add(str(t["id"]))
+
+    for q in incoming.get("questions", []):
+        if not isinstance(q, dict) or not q.get("id") or str(q["id"]) in q_ids:
+            continue
+        fn = _book_safe_filename(q.get("imageFile", ""))
+        if not fn or not os.path.exists(os.path.join(BOOK_IMAGES_DIR, fn)):
+            src_data = q.get("processedDataUrl") or q.get("originalDataUrl") or q.get("imageDataUrl") or ""
+            fn = _book_save_data_url_image(src_data, "q") if src_data else ""
+        if not fn:
+            continue
+        now_ms = int(time.time() * 1000)
+        data["questions"].insert(0, {
+            "id": str(q["id"]),
+            "subjectId": str(q.get("subjectId", "")),
+            "topicId": str(q.get("topicId", "")),
+            "imageFile": fn,
+            "answer": str(q.get("answer", "")),
+            "reason": str(q.get("reason", "")),
+            "note": str(q.get("note", "")),
+            "starred": bool(q.get("starred", False)),
+            "solved": bool(q.get("solved", False)),
+            "reviewCount": int(q.get("reviewCount", 0) or 0),
+            "nextReviewAt": int(q.get("nextReviewAt", now_ms) or now_ms),
+            "createdAt": int(q.get("createdAt", now_ms) or now_ms),
+            "updatedAt": int(q.get("updatedAt", now_ms) or now_ms),
+        })
+        q_ids.add(str(q["id"]))
+        imp_q += 1
+
+    for n in incoming.get("notes", []):
+        if not isinstance(n, dict) or not n.get("topicId"):
+            continue
+        tid = str(n["topicId"])
+        img_files = []
+        for im in n.get("images", []):
+            if isinstance(im, str):
+                if im.startswith("data:image/"):
+                    saved = _book_save_data_url_image(im, "n")
+                    if saved:
+                        img_files.append(saved)
+                else:
+                    sf = _book_safe_filename(im)
+                    if sf and os.path.exists(os.path.join(BOOK_IMAGES_DIR, sf)):
+                        img_files.append(sf)
+            elif isinstance(im, dict):
+                raw_url = im.get("dataUrl") or im.get("url") or ""
+                if raw_url.startswith("data:image/"):
+                    saved = _book_save_data_url_image(raw_url, "n")
+                    if saved:
+                        img_files.append(saved)
+                else:
+                    sf = _book_safe_filename(im.get("file", ""))
+                    if sf and os.path.exists(os.path.join(BOOK_IMAGES_DIR, sf)):
+                        img_files.append(sf)
+        if tid in note_by_tid:
+            existing = note_by_tid[tid]
+            if not str(existing.get("content", "")).strip() and str(n.get("content", "")).strip():
+                existing["content"] = str(n.get("content", ""))
+            cur_imgs = list(existing.get("images", []))
+            for fn in img_files:
+                if fn not in cur_imgs:
+                    cur_imgs.append(fn)
+            existing["images"] = cur_imgs
+        else:
+            note_obj = {
+                "id": str(n.get("id", f"note_{tid}")),
+                "topicId": tid,
+                "content": str(n.get("content", "")),
+                "images": img_files,
+                "updatedAt": int(n.get("updatedAt", time.time() * 1000) or 0),
+            }
+            data["notes"].append(note_obj)
+            note_by_tid[tid] = note_obj
+        imp_n += 1
+
+    _book_save_raw(data)
+    res = _book_decorate(data)
+    res["importedQuestions"] = imp_q
+    res["importedNotes"] = imp_n
+    return res
+
+
+def cmd_book_export_json():
+    data = _book_load_raw()
+    ts = time.strftime("%Y-%m-%d_%H%M%S")
+    fname = f"odak-kitap-yedek-{ts}.json"
+    out_dir = BOOK_EXPORTS_DIR
+    for cand in ("~/Belgeler", "~/Documents"):
+        d = os.path.expanduser(cand)
+        if os.path.isdir(d):
+            out_dir = d
+            break
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, fname)
+
+    # Embed images as data URLs so exported JSON stays portable
+    exp_q = []
+    for q in data.get("questions", []):
+        item = dict(q)
+        fn = _book_safe_filename(item.get("imageFile", ""))
+        fp = os.path.join(BOOK_IMAGES_DIR, fn) if fn else ""
+        if fp and os.path.isfile(fp):
+            ext = os.path.splitext(fn)[1].lower().lstrip(".")
+            mime = "jpeg" if ext in ("jpg", "jpeg") else ext
+            with open(fp, "rb") as f:
+                item["processedDataUrl"] = f"data:image/{mime};base64," + base64.b64encode(f.read()).decode("ascii")
+        exp_q.append(item)
+
+    exp_n = []
+    for n in data.get("notes", []):
+        item = dict(n)
+        imgs_out = []
+        for raw_img in item.get("images", []):
+            fn = _book_safe_filename(raw_img if isinstance(raw_img, str) else raw_img.get("file", ""))
+            fp = os.path.join(BOOK_IMAGES_DIR, fn) if fn else ""
+            if fp and os.path.isfile(fp):
+                ext = os.path.splitext(fn)[1].lower().lstrip(".")
+                mime = "jpeg" if ext in ("jpg", "jpeg") else ext
+                with open(fp, "rb") as f:
+                    imgs_out.append({"file": fn, "dataUrl": f"data:image/{mime};base64," + base64.b64encode(f.read()).decode("ascii")})
+        item["images"] = imgs_out
+        exp_n.append(item)
+
+    payload = {
+        "version": 4,
+        "exportedAt": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "subjects": data.get("subjects", []),
+        "topics": data.get("topics", []),
+        "questions": exp_q,
+        "notes": exp_n,
+    }
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False)
+    return {"ok": True, "path": out_path}
+
+
+def cmd_book_export_pdf(mode="questions"):
+    data = _book_load_raw()
+    mode = "notes" if mode == "notes" else "questions"
+    sub_map = {str(s["id"]): s for s in data.get("subjects", [])}
+    top_map = {str(t["id"]): t for t in data.get("topics", [])}
+    ts = time.strftime("%Y-%m-%d_%H%M%S")
+    _book_ensure_dirs()
+
+    sections = []
+    if mode == "questions":
+        if not data.get("questions"):
+            return {"ok": False, "error": "Dışa aktarılacak soru yok"}
+        for q in data["questions"]:
+            fn = _book_safe_filename(q.get("imageFile", ""))
+            fp = os.path.join(BOOK_IMAGES_DIR, fn) if fn else ""
+            if not fp or not os.path.isfile(fp):
+                continue
+            s_name = html_lib.escape(str(sub_map.get(str(q.get("subjectId", "")), {}).get("name", "Genel")))
+            t_name = html_lib.escape(str(top_map.get(str(q.get("topicId", "")), {}).get("name", "")))
+            ans = html_lib.escape(str(q.get("answer", "")))
+            reason = html_lib.escape(str(q.get("reason", "")))
+            note = html_lib.escape(str(q.get("note", ""))).replace("\n", "<br>")
+            meta_parts = []
+            if ans:
+                meta_parts.append(f"<b>Cevap:</b> {ans}")
+            if reason:
+                meta_parts.append(f"<b>Hata Sebebi:</b> {reason}")
+            if note:
+                meta_parts.append(f"<b>Not:</b> {note}")
+            meta_html = "<div class='meta'>" + " &middot; ".join(meta_parts) + "</div>" if meta_parts else ""
+            sections.append(
+                f"<div class='card'><div class='tag'>{s_name} / {t_name}</div>"
+                f"<img src='file://{html_lib.escape(fp)}'>{meta_html}</div>"
+            )
+    else:
+        non_empty = [n for n in data.get("notes", []) if str(n.get("content", "")).strip() or n.get("images")]
+        if not non_empty:
+            return {"ok": False, "error": "Dışa aktarılacak ders notu yok"}
+        for n in non_empty:
+            t_obj = top_map.get(str(n.get("topicId", "")), {})
+            s_obj = sub_map.get(str(t_obj.get("subjectId", "")), {})
+            s_name = html_lib.escape(str(s_obj.get("name", "Genel")))
+            t_name = html_lib.escape(str(t_obj.get("name", "Not")))
+            body = html_lib.escape(str(n.get("content", ""))).replace("\n", "<br>")
+            imgs_html = ""
+            for raw_img in n.get("images", []):
+                fn = _book_safe_filename(raw_img if isinstance(raw_img, str) else raw_img.get("file", ""))
+                fp = os.path.join(BOOK_IMAGES_DIR, fn) if fn else ""
+                if fp and os.path.isfile(fp):
+                    imgs_html += f"<img src='file://{html_lib.escape(fp)}'>"
+            sections.append(f"<div class='card'><div class='tag'>{s_name} / {t_name}</div><div class='body'>{body}</div>{imgs_html}</div>")
+
+    title = "Yanlış Sorular Kitabım" if mode == "questions" else "Ders Notlarım"
+    html_doc = (
+        f"<!doctype html><html lang='tr'><head><meta charset='utf-8'><title>{title}</title>"
+        "<style>body{font-family:sans-serif;max-width:900px;margin:24px auto;color:#111}"
+        "h1{border-bottom:2px solid #2563eb;padding-bottom:8px}"
+        ".card{border:1px solid #d4d4d8;border-radius:10px;padding:12px;margin:14px 0;page-break-inside:avoid}"
+        ".tag{font-size:12px;font-weight:700;color:#2563eb;margin-bottom:8px}"
+        ".card img{max-width:100%;max-height:480px;display:block;margin:8px 0;border-radius:6px}"
+        ".meta{font-size:13px;margin-top:8px;padding-top:6px;border-top:1px dashed #ccc}"
+        ".body{font-size:14px;line-height:1.5;margin-bottom:8px}</style></head><body>"
+        f"<h1>{title}</h1>" + "".join(sections) + "</body></html>"
+    )
+    html_path = os.path.join(BOOK_EXPORTS_DIR, f"odak-{mode}-{ts}.html")
+    pdf_path = os.path.join(BOOK_EXPORTS_DIR, f"odak-{mode}-{ts}.pdf")
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(html_doc)
+
+    # Try native PDF generators in order
+    if shutil.which("weasyprint"):
+        rc, _ = run_cmd(["weasyprint", html_path, pdf_path], timeout=30.0)
+        if rc == 0 and os.path.isfile(pdf_path):
+            return {"ok": True, "path": pdf_path, "format": "pdf"}
+    if shutil.which("wkhtmltopdf"):
+        rc, _ = run_cmd(["wkhtmltopdf", "--enable-local-file-access", html_path, pdf_path], timeout=30.0)
+        if rc == 0 and os.path.isfile(pdf_path):
+            return {"ok": True, "path": pdf_path, "format": "pdf"}
+    for browser in ("chromium", "chromium-browser", "google-chrome", "brave"):
+        b_bin = shutil.which(browser)
+        if b_bin:
+            rc, _ = run_cmd([b_bin, "--headless", "--disable-gpu", f"--print-to-pdf={pdf_path}", f"file://{html_path}"], timeout=30.0)
+            if rc == 0 and os.path.isfile(pdf_path):
+                return {"ok": True, "path": pdf_path, "format": "pdf"}
+    return {"ok": True, "path": html_path, "format": "html"}
+
+
+def cmd_book_open_dir():
+    _book_ensure_dirs()
+    opener = shutil.which("xdg-open") or shutil.which("dolphin")
+    if not opener:
+        return {"ok": False, "error": "Dosya yöneticisi bulunamadı"}
+    try:
+        subprocess.Popen([opener, BOOK_DIR], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True, "path": BOOK_DIR}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
 def main():
     argv = sys.argv[1:]
     if not argv:
@@ -2501,6 +3291,40 @@ def main():
         out = cmd_audio_toggle_default()
     elif c == "lock-screen":
         out = cmd_lock_screen()
+    elif c == "book-load":
+        out = cmd_book_load()
+    elif c == "book-add-question-file" and len(argv) >= 4:
+        out = cmd_book_add_question_file(argv[1], argv[2], argv[3])
+    elif c == "book-add-question-spectacle" and len(argv) >= 3:
+        out = cmd_book_add_question_spectacle(argv[1], argv[2])
+    elif c == "book-update-question" and len(argv) >= 2:
+        out = cmd_book_update_question(argv[1])
+    elif c == "book-delete-question" and len(argv) >= 2:
+        out = cmd_book_delete_question(argv[1])
+    elif c == "book-save-note" and len(argv) >= 3:
+        out = cmd_book_save_note(argv[1], argv[2])
+    elif c == "book-add-note-image" and len(argv) >= 3:
+        out = cmd_book_add_note_image(argv[1], argv[2])
+    elif c == "book-delete-note-image" and len(argv) >= 3:
+        out = cmd_book_delete_note_image(argv[1], argv[2])
+    elif c == "book-add-subject" and len(argv) >= 2:
+        col = argv[2] if len(argv) >= 3 else "#38bdf8"
+        out = cmd_book_add_subject(argv[1], col)
+    elif c == "book-delete-subject" and len(argv) >= 2:
+        out = cmd_book_delete_subject(argv[1])
+    elif c == "book-add-topic" and len(argv) >= 3:
+        out = cmd_book_add_topic(argv[1], argv[2])
+    elif c == "book-delete-topic" and len(argv) >= 2:
+        out = cmd_book_delete_topic(argv[1])
+    elif c == "book-import-json" and len(argv) >= 2:
+        out = cmd_book_import_json(argv[1])
+    elif c == "book-export-json":
+        out = cmd_book_export_json()
+    elif c == "book-export-pdf":
+        m = argv[1] if len(argv) >= 2 else "questions"
+        out = cmd_book_export_pdf(m)
+    elif c == "book-open-dir":
+        out = cmd_book_open_dir()
     else:
         out = {"ok": False, "error": "unknown command"}
     print(json.dumps(out, ensure_ascii=False))

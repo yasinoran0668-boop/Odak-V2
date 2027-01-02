@@ -38,6 +38,7 @@ PlasmoidItem {
         { id: "focus",       key: "FOCUS",           core: true,  legacyIdx: 3 },
         { id: "calendar",    key: "CALENDAR",        core: true,  legacyIdx: 4 },
         { id: "notes",       key: "NOTES",           core: true,  legacyIdx: 5 },
+        { id: "book",        key: "BOOK",            core: false, legacyIdx: -1 },
         { id: "mindmap",     key: "MINDMAP",         core: false, legacyIdx: -1 },
         { id: "dashboard",   key: "DASHBOARD",       core: true,  legacyIdx: 6 },
         { id: "progress",    key: "PROGRESS",        core: true,  legacyIdx: 7 },
@@ -177,7 +178,7 @@ PlasmoidItem {
                 next.push({ id: menuCatalog[i].id, visible: Boolean(sysSet[menuCatalog[i].id]) });
             }
         } else if (mode === "study") {
-            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, mindmap: 1, dashboard: 1, progress: 1, examtimer: 1, habits: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1, mixer: 1 };
+            var stSet = { countdown: 1, clock: 1, stopwatch: 1, focus: 1, calendar: 1, notes: 1, book: 1, mindmap: 1, dashboard: 1, progress: 1, examtimer: 1, habits: 1, questions: 1, calculator: 1, goals: 1, intentions: 1, topics: 1, mixer: 1 };
             for (i = 0; i < menuCatalog.length; i++) {
                 next.push({ id: menuCatalog[i].id, visible: Boolean(stSet[menuCatalog[i].id]) });
             }
@@ -599,7 +600,8 @@ PlasmoidItem {
         { id: "mixer", visible: false, wPct: 50, hPx: 280 },
         { id: "examtimer", visible: false, wPct: 50, hPx: 300 },
         { id: "habits", visible: false, wPct: 50, hPx: 270 },
-        { id: "streamdeck", visible: false, wPct: 50, hPx: 290 }
+        { id: "streamdeck", visible: false, wPct: 50, hPx: 290 },
+        { id: "book", visible: false, wPct: 100, hPx: 420 }
     ]
 
     function legacyHeightToPx(hKey) {

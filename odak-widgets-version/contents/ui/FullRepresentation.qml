@@ -376,20 +376,22 @@ Item {
                     }
                 }
 
-                // Book external launcher
+                // Native Book tab shortcut (local storage in ~/.local/share/odak-hud/book)
                 Rectangle {
                     height: 28
                     width: bookLbl.implicitWidth + 16
                     radius: 7
-                    color: bookMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg
+                    color: full.activeTabId === "book"
+                        ? Theme.rgba(hud.palette.accent, 0.22)
+                        : (bookMouse.containsMouse ? hud.palette.buttonHover : hud.palette.buttonBg)
                     border.width: 1
-                    border.color: hud.palette.cardBorder
+                    border.color: full.activeTabId === "book" ? hud.palette.accent : hud.palette.cardBorder
 
                     Text {
                         id: bookLbl
                         anchors.centerIn: parent
                         text: hud.tr("BOOK")
-                        color: hud.palette.textSecondary
+                        color: full.activeTabId === "book" ? hud.palette.accent : hud.palette.textSecondary
                         font.pixelSize: hud.fs(12)
                         font.bold: true
                     }
@@ -398,7 +400,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: hud.openExternal(Plasmoid.configuration.bookUrl)
+                        onClicked: full.selectTabById("book")
                     }
                 }
 

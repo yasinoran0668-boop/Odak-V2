@@ -183,6 +183,7 @@ Item {
         if (id === "examtimer") return hud.tr("EXAMTIMER");
         if (id === "habits") return hud.tr("HABITS");
         if (id === "streamdeck") return hud.tr("STREAMDECK");
+        if (id === "book") return hud.tr("BOOK");
         return id;
     }
 

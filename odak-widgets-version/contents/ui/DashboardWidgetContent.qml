@@ -50,6 +50,7 @@ Item {
         if (id === "examtimer") return compExamTimer;
         if (id === "habits") return compHabits;
         if (id === "streamdeck") return compStreamDeck;
+        if (id === "book") return compBook;
         return null;
     }
 
@@ -785,6 +786,15 @@ Item {
     Component {
         id: compStreamDeck
         StreamDeckCard {
+            anchors.fill: parent
+            hud: widgetHost.hud
+        }
+    }
+
+    // 22. MISTAKE BOOK & LESSON NOTES (Native Local Storage)
+    Component {
+        id: compBook
+        BookTab {
             anchors.fill: parent
             hud: widgetHost.hud
         }

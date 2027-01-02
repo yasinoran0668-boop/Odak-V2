@@ -141,7 +141,7 @@ KCM.SimpleKCM {
         }
 
         ColumnLayout {
-            Kirigami.FormData.label: i18n("Kitap HTML / Dosya:")
+            Kirigami.FormData.label: i18n("Harici Kitap HTML (Opsiyonel):")
             spacing: 6
             Layout.fillWidth: true
 
@@ -169,7 +169,7 @@ KCM.SimpleKCM {
             }
 
             QQC2.Label {
-                text: i18n("Masaüstündeki .html dosyasını seçebilir veya https:// / /home/... yolu yazabilirsin.")
+                text: i18n("KİTAP düğmesi artık doğrudan HUD içinde yerel bilgisayar depolamasıyla (~/.local/share/odak-hud/book) çalışır. Eski HTML yedeğini Kitap → Yönetim sekmesinden .json olarak içe aktarabilirsin. Bu alan yalnızca harici HTML bağlantısını yedek olarak saklar.")
                 wrapMode: Text.WordWrap
                 opacity: 0.72
                 Layout.maximumWidth: 360

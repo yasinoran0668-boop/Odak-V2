@@ -49,6 +49,13 @@ Rectangle {
         // 2. Quick Actions & Templates
         out.push({
             cat: isEn ? "ACTION" : "EYLEM",
+            title: isEn ? "Open Book (Local Mistake Book & Notes)" : "Kitabı Aç (Yerel Yanlış Sorular & Notlar)",
+            sub: "~/.local/share/odak-hud/book",
+            kind: "tab",
+            payload: "book"
+        });
+        out.push({
+            cat: isEn ? "ACTION" : "EYLEM",
             title: isEn ? "Open Daily Note (Today)" : "Bugünün Günlük Notunu Aç",
             sub: "Logseq · [[Wikilinks]]",
             kind: "action",

@@ -408,7 +408,8 @@ function tr(lang, key) {
             "MIXER": "SOUND MIXER",
             "EXAMTIMER": "EXAM STAGES",
             "HABITS": "HABITS",
-            "STREAMDECK": "CONTROL DECK"
+            "STREAMDECK": "CONTROL DECK",
+            "BOOK": "BOOK"
         };
         return EN[key] || key;
     }
